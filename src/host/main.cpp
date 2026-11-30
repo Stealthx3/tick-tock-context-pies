@@ -541,6 +541,13 @@ public Q_SLOTS:
         open(window, state, x, y);
     }
 
+    /// The same from a KWin script (src/kwinscript): callDBus sends whole
+    /// numbers as integers.
+    void ContextTrigger(const QString &window, const QString &input, int x, int y, const QVariantMap &state)
+    {
+        ContextTrigger(window, input, double(x), double(y), state);
+    }
+
     /// A touch pressed on a title bar: opens the pie after a press and hold
     /// where the input's matrix row says so (rule 2.18), timed by the row.
     void TitleBarPress(const QString &window, const QString &input, double x, double y, uint id, const QVariantMap &state)
