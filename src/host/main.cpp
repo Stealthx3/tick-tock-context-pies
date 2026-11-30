@@ -554,7 +554,9 @@ private:
     }
     bool rowSummonsContext(const QString &input) const
     {
-        return m_rows.isEmpty() || rowHas(input, QString()); // no matrix: every input
+        // No matrix: every input. "unknown": KWin's scripting signal does not
+        // say which input asked (src/kwinscript), so the pie opens.
+        return m_rows.isEmpty() || input == u"unknown"_s || rowHas(input, QString());
     }
     bool rowHolds(const QString &input) const
     {
