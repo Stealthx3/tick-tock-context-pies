@@ -273,6 +273,13 @@ FileActions::FileActions(const QList<QUrl> &urls)
         item.determineMimeType();
         items << item;
     }
+    m_urls = urls;
+    for (const KFileItem &i : std::as_const(items)) {
+        // Writable when its folder is: renaming, moving and removing it.
+        const QFileInfo dir(QFileInfo(i.localPath()).absolutePath());
+        m_writable = m_writable && (i.localPath().isEmpty() || dir.isWritable());
+    }
+    m_folder = items.size() == 1 && items.first().isDir();
     if (!items.isEmpty()) {
         m_kind = items.first().mimetype();
         m_description = items.first().mimeComment();
@@ -324,6 +331,21 @@ QString FileActions::description() const
 QString FileActions::targetKind() const
 {
     return m_kind;
+}
+
+bool FileActions::isFolder() const
+{
+    return m_folder;
+}
+
+bool FileActions::canWrite() const
+{
+    return m_writable;
+}
+
+QList<QUrl> FileActions::urls() const
+{
+    return m_urls;
 }
 
 } // namespace ticktock::contextpies

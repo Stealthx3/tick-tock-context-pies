@@ -1,0 +1,99 @@
+// SPDX-FileCopyrightText: Tick-Tock contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// The file and folder pies as categories (maintainer decision, 2026-11-30:
+// "replace single-action slices with sub-menu categorized slices wherever
+// possible"; docs/decisions.md 3). PLACEHOLDER layout, an interpretation
+// proposed for the artbook (it changes atlas pp. 65 and 66); see
+// docs/status.md, "Categories".
+//
+// Eight category slices in fixed places, clockwise from the top: Open, Share,
+// Organize, Mark, Remove, Info, Edit, More. The default category (Open) is at
+// the top, destructive (Remove) at the bottom, Edit (which holds Copy) on the
+// left (rule 2.31). Inside a category, its default action sits in the same
+// direction as the category slice, so one straight stroke through the
+// category reaches it (the default stays one quick stroke). What a target
+// cannot do stays dimmed in its place (rules 2.28, 2.30); a category with
+// nothing it can do is dimmed as a whole. The app's own actions
+// (KFileItemActions: Open with… and service menus) go into the category they
+// belong to (categoryFor()); what fits none goes into More.
+//
+// C++ standard library only; the host fills FileTarget and runs the actions.
+
+#pragma once
+
+#include "contextmenu.h"
+
+#include <map>
+#include <string>
+#include <vector>
+
+namespace ticktock::contextpies
+{
+
+/// Action types of the built-in file actions. args.urls: the targets, one
+/// URL per line. The app's own actions keep their source's action type.
+namespace fileactions
+{
+inline constexpr const char *Open = "file.open";
+inline constexpr const char *OpenInNewWindow = "file.open-new-window"; ///< Folders.
+inline constexpr const char *Share = "file.share"; ///< Opens the share targets (PLACEHOLDER: no share service yet).
+inline constexpr const char *MoveTo = "file.move-to";
+inline constexpr const char *CopyTo = "file.copy-to";
+inline constexpr const char *Compress = "file.compress";
+inline constexpr const char *Favorite = "file.favorite"; ///< A flip slice.
+inline constexpr const char *Trash = "file.trash"; ///< Pulled past the rim.
+inline constexpr const char *Delete = "file.delete"; ///< Pulled past the rim.
+inline constexpr const char *Properties = "file.properties";
+inline constexpr const char *Copy = "file.copy";
+inline constexpr const char *Cut = "file.cut";
+inline constexpr const char *Paste = "file.paste"; ///< Folders: paste into it.
+inline constexpr const char *Rename = "file.rename";
+inline constexpr const char *Duplicate = "file.duplicate";
+}
+
+/// The eight categories, in their places clockwise from the top.
+enum class FileCategory {
+    Open,
+    Share,
+    Organize,
+    Mark,
+    Remove,
+    Info,
+    Edit,
+    More,
+};
+
+/// What the host knows about the files the pie opens on.
+struct FileTarget {
+    std::string title; ///< The hub: the name, or "N items".
+    std::string description; ///< The hub's metadata: type and size, or item count.
+    std::string urls; ///< The targets, one URL per line (args.urls).
+    bool folder = false; ///< One folder (the folder pie, atlas p. 66).
+    bool canWrite = true; ///< Rename, Cut, Move to…, Remove.
+    bool canTrash = true; ///< The trash is there for these files.
+    bool canPaste = false; ///< Folders: the clipboard has something to paste.
+    bool favorite = false;
+    /// The app's own actions, already read (qmenuSource of KFileItemActions'
+    /// menu): Open with… and the service menus, sorted into categories by
+    /// categoryFor(). The first open-with app is the preferred one.
+    std::vector<SourceItem> appActions;
+    std::string appActionType; ///< Their action type (e.g. "qmenu.trigger").
+    std::map<std::string, std::string> appActionArgs; ///< Given to every app action, with "action" and "ref" added.
+};
+
+/// Which category one of the app's own actions belongs to: by its name (KIO's
+/// "openwith", "openwith_browse", "openwith_submenu"), then its submenu or
+/// label words and icon (Compress and Extract to Organize, Send and Share to
+/// Share, Tags and Activities to Mark, Delete and Shred to Remove, Checksum
+/// and Properties to Info, Rotate and Convert to Edit). PLACEHOLDER: English
+/// words for service menus that carry nothing better.
+FileCategory categoryFor(const SourceItem &item);
+
+/// The file pie (or folder pie) as eight categories. The root is the hub.
+Slice filePie(const FileTarget &target);
+
+/// Shorthand: toMenuDocument(filePie(target)).
+std::string filePieDocument(const FileTarget &target);
+
+} // namespace ticktock::contextpies

@@ -9,7 +9,8 @@
 #          Quit is pulled past the rim. The app runs again with its menu in
 #          another order and without Mute: every slice keeps its place, Mute
 #          dimmed in its slot, and Settings still reaches the app.
-#   files  a file's actions from KFileItemActions open as a pie: Open with
+#   files  a file's pie as eight categories (Open, Share, Organize, Mark,
+#          Remove, Info, Edit, More) with KFileItemActions sorted in: Open with
 #          the preferred app at the top and a service menu action; choosing
 #          the service menu runs it; a second opening keeps the places.
 #   menu   the dynamic fallback pie (task 5): any element's own DBusMenu,

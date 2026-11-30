@@ -6,7 +6,7 @@
 |---|---|
 | `ShowMenu(s service, s path, s app, s title, s targetKind, i x, i y) → b` | **The dynamic fallback pie** (task 5, maintainer decision of 2026-11-30): the element's own context menu, read over DBusMenu from `service` at `path`. Use it wherever no case-specific pie exists. `app` and `targetKind` key the slot memory: pass a stable app id (a desktop file id) and a kind of element, for example `"element"` or `"menubar"`. `title` is the hub's label. The Qt platform theme bridge calls it with the QMenu it exports. `x` or `y` below 0 opens the pie at the pointer, which the host asks of the KWin plugin (`org.kde.KWin /TickTock/Pointer`, `org.ticktock.KWinPointer.Position`), and otherwise at the screen's middle. DBusMenu items may carry `x-ticktock-name`, a stable key (the bridge sends each QAction's `objectName`). |
 | `ShowTrayMenu(s service, s path, i x, i y) → b` | A StatusNotifierItem's own menu (rule 2.37). The hub is the item's `Title` and `Status`; the slot memory is keyed by its `Id`. PLACEHOLDER: a ring at (x, y); the fan from the icon is The Timepiece's placement. |
-| `ShowFileActions(as urls, i x, i y) → b` | The files' actions from KFileItemActions: Open with… (the preferred app at the top) and the service menus. Keyed by the first file's MIME type. |
+| `ShowFileActions(as urls, i x, i y) → b` | The file pie, or the folder pie for one folder: eight categories (Open, Share, Organize, Mark, Remove, Info, Edit, More; PLACEHOLDER layout, `docs/status.md`, "Categories"). KFileItemActions' own actions are sorted into them: Open with… in Open, and each service menu in the category it fits, or More. |
 | `Dismiss()` | Closes the open pie. |
 
 How the pie behaves:

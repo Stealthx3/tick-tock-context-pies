@@ -90,11 +90,17 @@ public:
     QString title() const; ///< The file's name, or "N files" (PLACEHOLDER wording).
     QString description() const; ///< The MIME type's comment.
     QString targetKind() const;
+    bool isFolder() const; ///< One folder.
+    bool canWrite() const; ///< Every file can be renamed, moved and removed.
+    QList<QUrl> urls() const;
 
 private:
     std::unique_ptr<QMenu> m_menu;
     KFileItemActions *m_actions = nullptr;
     QString m_title, m_description, m_kind;
+    QList<QUrl> m_urls;
+    bool m_folder = false;
+    bool m_writable = true;
 };
 
 } // namespace ticktock::contextpies

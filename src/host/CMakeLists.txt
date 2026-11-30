@@ -22,5 +22,5 @@ qt_add_resources(tick-tock-context-pies contextpieshost_qml
     PREFIX "/qt/qml/org/ticktock/contextpieshost"
     FILES ContextPieSurface.qml)
 target_link_libraries(tick-tock-context-pies PRIVATE
-    TickTock::ContextPiesHost Qt6::Quick Qt6::Qml LayerShellQt::Interface)
+    TickTock::ContextPiesHost Qt6::Quick Qt6::Qml LayerShellQt::Interface KF6::KIOWidgets KF6::KIOCore KF6::KIOGui)
 install(TARGETS tick-tock-context-pies ${KDE_INSTALL_TARGETS_DEFAULT_ARGS})
