@@ -69,6 +69,46 @@ The tests run only when the container has the render node (Lab finding below). P
   - Until it merges, the patch sits in `patches/` with a link to its request (standing rules).
   - The window pie is opened by tick-tock-windows; this project supplies the model.
 
+## The title bar hook (maintainer decision 2026-11-30): branch `m5-titlebar`, stacked on `m5-readers`
+
+**Decision:** the window pie is the title bar's context pie. It opens on the title bar's context trigger for the input in use, as the matrix says. The rules allow this one compiled KWin exception (CLAUDE.md, "No forks"; case study p. 44).
+
+**Choice (maintainer decision, 2026-11-30): the upstream merge request plus a stopgap plugin.**
+- The maintainer files the KWin merge request (`patches/kwin/0001`, the `windowMenuRequested` scripting signal) under their own KDE account.
+- Until KWin carries it, a small KWin plugin, `ticktock-titlebar` (`src/kwinplugin`, about 250 lines), does the same job without patching KWin.
+- The plugin is built only with `-DTICKTOCK_BUILD_KWIN_HOOK=ON` (off by default; the integration build turns it on).
+- When KWin has the signal, the host takes the scripting signal and the plugin is dropped.
+
+Why a plugin rather than a shell-side way:
+
+1. **There is no shell-side way.**
+   - KWin scripting has no signal for title bar clicks or for the window menu.
+   - Changing the title bar's mouse binding in kwinrc only changes what KWin does; nothing tells the shell.
+   - Client-side title bars (`xdg_toplevel.show_window_menu`) bypass the bindings and always run KWin's own window menu.
+   - KWin opens nothing on a touch hold over a title bar: a touch there is a left press that starts a move.
+2. **A plugin can do it without patching anything.**
+   - KWin 6.8.3 and 6.6.7 install the plugin headers (`plugin.h`, `workspace.h`, `input.h`, `input_event_spy.h`).
+   - `UserActionsMenu`'s `isMenuWindow()` and `close()` are exported members of libkwin in both, as checked with `nm`.
+3. **The patch (`patches/kwin/0001`) is the lasting fix.** The plugin goes away once KWin carries it.
+
+**How it works:**
+- **Following KWin's menu:** the plugin follows every top-level QMenu KWin builds. When one is about to show for a window (`isMenuWindow`), it keeps the menu off screen (`WA_DontShowOnScreen`), closes it, and calls the window pie host with the window, the input, the position and the window's state.
+- **Which input:** an input event spy records the last event's device (mouse, touchpad, pen, touch, keyboard). Touch presses on a server-side title bar go to the host as raw presses, and the host applies the matrix's press and hold, timed by the row's `hold` (matrix format 4). The pen's trigger is its barrel button, which reaches KWin's window menu as a right button.
+- **What it never does:** run window actions. Those are tick-tock-windows'.
+- **Interface:** `org.ticktock.WindowPie`, see `docs/window-pie.md`.
+
+**Building and loading:**
+- KWin's CMake package also asks for the Vulkan headers, which the lab images lack, so the build falls back to KWin's installed headers and library.
+- KWin's installed `useractions.h` includes headers KWin does not install, so `src/kwinplugin/useractionsmenu.h` declares just the three members called.
+- The plugin is built per KWin release (KWin's plugin interface carries its version), and only with `-DTICKTOCK_BUILD_KWIN_HOOK=ON`. With the option on and KWin's files missing, configuring fails.
+- At run time it is off by default (`EnabledByDefault: false`); the session enables it with kwinrc `[Plugins] ticktock-titlebarEnabled=true`.
+
+**Test `e2e.titlebar`** (lab, Arch with Plasma 6.8.3 9/9 and Ubuntu with Plasma 6.6.7 8/8):
+- A right-click on a window's title bar opens the eight-slice window pie, with the window's title in the hub.
+- Alt+F3 opens it too, reported as the keyboard.
+- With the host stopped, KWin's own menu opens again.
+- Not tested end to end: touch hold and client-side title bars, since the test's fake input sends no touch and the test window is server-side decorated.
+
 ## The window pie model (task 4): for tick-tock-windows
 
 - **Where:** `src/core/windowpie.h` in this project's core, `TickTock::ContextPiesCore` (C++ standard library only). Use `find_package(TickTockContextPies 0.1)` and `windowPieDocument(WindowState)`.
@@ -151,7 +191,10 @@ CMake skeleton with the layer split, the exported package `TickTockContextPies`,
 - **KWin (upstream, needs the maintainer):** the `windowMenuRequested` scripting signal (above). The draft patch and the merge request text are in `patches/kwin/` (`0001-scripting-windowMenuRequested`). The patch is not built yet. The integration session is taking the filing to the maintainer, since it needs a KDE account.
 - **tick-tock-windows:** the window pie model is ready (`docs/window-pie.md`). Tell this project if the overview needs more state in `WindowState`.
 - **tick-tock-timepiece:** switch its tray app pie to this project's translator and DBusMenu reader (`TickTock::ContextPiesHost`, or `ShowTrayMenu` over D-Bus) for stable ids, slot memory and Quit pulled at the fan's far end (`Shape::Fan`).
+- **tick-tock-windows:** run the window pie's actions (`window.*`). It may take over `org.ticktock.WindowPie` (`docs/window-pie.md`).
 - **tick-tock-shell (lab and integration):**
+  - the session enables the plugin (kwinrc `[Plugins] ticktock-titlebarEnabled=true`) and installs it into KWin's plugin folder;
+  - the images lack the Vulkan headers that KWin's CMake package asks for (`vulkan-headers` on Arch, `libvulkan-dev` on Ubuntu); worked around here.
   - `in-container.sh` should pass the render node (Lab finding above);
   - the integration build needs KF6 KIO, KF6 StatusNotifierItem and layer-shell-qt for this host and its e2e tests;
   - the session should start `tick-tock-context-pies`, or let it be D-Bus-activated (not set up yet).

@@ -1,0 +1,10 @@
+# Decisions
+
+Decisions that settle open points for this project, newest first. "Maintainer decision" means the project owner decided, relayed by the integration session (tick-tock-shell).
+
+| # | Date | Decision | Who | Where it shows |
+|---|---|---|---|---|
+| 3 | 2026-11-30 | **Categories instead of single actions.** "Replace single-action slices with sub-menu categorized slices wherever possible." For the file pie, each of the eight fixed slices becomes a category with its related actions inside, and service menu actions go into the category they belong to; what fits none goes into a More category. Slices keep their fixed places (rules 2.28, 2.30) and a category's default action stays one quick stroke. The layout per pie is proposed in `docs/status.md` as an interpretation, for the artbook (atlas p. 65). | Maintainer decision | `docs/status.md`, "Categories" |
+| 2 | 2026-11-30 | **The title bar hook.** The maintainer files the KWin merge request for the `windowMenuRequested` scripting signal (`patches/kwin/0001`) under their own KDE account, after it is built and tested against KWin master. Until KWin carries it, a minimal compiled KWin plugin (`src/kwinplugin`, `ticktock-titlebar`) hands "context trigger on this window's title bar" to the window pie host. It is built only with `-DTICKTOCK_BUILD_KWIN_HOOK=ON`. When KWin has the signal, the host takes the scripting signal and the plugin is dropped. | Maintainer decision | `docs/status.md`, "The title bar hook"; `docs/window-pie.md` |
+| 1 | 2026-11-30 | **The window pie is the title bar's context pie.** It opens on the title bar's context trigger for the input in use, as tick-tock-input's matrix says (a right-click for the mouse, press and hold for touch, and so on). | Maintainer decision | `docs/window-pie.md`, "Opening it from a title bar" |
+| 0 | 2026-11-30 | **The dynamic fallback pie (task 5):** an element with no case-specific pie gets a pie built from its own context menu, with stable slice ids compatible with the Table's widget actions. Confirmed in the artbook, edition 5.13, as rule 2.17. | Maintainer decision | `docs/dbus-api.md` (`ShowMenu`); `docs/translation.md` |

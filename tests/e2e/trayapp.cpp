@@ -6,6 +6,9 @@
 // D-Bus only when a watcher with a registered host exists). It writes each
 // registered item's D-Bus name to the log.
 //
+// contextpies-test-trayapp <log file> window: an ordinary window titled
+// "TT Window", for the title bar's window pie.
+//
 // contextpies-test-trayapp <log file> first|second: a tray app made the way
 // real KDE apps make one (KStatusNotifierItem, whose menu goes out over
 // DBusMenu), for the end-to-end test. Its first run has Open, a checkable Mute
@@ -19,6 +22,7 @@
 #include <QDBusMessage>
 #include <QFile>
 #include <QMenu>
+#include <QWidget>
 
 #include <KStatusNotifierItem>
 
@@ -88,6 +92,13 @@ int main(int argc, char **argv)
             || !bus.registerService(QStringLiteral("org.kde.StatusNotifierWatcher"))) {
             return 1;
         }
+        return app.exec();
+    }
+    if (qstrcmp(argv[2], "window") == 0) {
+        QWidget window;
+        window.setWindowTitle(QStringLiteral("TT Window"));
+        window.resize(600, 400);
+        window.show();
         return app.exec();
     }
     const bool second = qstrcmp(argv[2], "second") == 0;

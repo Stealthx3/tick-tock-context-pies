@@ -20,6 +20,7 @@
 #include "menureaders.h"
 
 #include <slotmemory.h>
+#include <windowpie.h>
 
 #include <QAction>
 #include <QApplication>
@@ -28,6 +29,10 @@
 #include <QDBusError>
 #include <QDir>
 #include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QTimer>
 #include <QMenu>
 #include <QQmlComponent>
 #include <QQmlEngine>
@@ -39,6 +44,9 @@
 
 #include <LayerShellQt/Window>
 
+#include <QLineF>
+
+#include <map>
 #include <memory>
 
 using namespace Qt::StringLiterals;
@@ -206,9 +214,17 @@ private:
             return false;
         }
         options.memory = &m_memory;
-        m_document = QString::fromStdString(toMenuDocument(translate(menu, options)));
+        const QString document = QString::fromStdString(toMenuDocument(translate(menu, options)));
         saveMemory();
+        return openDocument(document, x, y);
+    }
 
+public:
+    /// Opens a finished menu document at (x, y): the window pie and other
+    /// case-specific pies that need no translation.
+    bool openDocument(const QString &document, int x, int y)
+    {
+        m_document = document;
         if (m_window) {
             m_window->hide();
             m_window->deleteLater();
@@ -242,6 +258,7 @@ private:
         return ok;
     }
 
+private:
     QObject *pieController() const
     {
         return m_window ? m_window->property("pie").value<QObject *>() : nullptr;
@@ -308,6 +325,165 @@ private:
     QString m_lastAction;
 };
 
+/// org.ticktock.WindowPie at /WindowPie: what the KWin plugin ticktock-titlebar
+/// (src/kwinplugin) reports when the title bar's context trigger fires (rules 2.17,
+/// 2.40; maintainer decision of 2026-11-30). Opens the window pie
+/// (windowpie.h) at the given point. PLACEHOLDER host: the pie's window
+/// actions are tick-tock-windows' to run; here they are only recorded
+/// (LastAction). tick-tock-windows can take this name over.
+class WindowPieService : public QObject
+{
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.ticktock.WindowPie")
+
+public:
+    WindowPieService(ContextPieHost *host, QObject *parent = nullptr)
+        : QObject(parent)
+        , m_host(host)
+    {
+        loadMatrix();
+    }
+
+public Q_SLOTS:
+    /// KWin's window menu was asked for (a right-click on a title bar, the
+    /// barrel button, the window operations shortcut, a client-side title bar).
+    void ContextTrigger(const QString &window, const QString &input, double x, double y, const QVariantMap &state)
+    {
+        // The matrix decides (rule 2.18): an input whose row has no context
+        // trigger does not open the pie. KWin's own menu stays closed anyway.
+        if (!rowSummonsContext(input)) {
+            return;
+        }
+        open(window, state, x, y);
+    }
+
+    /// A touch pressed on a title bar: opens the pie after a press and hold
+    /// where the input's matrix row says so (rule 2.18), timed by the row.
+    void TitleBarPress(const QString &window, const QString &input, double x, double y, uint id, const QVariantMap &state)
+    {
+        if (!rowHolds(input)) {
+            return;
+        }
+        const Hold hold = holdTiming(input);
+        Press &p = m_presses[id];
+        p = Press{window, state, QPointF(x, y), nullptr, hold.tolerance};
+        p.timer = std::make_shared<QTimer>();
+        p.timer->setSingleShot(true);
+        p.timer->setInterval(hold.ms);
+        QObject::connect(p.timer.get(), &QTimer::timeout, this, [this, id] {
+            const auto it = m_presses.find(id);
+            if (it != m_presses.end()) {
+                const Press press = it->second;
+                m_presses.erase(it);
+                open(press.window, press.state, press.at.x(), press.at.y());
+            }
+        });
+        p.timer->start();
+    }
+    void TitleBarMove(uint id, double x, double y)
+    {
+        const auto it = m_presses.find(id);
+        if (it != m_presses.end() && QLineF(it->second.at, QPointF(x, y)).length() > it->second.tolerance) {
+            m_presses.erase(it); // a drag moves the window instead
+        }
+    }
+    void TitleBarRelease(uint id)
+    {
+        m_presses.erase(id);
+    }
+
+private:
+    struct Hold {
+        int ms = 500;
+        double tolerance = 12;
+    };
+    /// The row's press and hold (matrix format 4, `hold`): how long a press
+    /// stays put and how far it may move meanwhile. Without one, the touch
+    /// screen's values as the matrix gives them (a guess there).
+    Hold holdTiming(const QString &input) const
+    {
+        Hold h;
+        for (const QJsonValue &row : m_rows) {
+            if (row[u"input"_s].toString() == rowName(input) && row[u"hold"_s].isObject()) {
+                h.ms = row[u"hold"_s][u"ms"_s].toInt(h.ms);
+                h.tolerance = row[u"hold"_s][u"tolerance"_s].toDouble(h.tolerance);
+            }
+        }
+        return h;
+    }
+
+    struct Press {
+        QString window;
+        QVariantMap state;
+        QPointF at;
+        std::shared_ptr<QTimer> timer;
+        double tolerance = 12;
+    };
+
+    static QString rowName(const QString &input)
+    {
+        return input == u"touch"_s ? u"touch-screen"_s : input;
+    }
+    bool rowHas(const QString &input, const QString &event) const
+    {
+        for (const QJsonValue &row : m_rows) {
+            if (row[u"input"_s].toString() != rowName(input)) {
+                continue;
+            }
+            for (const QJsonValue &b : row[u"bindings"_s].toArray()) {
+                if (b[u"intent"_s].toString() == u"summon-context"_s && (event.isEmpty() || b[u"event"_s].toString() == event)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+    bool rowSummonsContext(const QString &input) const
+    {
+        return m_rows.isEmpty() || rowHas(input, QString()); // no matrix: every input
+    }
+    bool rowHolds(const QString &input) const
+    {
+        return rowHas(input, u"hold"_s);
+    }
+    void loadMatrix()
+    {
+        QFile f(qEnvironmentVariable("TICKTOCK_INPUT_MATRIX"));
+        if (f.open(QIODevice::ReadOnly)) {
+            m_rows = QJsonDocument::fromJson(f.readAll()).object().value(u"rows"_s).toArray();
+        }
+    }
+
+    void open(const QString &window, const QVariantMap &state, double x, double y)
+    {
+        WindowState w;
+        w.window = window.toStdString();
+        w.title = state.value(u"title"_s).toString().toStdString();
+        w.app = state.value(u"app"_s).toString().toStdString();
+        w.appId = state.value(u"appId"_s).toString().toStdString();
+        w.maximized = state.value(u"maximized"_s).toBool();
+        w.canMaximize = state.value(u"canMaximize"_s, true).toBool();
+        w.keepOnTop = state.value(u"keepOnTop"_s).toBool();
+        w.canTile = state.value(u"canTile"_s, true).toBool();
+        w.canClose = state.value(u"canClose"_s, true).toBool();
+        w.canMinimize = state.value(u"canMinimize"_s, true).toBool();
+        w.canOpenNewWindow = !w.appId.empty();
+        w.onAllDesktops = state.value(u"onAllDesktops"_s).toBool();
+        for (const QString &d : state.value(u"desktops"_s).toStringList()) {
+            w.desktops.push_back({d.section(u'\t', 0, 0).toStdString(), d.section(u'\t', 1).toStdString()});
+        }
+        w.currentDesktop = state.value(u"currentDesktop"_s).toString().toStdString();
+        for (const QString &o : state.value(u"otherScreens"_s).toStringList()) {
+            w.otherScreens.push_back(o.toStdString());
+        }
+        m_host->openDocument(QString::fromStdString(windowPieDocument(w)), qRound(x), qRound(y));
+    }
+
+    ContextPieHost *m_host;
+    QJsonArray m_rows;
+    std::map<uint, Press> m_presses;
+};
+
 int main(int argc, char **argv)
 {
     // QApplication: KFileItemActions builds QMenus.
@@ -329,6 +505,12 @@ int main(int argc, char **argv)
         || !bus.registerService(u"org.ticktock.ContextPies"_s)) {
         qCritical().noquote() << "cannot take org.ticktock.ContextPies on the session bus:" << bus.lastError().message();
         return 1;
+    }
+    // The window pie for the title bar's context trigger (src/kwinplugin). Another
+    // window pie host (tick-tock-windows) may own the name instead.
+    WindowPieService windowPie(&host);
+    if (!bus.registerObject(u"/WindowPie"_s, &windowPie, QDBusConnection::ExportAllSlots) || !bus.registerService(u"org.ticktock.WindowPie"_s)) {
+        qWarning().noquote() << "org.ticktock.WindowPie is taken; the title bar's window pie is another host's";
     }
     return app.exec();
 }
