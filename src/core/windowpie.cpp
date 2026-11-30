@@ -1,0 +1,147 @@
+// SPDX-FileCopyrightText: Tick-Tock contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+#include "windowpie.h"
+
+#include <algorithm>
+
+namespace ticktock::contextpies
+{
+
+namespace
+{
+using Args = std::map<std::string, std::string>;
+
+Slice leaf(const std::string &id, const std::string &label, const std::string &icon, const char *type, Args args, bool enabled)
+{
+    Slice s;
+    s.id = id;
+    s.label = label;
+    s.icon = icon;
+    s.actionType = type;
+    s.actionArgs = std::move(args);
+    s.enabled = enabled;
+    return s;
+}
+
+Slice flip(Slice s, bool checked)
+{
+    s.control = "flip";
+    s.checked = checked;
+    return s;
+}
+
+Args with(const WindowState &state, Args more = {})
+{
+    more["window"] = state.window;
+    return more;
+}
+} // namespace
+
+Slice windowPie(const WindowState &w)
+{
+    Slice root;
+    root.id = "window";
+    root.label = w.title.empty() ? w.app : w.title;
+    root.description = w.title.empty() ? std::string() : w.app;
+
+    // Move to… (rule 2.40), clockwise from the top.
+    const auto current = std::find_if(w.desktops.begin(), w.desktops.end(), [&](const WindowDesktop &d) {
+        return d.id == w.currentDesktop;
+    });
+    const WindowDesktop *next = nullptr;
+    const WindowDesktop *previous = nullptr;
+    if (current != w.desktops.end()) {
+        if (current + 1 != w.desktops.end()) {
+            next = &*(current + 1);
+        }
+        if (current != w.desktops.begin()) {
+            previous = &*(current - 1);
+        }
+    }
+    const bool canMove = w.canChangeDesktop && !w.onAllDesktops;
+
+    Slice otherScreen;
+    if (w.otherScreens.size() > 1) {
+        otherScreen.id = "other-screen";
+        otherScreen.label = "Other screen";
+        otherScreen.icon = "video-display";
+        for (const auto &name : w.otherScreens) {
+            otherScreen.items.push_back(leaf("screen:" + name, name, "video-display", windowactions::ToScreen, with(w, {{"screen", name}}), true));
+        }
+    } else {
+        Args args = with(w);
+        if (!w.otherScreens.empty()) {
+            args["screen"] = w.otherScreens.front();
+        }
+        otherScreen = leaf("other-screen", "Other screen", "video-display", windowactions::ToScreen, args, !w.otherScreens.empty());
+    }
+
+    // Choose desktop… opens every desktop; past eight the engine makes it a
+    // reel (rule 2.21). The current desktop stays in its place, dimmed.
+    Slice choose;
+    choose.id = "choose-desktop";
+    choose.label = "Choose desktop\xe2\x80\xa6";
+    choose.icon = "virtual-desktops";
+    for (const auto &d : w.desktops) {
+        choose.items.push_back(leaf("desktop:" + d.id, d.name, {}, windowactions::ToDesktop, with(w, {{"desktop", d.id}}), canMove && d.id != w.currentDesktop));
+    }
+    if (choose.items.empty()) {
+        choose.enabled = false;
+        choose.actionType = windowactions::ToDesktop; // a dimmed leaf needs no items
+        choose.actionArgs = with(w);
+    }
+
+    Slice moveTo;
+    moveTo.id = "move-to";
+    moveTo.label = "Move to\xe2\x80\xa6";
+    moveTo.icon = "transform-move";
+    moveTo.items = {
+        flip(leaf("all-desktops", "All desktops", "window-pin", windowactions::AllDesktops, with(w), w.canChangeDesktop), w.onAllDesktops),
+        otherScreen,
+        leaf("next-desktop", "Next desktop", "go-next", windowactions::ToDesktop, with(w, {{"desktop", next ? next->id : std::string()}}), canMove && next),
+        leaf("new-desktop", "New desktop", "list-add", windowactions::ToNewDesktop, with(w), canMove && w.canCreateDesktop),
+        leaf("ungroup", "Ungroup", "object-ungroup", windowactions::Ungroup, with(w), w.grouped),
+        leaf("group-with", "Group with\xe2\x80\xa6", "object-group", windowactions::GroupWith, with(w), w.canGroup),
+        leaf("previous-desktop", "Previous desktop", "go-previous", windowactions::ToDesktop, with(w, {{"desktop", previous ? previous->id : std::string()}}), canMove && previous),
+        choose,
+    };
+
+    Slice close = leaf("close", "Close", "window-close", windowactions::Close, with(w), w.canClose);
+    close.control = "pull"; // rules 2.14, 2.29: pulled past the rim
+
+    Args newWindowArgs = with(w);
+    if (!w.appId.empty()) {
+        newWindowArgs["app"] = w.appId;
+    }
+
+    root.items = {
+        leaf("maximize", w.maximized ? "Restore" : "Maximize", w.maximized ? "window-restore" : "window-maximize", windowactions::Maximize, with(w), w.canMaximize),
+        flip(leaf("keep-on-top", "Keep on top", "window-keep-above", windowactions::KeepOnTop, with(w), w.canKeepOnTop), w.keepOnTop),
+        leaf("tile-right", "Tile right", "align-horizontal-right", windowactions::Tile, with(w, {{"side", "right"}}), w.canTile),
+        moveTo,
+        close,
+        leaf("minimize", "Minimize", "window-minimize", windowactions::Minimize, with(w), w.canMinimize),
+        leaf("tile-left", "Tile left", "align-horizontal-left", windowactions::Tile, with(w, {{"side", "left"}}), w.canTile),
+        leaf("new-window", "New window", "window-new", windowactions::NewWindow, newWindowArgs, w.canOpenNewWindow),
+    };
+    return root;
+}
+
+std::string windowPieDocument(const WindowState &state)
+{
+    return toMenuDocument(windowPie(state));
+}
+
+Slice menuBarPie(const SourceMenu &menuBar, TranslateOptions options)
+{
+    options.anchorFirstLevel = false;
+    if (options.targetKind.empty()) {
+        options.targetKind = "menubar";
+    }
+    Slice root = translate(menuBar, options);
+    root.id = "menubar";
+    return root;
+}
+
+} // namespace ticktock::contextpies

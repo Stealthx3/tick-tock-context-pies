@@ -1,0 +1,162 @@
+// SPDX-FileCopyrightText: Tick-Tock contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// Translating readable menus into the menu model (artbook rules 2.20 to 2.31;
+// case study p. 43, "Translation into one menu model"). C++ standard library
+// only.
+//
+// A reader (DBusMenu, KFileItemActions, the Qt platform theme bridge, a
+// Plasma applet's contextual actions) fills a SourceMenu with what the app
+// says. translate() turns it into a pie: stable ids (rule 2.30), anchored
+// verbs (rule 2.31), check items as flip slices (rule 2.26), radio groups as
+// one slice (rule 2.27), dimmed items kept in their slot (rule 2.28) and
+// destructive items pulled past the rim (rule 2.29). toMenuDocument() writes
+// it in tick-tock-pie-engine's menu format (docs/menu-model.md there,
+// version 2). The rules this file applies are in docs/translation.md.
+
+#pragma once
+
+#include <map>
+#include <string>
+#include <vector>
+
+namespace ticktock::contextpies
+{
+
+/// What an item is for, as far as placement goes (rules 2.22, 2.29, 2.31).
+enum class Role {
+    Standard,
+    Default, ///< The default action: the top slot.
+    Copy, ///< Anchored on the left (9 o'clock).
+    Cut, ///< A standard verb: the shell's icon, no anchor.
+    Paste, ///< Anchored on the right (3 o'clock).
+    Destructive, ///< The bottom slot (or a fan's far end), pulled past the rim.
+};
+
+/// How a source marks an item's importance (rule 2.22; case study p. 43:
+/// QAction::HighPriority, Kirigami KeepVisible, X-KDE-Priority=TopLevel).
+enum class Priority {
+    Low,
+    Normal,
+    High,
+};
+
+enum class Toggle {
+    None,
+    Check, ///< A check item: a flip slice (rule 2.26).
+    Radio, ///< One option of a radio group (rule 2.27).
+};
+
+/// One entry of a menu as its source reports it.
+struct SourceItem {
+    enum class Kind {
+        Action, ///< A leaf, or a submenu when it has children.
+        Separator, ///< A plain separator (rule 2.25).
+        Section, ///< A separator with a name (rule 2.25): `label` is the name.
+    };
+    Kind kind = Kind::Action;
+
+    /// The name the source gives the item where it has one: a QAction's
+    /// objectName, a KXMLGUI action name, a service menu's desktop action.
+    /// Empty: the label stands in (the Table's scheme, tick-tock-table#15).
+    std::string name;
+    std::string label; ///< Mnemonic marker already removed (stripMnemonic()).
+    std::string icon; ///< Freedesktop icon name, or empty.
+    std::string description;
+    std::string shortcut; ///< As Qt writes it ("Ctrl+Q"), or empty.
+    bool enabled = true;
+    /// false: the app has the item but hides it now. It stays in its slot,
+    /// dimmed (rules 2.28, 2.30; INTERPRETATION, docs/translation.md).
+    bool visible = true;
+    Toggle toggle = Toggle::None;
+    bool checked = false;
+    Role role = Role::Standard; ///< Standard: guessed from name, icon and label (guessRole()).
+    Priority priority = Priority::Normal;
+    /// What tells the source this item was chosen, such as a DBusMenu item
+    /// id. It may change between runs; ids never come from it.
+    std::string ref;
+    std::vector<SourceItem> children;
+};
+
+/// A whole menu as read from its source.
+struct SourceMenu {
+    std::string title; ///< What the pie was opened on: the hub's label (rule 2.19).
+    std::string description; ///< The hub's metadata line, such as the tray app's status.
+    std::string actionType; ///< Every leaf's action type, e.g. "dbusmenu.event".
+    std::map<std::string, std::string> actionArgs; ///< Given to every leaf, with "action" (the key) and "ref" added.
+    std::vector<SourceItem> items;
+};
+
+/// One slice of the translated pie, in the shape of the menu model's items.
+struct Slice {
+    std::string id;
+    std::string label;
+    std::string icon;
+    std::string description;
+    std::string shortcut;
+    bool enabled = true;
+    std::string control; ///< Menu format 2 control type: "", "flip" or "pull" here.
+    bool checked = false;
+    std::string actionType;
+    std::map<std::string, std::string> actionArgs;
+    std::vector<Slice> items;
+
+    // Not in menu format 2 (docs/status.md, Interface needs): kept here so a
+    // later format can carry them; toMenuDocument() leaves them out.
+    bool separatorBefore = false; ///< A heavy tick on the rim before this slice (rule 2.25).
+    std::string section; ///< This slice starts a named section (rule 2.25).
+};
+
+/// How the pie is shaped, which decides where anchored verbs go.
+enum class Shape {
+    Ring, ///< A full pie or a hollow ring: anchored by direction (rule 2.31).
+    Fan, ///< A fan from an icon or the Timepiece: default first, destructive at the far end (rules 2.29, 2.37).
+};
+
+class SlotMemory;
+
+struct TranslateOptions {
+    /// Which app the menu comes from, for slot memory: a desktop file id, a
+    /// tray item's id, a D-Bus name's owner app. Positions are kept per app
+    /// and target kind (rule 2.30).
+    std::string app;
+    std::string targetKind; ///< "tray", "menubar", "file", "widget", ... (free text).
+    Shape shape = Shape::Ring;
+    /// false for a menu bar's first level: one slice per menu in the app's
+    /// order, no anchored verbs (rule 2.36).
+    bool anchorFirstLevel = true;
+    /// Where positions are remembered across uses; null: this opening only.
+    SlotMemory *memory = nullptr;
+};
+
+/// Removes a mnemonic marker: `marker` once removes it, twice is a literal
+/// (Qt and KDE use '&', DBusMenu and GTK use '_').
+std::string stripMnemonic(const std::string &label, char marker);
+
+/// The stable key of each entry: its name, else its label; a repeat gets
+/// "#2", "#3" and so on. Same scheme as the Table's own actions
+/// (tick-tock-table's ownActionKeys).
+std::vector<std::string> actionKeys(const std::vector<std::pair<std::string, std::string>> &namesAndLabels);
+
+/// A key as an id part: lower case ASCII letters, digits and dashes; other
+/// UTF-8 passes through. The Table's slug, so "action:" + slug(key) matches
+/// the ids of its Widget actions.
+std::string slug(const std::string &key);
+
+/// The role a standard verb has, from a KStandardAction name ("edit_copy"),
+/// a freedesktop icon ("edit-copy") or, last, an English label ("Copy").
+Role guessRole(const SourceItem &item);
+
+/// The shell's icon for a standard verb, used when the app gives none (rule 2.33).
+std::string verbIcon(Role role, const SourceItem &item);
+
+/// The pie for a source menu. The root is the hub (rule 2.19).
+Slice translate(const SourceMenu &menu, const TranslateOptions &options);
+
+/// The menu as a menu document (org.ticktock.menu, version 2), UTF-8 JSON.
+std::string toMenuDocument(const Slice &root);
+
+/// The clock position of each of n slices, as degrees clockwise from the top.
+double slotAngle(std::size_t index, std::size_t count);
+
+} // namespace ticktock::contextpies

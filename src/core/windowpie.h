@@ -1,0 +1,88 @@
+// SPDX-FileCopyrightText: Tick-Tock contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// The window pie (artbook rules 2.40 and 5.18; atlas p. 72): the same pie on a
+// title bar, for an app that draws its own decorations, and in the overview.
+// Eight slices clockwise from the top: Maximize, Keep on top, Tile right,
+// Move to…, Close, Minimize, Tile left and New window. Move to… opens All
+// desktops, Other screen, Next desktop, New desktop, Ungroup, Group with…,
+// Previous desktop and Choose desktop…. The hub names the window and its app.
+//
+// The model only: the host (tick-tock-windows) says what the window can do in
+// WindowState and runs the chosen action. Slices never move or disappear;
+// what this window cannot do stays in its slot, dimmed (rules 2.28, 2.30).
+// The format is documented in docs/window-pie.md. C++ standard library only.
+
+#pragma once
+
+#include "contextmenu.h"
+
+#include <string>
+#include <vector>
+
+namespace ticktock::contextpies
+{
+
+/// Action types the window pie hands to its host. Every action carries
+/// args.window, the window's id as the host gave it in WindowState::window.
+namespace windowactions
+{
+inline constexpr const char *Maximize = "window.maximize"; ///< Maximizes, or restores when maximized.
+inline constexpr const char *KeepOnTop = "window.keep-on-top"; ///< A flip slice: the host reads the new state from the toggle.
+inline constexpr const char *Tile = "window.tile"; ///< args.side: "left" or "right".
+inline constexpr const char *Close = "window.close"; ///< Pulled past the rim (rule 2.29).
+inline constexpr const char *Minimize = "window.minimize";
+inline constexpr const char *NewWindow = "window.new-window"; ///< Another window of the app (args.app).
+inline constexpr const char *AllDesktops = "window.all-desktops"; ///< A flip slice.
+inline constexpr const char *ToScreen = "window.to-screen"; ///< args.screen: the screen's name.
+inline constexpr const char *ToDesktop = "window.to-desktop"; ///< args.desktop: the virtual desktop's id.
+inline constexpr const char *ToNewDesktop = "window.to-new-desktop";
+inline constexpr const char *Ungroup = "window.ungroup";
+inline constexpr const char *GroupWith = "window.group-with"; ///< Opens the overview to pick the group (tick-tock-windows).
+}
+
+struct WindowDesktop {
+    std::string id; ///< Stable id from the window manager.
+    std::string name;
+};
+
+/// What the host knows about the window and what it can do with it.
+struct WindowState {
+    std::string window; ///< The host's id for the window; passed back in args.window.
+    std::string title; ///< The hub's label (atlas p. 72: the app and the window's title).
+    std::string app; ///< The app's name: the hub's metadata line.
+    std::string appId; ///< Desktop file id, passed to New window as args.app.
+
+    bool maximized = false;
+    bool canMaximize = true;
+    bool keepOnTop = false;
+    bool canKeepOnTop = true;
+    bool canTile = true; ///< Resizable and tiling is available.
+    bool canClose = true;
+    bool canMinimize = true;
+    bool canOpenNewWindow = false; ///< The app has a new-window action, or can be started again.
+
+    bool onAllDesktops = false;
+    bool canChangeDesktop = true;
+    std::vector<WindowDesktop> desktops; ///< In the window manager's order.
+    std::string currentDesktop; ///< The id of the desktop the window is on.
+    bool canCreateDesktop = true;
+    /// The other screens it can move to, by name, in screen order. One: Other
+    /// screen moves it there. More: Other screen opens them.
+    std::vector<std::string> otherScreens;
+    bool grouped = false; ///< In a group of the overview (tick-tock-windows).
+    bool canGroup = true;
+};
+
+/// The window pie for this window. The root is the hub.
+Slice windowPie(const WindowState &state);
+
+/// Shorthand: toMenuDocument(windowPie(state)).
+std::string windowPieDocument(const WindowState &state);
+
+/// The menu-bar pie (rule 2.36): one slice per top-level menu in the app's
+/// order, each opening as a node; the menus inside are translated like any
+/// other menu. `options.anchorFirstLevel` is ignored (always off).
+Slice menuBarPie(const SourceMenu &menuBar, TranslateOptions options);
+
+} // namespace ticktock::contextpies
