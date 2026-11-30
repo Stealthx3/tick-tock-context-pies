@@ -291,25 +291,15 @@ void MenuBridge::aboutToShow(QMenu *menu)
     if (!isContextMenu(menu) || !hostPresent()) {
         return; // the app's own list, as always
     }
-    menu->setAttribute(Qt::WA_DontShowOnScreen, true);
 
     auto *exported = new MenuExport(menu, this);
     const QString path = u"/org/ticktock/qtbridge/menu%1"_s.arg(++m_count);
     QDBusConnection bus = QDBusConnection::sessionBus();
     bus.registerObject(path, exported, QDBusConnection::ExportAllSlots | QDBusConnection::ExportAllProperties | QDBusConnection::ExportScriptableSignals);
-
     const auto finish = [exported, path] {
         QDBusConnection::sessionBus().unregisterObject(path);
         exported->deleteLater();
     };
-    connect(exported, &MenuExport::chosen, menu, [menu](QAction *action) {
-        // exec() returns the chosen action as the app expects.
-        menu->setActiveAction(action);
-        QKeyEvent press(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
-        QCoreApplication::sendEvent(menu, &press);
-    });
-    connect(exported, &MenuExport::dismissed, menu, &QMenu::close);
-    connect(menu, &QMenu::aboutToHide, exported, finish, Qt::SingleShotConnection);
 
     QString title;
     if (QWidget *w = QApplication::activeWindow()) {
@@ -320,17 +310,28 @@ void MenuBridge::aboutToShow(QMenu *menu)
     // x, y = -1: at the pointer. A Wayland app does not know where on the
     // screen its window is; the host asks.
     call << bus.baseService() << path << app << title << u"qmenu"_s << -1 << -1;
-    auto *watcher = new QDBusPendingCallWatcher(bus.asyncCall(call, 2000), this);
-    connect(watcher, &QDBusPendingCallWatcher::finished, menu, [menu, watcher] {
-        QDBusPendingReply<bool> reply = *watcher;
-        watcher->deleteLater();
-        if (reply.isError() || !reply.value()) {
-            // PROTOTYPE: the pie did not open; close the menu rather than
-            // leave exec() waiting with nothing on screen.
-            qWarning("tick-tock Qt bridge: the context pie did not open (%s)", qPrintable(reply.error().message()));
-            menu->close();
+    // Wait for the answer before the menu shows, still serving the host's
+    // calls for the menu's layout (BlockWithGui runs the event loop). Only a
+    // pie that really opened replaces the menu: when the host refuses, does
+    // not answer or fails, the app's own menu opens as always.
+    const QDBusMessage reply = bus.call(call, QDBus::BlockWithGui, 3000);
+    const bool opened = reply.type() == QDBusMessage::ReplyMessage && !reply.arguments().isEmpty() && reply.arguments().first().toBool();
+    if (!opened) {
+        if (reply.type() == QDBusMessage::ErrorMessage) {
+            qWarning("tick-tock Qt bridge: no context pie (%s); the app's own menu opens", qPrintable(reply.errorMessage()));
         }
+        finish();
+        return;
+    }
+    menu->setAttribute(Qt::WA_DontShowOnScreen, true);
+    connect(exported, &MenuExport::chosen, menu, [menu](QAction *action) {
+        // exec() returns the chosen action as the app expects.
+        menu->setActiveAction(action);
+        QKeyEvent press(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
+        QCoreApplication::sendEvent(menu, &press);
     });
+    connect(exported, &MenuExport::dismissed, menu, &QMenu::close);
+    connect(menu, &QMenu::aboutToHide, exported, finish, Qt::SingleShotConnection);
 }
 
 } // namespace ticktock::qtbridge

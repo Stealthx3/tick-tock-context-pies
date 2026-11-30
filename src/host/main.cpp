@@ -27,12 +27,14 @@
 #include <QApplication>
 #include <QCommandLineParser>
 #include <QDBusConnection>
+#include <QDBusContext>
 #include <QDBusError>
 #include <QDBusMessage>
 #include <QDBusPendingCall>
 #include <QDBusVariant>
 #include <QDateTime>
 #include <QDir>
+#include <QEventLoop>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -65,7 +67,7 @@
 using namespace Qt::StringLiterals;
 using namespace ticktock::contextpies;
 
-class ContextPieHost : public QObject
+class ContextPieHost : public QObject, protected QDBusContext
 {
     Q_OBJECT
     Q_CLASSINFO("D-Bus Interface", "org.ticktock.ContextPies")
@@ -87,8 +89,7 @@ public:
         if (m_component.isError()) {
             qWarning().noquote() << m_component.errorString();
         }
-        m_pointerTimeout.setSingleShot(true);
-        connect(&m_pointerTimeout, &QTimer::timeout, this, &ContextPieHost::pointerTimedOut);
+
     }
 
     // ---- Run from the QML surface ----------------------------------------
@@ -140,15 +141,24 @@ public Q_SLOTS:
         TranslateOptions o;
         o.app = (app.isEmpty() ? service : app).toStdString();
         o.targetKind = (targetKind.isEmpty() ? u"menu"_s : targetKind).toStdString();
-        if (x < 0 || y < 0) {
+        if (m.items.empty()) {
+            return false;
+        }
+        if ((x < 0 || y < 0) && calledFromDBus()) {
             // At the pointer, which the caller cannot know (an app on
-            // Wayland): KWin tells, through a short script (askPointer()).
-            if (m.items.empty()) {
-                return false;
-            }
-            m_pending = Pending{m, o, service, path};
+            // Wayland): KWin tells, through a short script. The reply waits
+            // for it (a delayed D-Bus reply), so it says whether the pie
+            // really opened, and the caller (the Qt bridge) shows the app's
+            // own menu when it did not.
+            setDelayedReply(true);
+            m_pending = Pending{m, o, service, path, message(), ++m_pendingSerial};
             askPointer();
-            return true;
+            return false; // not sent: the delayed reply is
+        }
+        if (x < 0 || y < 0) {
+            const QPoint c = QGuiApplication::primaryScreen()->geometry().center();
+            x = c.x();
+            y = c.y();
         }
         return openMenu(m, o, service, path, x, y);
     }
@@ -156,13 +166,7 @@ public Q_SLOTS:
     /// The pointer, from the script askPointer() loads into KWin.
     void PointerIs(const QString &x, const QString &y)
     {
-        if (m_pending) {
-            const Pending p = *m_pending;
-            m_pending.reset();
-            m_pointerTimeout.stop();
-            openMenu(p.menu, p.options, p.service, p.path, qRound(x.toDouble()), qRound(y.toDouble()));
-        }
-        unloadPointerScript();
+        openPending(QPoint(qRound(x.toDouble()), qRound(y.toDouble())));
     }
 
     bool ShowTrayMenu(const QString &service, const QString &path, int x, int y)
@@ -339,29 +343,40 @@ private:
                                                               u"org.kde.kwin.Script"_s, u"run"_s);
             QDBusConnection::sessionBus().asyncCall(run);
         }
-        m_pointerTimeout.start(500);
+        QTimer::singleShot(500, this, [this, serial = m_pendingSerial] {
+            if (m_pending && m_pending->serial == serial) {
+                openPending(QGuiApplication::primaryScreen()->geometry().center());
+            }
+        });
     }
     void unloadPointerScript()
     {
         QDBusMessage unload = QDBusMessage::createMethodCall(u"org.kde.KWin"_s, u"/Scripting"_s, u"org.kde.kwin.Scripting"_s, u"unloadScript"_s);
         unload << pointerScriptName;
-        QDBusConnection::sessionBus().call(unload, QDBus::Block, 300);
+        QDBusConnection::sessionBus().asyncCall(unload);
     }
-    void pointerTimedOut()
+    /// Opens the menu waiting for the pointer, and answers its ShowMenu call.
+    void openPending(QPoint at)
     {
-        if (m_pending) {
-            const QPoint c = QGuiApplication::primaryScreen()->geometry().center();
-            PointerIs(QString::number(c.x()), QString::number(c.y()));
+        if (!m_pending) {
+            return;
         }
+        const Pending p = *m_pending;
+        m_pending.reset();
+        unloadPointerScript();
+        const bool ok = openMenu(p.menu, p.options, p.service, p.path, at.x(), at.y());
+        QDBusConnection::sessionBus().send(p.call.createReply(ok));
     }
 
     struct Pending {
         SourceMenu menu;
         TranslateOptions options;
         QString service, path;
+        QDBusMessage call;
+        quint64 serial = 0;
     };
     std::optional<Pending> m_pending;
-    QTimer m_pointerTimeout;
+    quint64 m_pendingSerial = 0;
     static inline const QString pointerScriptName = u"ticktock-context-pies-pointer"_s;
 
     static QString memoryPath()
@@ -424,8 +439,22 @@ public:
         bool ok = false;
         QObject *pie = m_window->property("contextPie").value<QObject *>();
         QMetaObject::invokeMethod(pie, "openMenu", Q_RETURN_ARG(bool, ok), Q_ARG(QString, m_document), Q_ARG(qreal, x), Q_ARG(qreal, y));
+        // Test only (e2e qtbridge): refuse every pie, as the engine refuses a
+        // menu it cannot read, so the callers' fallbacks can be checked.
+        if (ok && qEnvironmentVariableIntValue("TICKTOCK_CONTEXTPIES_TEST_REFUSE") == 1) {
+            pie->setProperty("visible", false);
+            QMetaObject::invokeMethod(pie, "dismiss");
+            ok = false;
+        }
         if (!ok) {
-            qWarning().noquote() << "the engine refused the menu:" << pieController()->property("error").toString();
+            // Keep what was refused, for the report.
+            const QString dir = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation) + u"/tick-tock"_s;
+            QDir().mkpath(dir);
+            QFile f(dir + u"/refused-menu.json"_s);
+            if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+                f.write(m_document.toUtf8());
+            }
+            qWarning().noquote() << "the engine refused the menu:" << pieController()->property("lastError").toString() << "(saved in" << f.fileName() + u")"_s;
             pieClosed();
         }
         return ok;
