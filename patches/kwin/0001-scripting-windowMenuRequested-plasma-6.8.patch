@@ -1,0 +1,302 @@
+diff --git a/autotests/integration/scripting/CMakeLists.txt b/autotests/integration/scripting/CMakeLists.txt
+index 0080803..387c895 100644
+--- a/autotests/integration/scripting/CMakeLists.txt
++++ b/autotests/integration/scripting/CMakeLists.txt
+@@ -1,2 +1,3 @@
+ integrationTest(NAME testScriptingScreenEdge SRCS screenedge_test.cpp)
+ integrationTest(NAME testMinimizeAllScript SRCS minimizeall_test.cpp LIBS KF6::Package)
++integrationTest(NAME testScriptingWindowMenu SRCS windowmenu_test.cpp LIBS KF6::I18n)
+diff --git a/autotests/integration/scripting/scripts/windowmenu.js b/autotests/integration/scripting/scripts/windowmenu.js
+new file mode 100644
+index 0000000..86bbe92
+--- /dev/null
++++ b/autotests/integration/scripting/scripts/windowmenu.js
+@@ -0,0 +1,8 @@
++// SPDX-FileCopyrightText: 2026 Tick-Tock contributors
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++// Shows the window menu "itself": toggles keep above, so the test can see it.
++workspace.windowMenuOverridden = true;
++workspace.windowMenuRequested.connect(function (window, position) {
++    window.keepAbove = !window.keepAbove;
++});
+diff --git a/autotests/integration/scripting/windowmenu_test.cpp b/autotests/integration/scripting/windowmenu_test.cpp
+new file mode 100644
+index 0000000..0cc1c83
+--- /dev/null
++++ b/autotests/integration/scripting/windowmenu_test.cpp
+@@ -0,0 +1,94 @@
++/*
++    KWin - the KDE window manager
++    This file is part of the KDE project.
++
++    SPDX-FileCopyrightText: 2026 Tick-Tock contributors
++
++    SPDX-License-Identifier: GPL-2.0-or-later
++*/
++
++#include "kwin_wayland_test.h"
++
++#include "scripting/scripting.h"
++#include "useractions.h"
++#include "wayland_server.h"
++#include "window.h"
++#include "workspace.h"
++
++#include <KWayland/Client/surface.h>
++
++namespace KWin
++{
++
++class WindowMenuScriptTest : public QObject
++{
++    Q_OBJECT
++
++private Q_SLOTS:
++    void initTestCase();
++    void init();
++    void cleanup();
++
++    void testOverride();
++};
++
++void WindowMenuScriptTest::initTestCase()
++{
++    qRegisterMetaType<Window *>();
++    QVERIFY(waylandServer()->init(qAppName()));
++    kwinApp()->start();
++    Test::setOutputConfig({Rect(0, 0, 1280, 1024)});
++}
++
++void WindowMenuScriptTest::init()
++{
++    QVERIFY(Test::setupWaylandConnection());
++}
++
++void WindowMenuScriptTest::cleanup()
++{
++    Test::destroyWaylandConnection();
++}
++
++void WindowMenuScriptTest::testOverride()
++{
++    // A script that sets windowMenuOverridden gets windowMenuRequested
++    // instead of KWin's window menu, and gives the menu back when unloaded.
++    std::unique_ptr<KWayland::Client::Surface> surface(Test::createSurface());
++    std::unique_ptr<Test::XdgToplevel> shellSurface(Test::createXdgToplevelSurface(surface.get()));
++    Window *window = Test::renderAndWaitForShown(surface.get(), QSize(100, 50), Qt::blue);
++    QVERIFY(window);
++    QVERIFY(!window->keepAbove());
++    QVERIFY(!workspace()->isWindowMenuOverridden());
++
++    const QString scriptToLoad = QFINDTESTDATA("./scripts/windowmenu.js");
++    QVERIFY(!scriptToLoad.isEmpty());
++    QVERIFY(workspace()->scripting()->loadScript(scriptToLoad) != -1);
++    auto script = workspace()->scripting()->findScript(scriptToLoad);
++    QVERIFY(script);
++    QSignalSpy runningChangedSpy(script, &AbstractScript::runningChanged);
++    script->run();
++    QVERIFY(runningChangedSpy.wait());
++    QVERIFY(workspace()->isWindowMenuOverridden());
++
++    QSignalSpy requestedSpy(workspace(), &Workspace::windowMenuRequested);
++    workspace()->showWindowMenu(Rect(10, 20, 1, 1), window);
++    QCOMPARE(requestedSpy.count(), 1);
++    QCOMPARE(requestedSpy.first().at(0).value<Window *>(), window);
++    QCOMPARE(requestedSpy.first().at(1).toPoint(), QPoint(10, 20));
++    QVERIFY(!workspace()->userActionsMenu()->isShown());
++    QTRY_VERIFY(window->keepAbove()); // the script saw it
++
++    // Unloading the script gives KWin's own menu back.
++    QVERIFY(workspace()->scripting()->unloadScript(scriptToLoad));
++    QTRY_VERIFY(!workspace()->isWindowMenuOverridden());
++    workspace()->showWindowMenu(Rect(10, 20, 1, 1), window);
++    QCOMPARE(requestedSpy.count(), 1);
++    QTRY_VERIFY(workspace()->userActionsMenu()->isShown());
++    workspace()->userActionsMenu()->close();
++}
++
++} // namespace KWin
++
++WAYLANDTEST_MAIN(KWin::WindowMenuScriptTest)
++#include "windowmenu_test.moc"
+diff --git a/src/scripting/workspace_wrapper.cpp b/src/scripting/workspace_wrapper.cpp
+index c49ce80..756e25e 100644
+--- a/src/scripting/workspace_wrapper.cpp
++++ b/src/scripting/workspace_wrapper.cpp
+@@ -39,6 +39,11 @@ WorkspaceWrapper::WorkspaceWrapper(QObject *parent)
+     connect(ws, &Workspace::windowAdded, this, &WorkspaceWrapper::windowAdded);
+     connect(ws, &Workspace::windowRemoved, this, &WorkspaceWrapper::windowRemoved);
+     connect(ws, &Workspace::windowActivated, this, &WorkspaceWrapper::windowActivated);
++    connect(ws, &Workspace::windowMenuRequested, this, [this](KWin::Window *window, const QPoint &position) {
++        if (m_windowMenuOverridden) {
++            Q_EMIT windowMenuRequested(window, position);
++        }
++    });
+     connect(vds, &VirtualDesktopManager::desktopAdded, this, &WorkspaceWrapper::desktopsChanged);
+     connect(vds, &VirtualDesktopManager::desktopRemoved, this, &WorkspaceWrapper::desktopsChanged);
+     connect(vds, &VirtualDesktopManager::desktopMoved, this, &WorkspaceWrapper::desktopsChanged);
+@@ -150,6 +155,29 @@ QPoint WorkspaceWrapper::cursorPos() const
+     return Cursors::self()->mouse()->pos().toPoint();
+ }
+ 
++WorkspaceWrapper::~WorkspaceWrapper()
++{
++    // An unloaded script gives the window menu back.
++    setWindowMenuOverridden(false);
++}
++
++bool WorkspaceWrapper::windowMenuOverridden() const
++{
++    return m_windowMenuOverridden;
++}
++
++void WorkspaceWrapper::setWindowMenuOverridden(bool overridden)
++{
++    if (m_windowMenuOverridden == overridden) {
++        return;
++    }
++    m_windowMenuOverridden = overridden;
++    if (Workspace *ws = Workspace::self()) {
++        ws->setWindowMenuOverridden(overridden);
++    }
++    Q_EMIT windowMenuOverriddenChanged();
++}
++
+ #define SLOTWRAPPER(name)          \
+     void WorkspaceWrapper::name()  \
+     {                              \
+diff --git a/src/scripting/workspace_wrapper.h b/src/scripting/workspace_wrapper.h
+index aaeaae4..f5c03a5 100644
+--- a/src/scripting/workspace_wrapper.h
++++ b/src/scripting/workspace_wrapper.h
+@@ -145,6 +145,15 @@ class WorkspaceWrapper : public QObject
+      */
+     Q_PROPERTY(QList<KWin::Window *> stackingOrder READ stackingOrder)
+ 
++    /*!
++     * \qmlproperty bool Workspace::windowMenuOverridden
++     *
++     * Whether this script shows the window menu itself. While true, KWin's own
++     * window menu does not open; windowMenuRequested() is emitted instead.
++     * Reset when the script is unloaded.
++     */
++    Q_PROPERTY(bool windowMenuOverridden READ windowMenuOverridden WRITE setWindowMenuOverridden NOTIFY windowMenuOverriddenChanged)
++
+     /*!
+      * \qmlproperty point Workspace::cursorPos
+      *
+@@ -154,6 +163,7 @@ class WorkspaceWrapper : public QObject
+ 
+ private:
+     Q_DISABLE_COPY(WorkspaceWrapper)
++    bool m_windowMenuOverridden = false;
+ 
+ Q_SIGNALS:
+     /*!
+@@ -171,6 +181,20 @@ Q_SIGNALS:
+      */
+     void windowActivated(KWin::Window *window);
+ 
++    /*!
++     * \qmlsignal Workspace::windowMenuRequested(Window window, point position)
++     *
++     * The window menu was asked for at \a position (a title bar click, the
++     * window operations shortcut, or a client-side decoration). Emitted only
++     * while this script has set windowMenuOverridden.
++     */
++    void windowMenuRequested(KWin::Window *window, const QPoint &position);
++
++    /*!
++     * \qmlsignal Workspace::windowMenuOverriddenChanged()
++     */
++    void windowMenuOverriddenChanged();
++
+     /*!
+      * \qmlsignal Workspace::desktopsChanged()
+      *
+@@ -333,6 +357,7 @@ public:
+ 
+ protected:
+     explicit WorkspaceWrapper(QObject *parent = nullptr);
++    ~WorkspaceWrapper() override;
+ 
+ public:
+     Window *activeWindow() const;
+@@ -357,6 +382,8 @@ public:
+     QSize virtualScreenSize() const;
+     QRect virtualScreenGeometry() const;
+     QPoint cursorPos() const;
++    bool windowMenuOverridden() const;
++    void setWindowMenuOverridden(bool overridden);
+ 
+     QList<VirtualDesktop *> desktops() const;
+     VirtualDesktop *currentDesktop() const;
+diff --git a/src/useractions.cpp b/src/useractions.cpp
+index e1780a4..8626c79 100644
+--- a/src/useractions.cpp
++++ b/src/useractions.cpp
+@@ -1671,9 +1671,25 @@ void Workspace::slotWindowOperations()
+ 
+ void Workspace::showWindowMenu(const Rect &pos, Window *window)
+ {
++    if (m_windowMenuOverrides > 0 && window && !window->isDesktop() && !window->isDock()) {
++        if (KAuthorized::authorizeAction(QStringLiteral("kwin_rmb"))) {
++            Q_EMIT windowMenuRequested(window, pos.bottomLeft());
++        }
++        return;
++    }
+     m_userActionsMenu->show(pos, window);
+ }
+ 
++void Workspace::setWindowMenuOverridden(bool overridden)
++{
++    m_windowMenuOverrides = std::max(0, m_windowMenuOverrides + (overridden ? 1 : -1));
++}
++
++bool Workspace::isWindowMenuOverridden() const
++{
++    return m_windowMenuOverrides > 0;
++}
++
+ void Workspace::showApplicationMenu(const Rect &pos, Window *window, int actionId)
+ {
+     Workspace::self()->applicationMenu()->showApplicationMenu(window->pos().toPoint() + pos.bottomLeft(), window, actionId);
+diff --git a/src/workspace.h b/src/workspace.h
+index 583bc70..7aa55ce 100644
+--- a/src/workspace.h
++++ b/src/workspace.h
+@@ -296,6 +296,13 @@ public:
+      * Shows the window menu and makes it active if it's not already.
+      */
+     void showWindowMenu(const Rect &pos, Window *cl);
++    /**
++     * While overridden, showWindowMenu() only emits windowMenuRequested() and
++     * leaves the menu to whoever handles it, such as a shell that draws its
++     * own window menu. Scripts set it through workspace.windowMenuOverridden.
++     */
++    void setWindowMenuOverridden(bool overridden);
++    bool isWindowMenuOverridden() const;
+     UserActionsMenu *userActionsMenu() const
+     {
+         return m_userActionsMenu;
+@@ -560,6 +567,11 @@ Q_SIGNALS:
+     void windowAdded(KWin::Window *);
+     void windowRemoved(KWin::Window *);
+     void windowActivated(KWin::Window *);
++    /**
++     * The window menu was asked for at @p position: a title bar click, the
++     * window operations shortcut, or a client through xdg_toplevel.show_window_menu.
++     */
++    void windowMenuRequested(KWin::Window *window, const QPoint &position);
+     void windowMinimizedChanged(KWin::Window *);
+ #if KWIN_BUILD_X11
+     void groupAdded(KWin::Group *);
+@@ -696,6 +708,7 @@ private:
+      * on e.g. right click the window decoration.
+      */
+     UserActionsMenu *m_userActionsMenu;
++    int m_windowMenuOverrides = 0;
+ 
+     void modalActionsSwitch(bool enabled);
+ 
