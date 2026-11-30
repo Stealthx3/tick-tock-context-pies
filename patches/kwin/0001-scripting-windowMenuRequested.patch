@@ -1,0 +1,171 @@
+diff --git a/src/scripting/workspace_wrapper.cpp b/src/scripting/workspace_wrapper.cpp
+--- a/src/scripting/workspace_wrapper.cpp
++++ b/src/scripting/workspace_wrapper.cpp
+@@ -39,6 +39,11 @@
+     connect(ws, &Workspace::windowAdded, this, &WorkspaceWrapper::windowAdded);
+     connect(ws, &Workspace::windowRemoved, this, &WorkspaceWrapper::windowRemoved);
+     connect(ws, &Workspace::windowActivated, this, &WorkspaceWrapper::windowActivated);
++    connect(ws, &Workspace::windowMenuRequested, this, [this](KWin::Window *window, const QPoint &position) {
++        if (m_windowMenuOverridden) {
++            Q_EMIT windowMenuRequested(window, position);
++        }
++    });
+     connect(vds, &VirtualDesktopManager::desktopAdded, this, &WorkspaceWrapper::desktopsChanged);
+     connect(vds, &VirtualDesktopManager::desktopRemoved, this, &WorkspaceWrapper::desktopsChanged);
+     connect(vds, &VirtualDesktopManager::desktopMoved, this, &WorkspaceWrapper::desktopsChanged);
+@@ -150,6 +155,29 @@
+     return Cursors::self()->mouse()->pos().toPoint();
+ }
+ 
++WorkspaceWrapper::~WorkspaceWrapper()
++{
++    // An unloaded script gives the window menu back.
++    setWindowMenuOverridden(false);
++}
++
++bool WorkspaceWrapper::windowMenuOverridden() const
++{
++    return m_windowMenuOverridden;
++}
++
++void WorkspaceWrapper::setWindowMenuOverridden(bool overridden)
++{
++    if (m_windowMenuOverridden == overridden) {
++        return;
++    }
++    m_windowMenuOverridden = overridden;
++    if (Workspace *ws = Workspace::self()) {
++        ws->setWindowMenuOverridden(overridden);
++    }
++    Q_EMIT windowMenuOverriddenChanged();
++}
++
+ #define SLOTWRAPPER(name)          \
+     void WorkspaceWrapper::name()  \
+     {                              \
+diff --git a/src/scripting/workspace_wrapper.h b/src/scripting/workspace_wrapper.h
+--- a/src/scripting/workspace_wrapper.h
++++ b/src/scripting/workspace_wrapper.h
+@@ -152,8 +152,18 @@
+      */
+     Q_PROPERTY(QPoint cursorPos READ cursorPos NOTIFY cursorPosChanged)
+ 
++    /*!
++     * \qmlproperty bool Workspace::windowMenuOverridden
++     *
++     * Whether this script shows the window menu itself. While true, KWin's own
++     * window menu does not open; windowMenuRequested() is emitted instead.
++     * Reset when the script is unloaded.
++     */
++    Q_PROPERTY(bool windowMenuOverridden READ windowMenuOverridden WRITE setWindowMenuOverridden NOTIFY windowMenuOverriddenChanged)
++
+ private:
+     Q_DISABLE_COPY(WorkspaceWrapper)
++    bool m_windowMenuOverridden = false;
+ 
+ Q_SIGNALS:
+     /*!
+@@ -172,6 +182,20 @@
+     void windowActivated(KWin::Window *window);
+ 
+     /*!
++     * \qmlsignal Workspace::windowMenuRequested(Window window, point position)
++     *
++     * The window menu was asked for at \a position (a title bar click, the
++     * window operations shortcut, or a client-side decoration). Emitted only
++     * while a script has set windowMenuOverridden.
++     */
++    void windowMenuRequested(KWin::Window *window, const QPoint &position);
++
++    /*!
++     * \qmlsignal Workspace::windowMenuOverriddenChanged()
++     */
++    void windowMenuOverriddenChanged();
++
++    /*!
+      * \qmlsignal Workspace::desktopsChanged()
+      *
+      * This signal is emitted when a virtual desktop is added or removed.
+@@ -333,6 +357,7 @@
+ 
+ protected:
+     explicit WorkspaceWrapper(QObject *parent = nullptr);
++    ~WorkspaceWrapper() override;
+ 
+ public:
+     Window *activeWindow() const;
+@@ -357,6 +382,8 @@
+     QSize virtualScreenSize() const;
+     QRect virtualScreenGeometry() const;
+     QPoint cursorPos() const;
++    bool windowMenuOverridden() const;
++    void setWindowMenuOverridden(bool overridden);
+ 
+     QList<VirtualDesktop *> desktops() const;
+     VirtualDesktop *currentDesktop() const;
+diff --git a/src/useractions.cpp b/src/useractions.cpp
+--- a/src/useractions.cpp
++++ b/src/useractions.cpp
+@@ -1671,9 +1671,25 @@
+ 
+ void Workspace::showWindowMenu(const Rect &pos, Window *window)
+ {
++    if (m_windowMenuOverrides > 0 && window && !window->isDesktop() && !window->isDock()) {
++        if (KAuthorized::authorizeAction(QStringLiteral("kwin_rmb"))) {
++            Q_EMIT windowMenuRequested(window, pos.bottomLeft());
++        }
++        return;
++    }
+     m_userActionsMenu->show(pos, window);
+ }
+ 
++void Workspace::setWindowMenuOverridden(bool overridden)
++{
++    m_windowMenuOverrides = std::max(0, m_windowMenuOverrides + (overridden ? 1 : -1));
++}
++
++bool Workspace::isWindowMenuOverridden() const
++{
++    return m_windowMenuOverrides > 0;
++}
++
+ void Workspace::showApplicationMenu(const Rect &pos, Window *window, int actionId)
+ {
+     Workspace::self()->applicationMenu()->showApplicationMenu(window->pos().toPoint() + pos.bottomLeft(), window, actionId);
+diff --git a/src/workspace.h b/src/workspace.h
+--- a/src/workspace.h
++++ b/src/workspace.h
+@@ -296,6 +296,13 @@
+      * Shows the window menu and makes it active if it's not already.
+      */
+     void showWindowMenu(const Rect &pos, Window *cl);
++    /**
++     * While overridden, showWindowMenu() only emits windowMenuRequested() and
++     * leaves the menu to whoever handles it, such as a shell that draws its
++     * own window menu. Scripts set it through workspace.windowMenuOverridden.
++     */
++    void setWindowMenuOverridden(bool overridden);
++    bool isWindowMenuOverridden() const;
+     UserActionsMenu *userActionsMenu() const
+     {
+         return m_userActionsMenu;
+@@ -560,6 +567,11 @@
+     void windowAdded(KWin::Window *);
+     void windowRemoved(KWin::Window *);
+     void windowActivated(KWin::Window *);
++    /**
++     * The window menu was asked for at @p position: a title bar click, the
++     * window operations shortcut, or a client through xdg_toplevel.show_window_menu.
++     */
++    void windowMenuRequested(KWin::Window *window, const QPoint &position);
+     void windowMinimizedChanged(KWin::Window *);
+ #if KWIN_BUILD_X11
+     void groupAdded(KWin::Group *);
+@@ -696,6 +708,7 @@
+      * on e.g. right click the window decoration.
+      */
+     UserActionsMenu *m_userActionsMenu;
++    int m_windowMenuOverrides = 0;
+ 
+     void modalActionsSwitch(bool enabled);
+ 
