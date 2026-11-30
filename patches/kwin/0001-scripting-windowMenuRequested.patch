@@ -103,7 +103,7 @@ index 0000000..0cc1c83
 +    workspace()->showWindowMenu(Rect(10, 20, 1, 1), window);
 +    QCOMPARE(requestedSpy.count(), 1);
 +    QCOMPARE(requestedSpy.first().at(0).value<Window *>(), window);
-+    QCOMPARE(requestedSpy.first().at(1).toPoint(), QPoint(10, 20));
++    QCOMPARE(requestedSpy.first().at(1).toPoint(), QPoint(Rect(10, 20, 1, 1).bottomLeft())); // where KWin would pop its own menu
 +    QVERIFY(!workspace()->userActionsMenu()->isShown());
 +    QTRY_VERIFY(window->keepAbove()); // the script saw it
 +
