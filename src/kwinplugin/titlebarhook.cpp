@@ -17,10 +17,11 @@
 //       touchpad, pen, touch or keyboard; `state` is what the window pie
 //       model needs (WindowState).
 //   TitleBarPress(window, input, x, y, id, state), TitleBarMove(id, x, y),
-//   TitleBarRelease(id)
-//       A touch or a pen tip pressed on a server-side title bar. KWin opens no
-//       menu for these; the host applies the input matrix's press and hold
-//       (rule 2.18), so the matrix decides, not this plugin.
+//       TitleBarRelease(id)
+//       A touch pressed on a server-side title bar. KWin opens no menu for
+//       it; the host applies the input matrix's press and hold (rule 2.18),
+//       so the matrix decides, not this plugin. The pen's context trigger is
+//       its barrel button, which reaches KWin's window menu as a right button.
 //
 // With nobody on org.ticktock.WindowPie, KWin's own menu opens as always, so
 // a stopped shell never leaves a window without one.
@@ -171,19 +172,9 @@ public:
     {
         m_lastInput = u"pen"_s;
     }
-    void tabletToolTipEvent(TabletToolTipEvent *event) override
+    void tabletToolTipEvent(TabletToolTipEvent *) override
     {
         m_lastInput = u"pen"_s;
-        const quint32 id = penId;
-        if (event->type == TabletToolTipEvent::Press) {
-            press(id, u"pen"_s, event->position);
-        } else {
-            release(id);
-        }
-    }
-    void tabletToolAxisEvent(TabletToolAxisEvent *event) override
-    {
-        move(penId, event->position);
     }
     void touchDown(TouchDownEvent *event) override
     {
@@ -221,8 +212,6 @@ protected:
     }
 
 private:
-    static constexpr quint32 penId = 0xffff0000u;
-
     void aboutToShow(QMenu *menu)
     {
         UserActionsMenu *actions = workspace()->userActionsMenu();
@@ -256,7 +245,7 @@ private:
         });
     }
 
-    // ---- Touch and pen on a title bar: raw presses for press and hold ------
+    // ---- Touch on a title bar: raw presses for press and hold --------------
     void press(quint32 id, const QString &kind, const QPointF &pos)
     {
         Window *w = titleBarAt(pos);

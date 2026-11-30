@@ -326,7 +326,7 @@ private:
 };
 
 /// org.ticktock.WindowPie at /WindowPie: what the KWin plugin ticktock-titlebar
-/// (src/kwin) reports when the title bar's context trigger fires (rules 2.17,
+/// (src/kwinplugin) reports when the title bar's context trigger fires (rules 2.17,
 /// 2.40; maintainer decision of 2026-11-30). Opens the window pie
 /// (windowpie.h) at the given point. PLACEHOLDER host: the pie's window
 /// actions are tick-tock-windows' to run; here they are only recorded
@@ -357,18 +357,19 @@ public Q_SLOTS:
         open(window, state, x, y);
     }
 
-    /// A touch or pen tip pressed on a title bar: opens the pie after a
-    /// press and hold where the input's matrix row says so (rule 2.18).
+    /// A touch pressed on a title bar: opens the pie after a press and hold
+    /// where the input's matrix row says so (rule 2.18), timed by the row.
     void TitleBarPress(const QString &window, const QString &input, double x, double y, uint id, const QVariantMap &state)
     {
         if (!rowHolds(input)) {
             return;
         }
+        const Hold hold = holdTiming(input);
         Press &p = m_presses[id];
-        p = Press{window, state, QPointF(x, y), nullptr};
+        p = Press{window, state, QPointF(x, y), nullptr, hold.tolerance};
         p.timer = std::make_shared<QTimer>();
         p.timer->setSingleShot(true);
-        p.timer->setInterval(holdMs);
+        p.timer->setInterval(hold.ms);
         QObject::connect(p.timer.get(), &QTimer::timeout, this, [this, id] {
             const auto it = m_presses.find(id);
             if (it != m_presses.end()) {
@@ -382,7 +383,7 @@ public Q_SLOTS:
     void TitleBarMove(uint id, double x, double y)
     {
         const auto it = m_presses.find(id);
-        if (it != m_presses.end() && QLineF(it->second.at, QPointF(x, y)).length() > holdTolerance) {
+        if (it != m_presses.end() && QLineF(it->second.at, QPointF(x, y)).length() > it->second.tolerance) {
             m_presses.erase(it); // a drag moves the window instead
         }
     }
@@ -392,16 +393,31 @@ public Q_SLOTS:
     }
 
 private:
-    // PLACEHOLDERS: the matrix has no hold time or tolerance yet
-    // (docs/status.md, Interface needs for tick-tock-input).
-    static constexpr int holdMs = 500;
-    static constexpr double holdTolerance = 8;
+    struct Hold {
+        int ms = 500;
+        double tolerance = 12;
+    };
+    /// The row's press and hold (matrix format 4, `hold`): how long a press
+    /// stays put and how far it may move meanwhile. Without one, the touch
+    /// screen's values as the matrix gives them (a guess there).
+    Hold holdTiming(const QString &input) const
+    {
+        Hold h;
+        for (const QJsonValue &row : m_rows) {
+            if (row[u"input"_s].toString() == rowName(input) && row[u"hold"_s].isObject()) {
+                h.ms = row[u"hold"_s][u"ms"_s].toInt(h.ms);
+                h.tolerance = row[u"hold"_s][u"tolerance"_s].toDouble(h.tolerance);
+            }
+        }
+        return h;
+    }
 
     struct Press {
         QString window;
         QVariantMap state;
         QPointF at;
         std::shared_ptr<QTimer> timer;
+        double tolerance = 12;
     };
 
     static QString rowName(const QString &input)
@@ -490,7 +506,7 @@ int main(int argc, char **argv)
         qCritical().noquote() << "cannot take org.ticktock.ContextPies on the session bus:" << bus.lastError().message();
         return 1;
     }
-    // The window pie for the title bar's context trigger (src/kwin). Another
+    // The window pie for the title bar's context trigger (src/kwinplugin). Another
     // window pie host (tick-tock-windows) may own the name instead.
     WindowPieService windowPie(&host);
     if (!bus.registerObject(u"/WindowPie"_s, &windowPie, QDBusConnection::ExportAllSlots) || !bus.registerService(u"org.ticktock.WindowPie"_s)) {

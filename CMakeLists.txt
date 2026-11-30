@@ -55,7 +55,7 @@ if(TICKTOCK_BUILD_HOST)
     find_package(KF6 ${KF_MIN_VERSION} REQUIRED COMPONENTS KIO)
     find_package(LayerShellQt REQUIRED)
     add_subdirectory(src/host)
-    # The title bar hook (src/kwin): the one compiled KWin exception the
+    # The title bar hook (src/kwinplugin): the one compiled KWin exception the
     # standing rules allow, a stopgap until KWin carries windowMenuRequested
     # (patches/kwin/0001). Only on request; never because KWin's files are there.
     if(TICKTOCK_BUILD_KWIN_HOOK)
@@ -77,7 +77,7 @@ if(TICKTOCK_BUILD_HOST)
         if(NOT TARGET KWin::kwin OR NOT TARGET KF6::CoreAddons)
             message(FATAL_ERROR "TICKTOCK_BUILD_KWIN_HOOK is ON, but KWin's development files (kwin/plugin.h and libkwin) or KF6 CoreAddons, Config and WindowSystem were not found")
         endif()
-        add_subdirectory(src/kwin)
+        add_subdirectory(src/kwinplugin)
     endif()
 endif()
 
