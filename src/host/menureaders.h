@@ -21,6 +21,7 @@
 #include <QUrl>
 #include <QVariantMap>
 
+#include <functional>
 #include <memory>
 #include <optional>
 
@@ -31,6 +32,15 @@ class KFileItemActions;
 
 namespace ticktock::contextpies
 {
+
+class SlotMemory;
+
+/// The slot memory file (rule 2.30) shared by every process that opens context
+/// pies (this host, The Timepiece's tray fans): takes a lock file next to it
+/// (QLockFile), reads it, lets `update` change it, and saves it atomically
+/// (QSaveFile). Returns false, and calls nothing, when the lock is not had
+/// within `timeoutMs`. Use it for every read-modify-write of the file.
+bool updateSlotMemory(const QString &path, const std::function<void(SlotMemory &)> &update, int timeoutMs = 2000);
 
 /// One node of a DBusMenu layout, as GetLayout sends it: (ia{sv}av).
 struct DBusMenuNode {
