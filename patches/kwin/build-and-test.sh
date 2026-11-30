@@ -45,7 +45,7 @@ master) git -C "$w/src" apply "$patch" ;;
 esac
 git -C "$w/src" diff --stat
 # Reuses an earlier build folder, so a rerun compiles only what changed.
-cmake -S "$w/src" -B "$w/build" -G Ninja -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Debug ${TICKTOCK_KWIN_CMAKE_ARGS:-} >"$w/configure.log" 2>&1 || { tail -30 "$w/configure.log"; exit 1; }
+cmake -S "$w/src" -B "$w/build" -G Ninja -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Release ${TICKTOCK_KWIN_CMAKE_ARGS:-} >"$w/configure.log" 2>&1 || { tail -30 "$w/configure.log"; exit 1; }
 cmake --build "$w/build" >"$w/build.log" 2>&1 || { grep -E "error|FAILED" "$w/build.log" | head -30; exit 1; }
 echo "built"
 QT_QPA_PLATFORM=offscreen ctest --test-dir "$w/build" -R '[Ss]cript' --output-on-failure 2>&1 | tail -40
