@@ -133,7 +133,7 @@ The maintainer's words: "replace single-action slices with sub-menu categorized 
 | 216° | More | — | the app's other link actions |
 | 288° | Copy | Copy link | Copy link text |
 
-**Decided (maintainer, 2026-11-30, `docs/decisions.md` 5):** the image pie's Organize leads with Set as wallpaper (Move to… inside), and the window pie as categories is approved and **built** (`src/core/windowpie.h`, `docs/window-pie.md`). Open point: KWin 6.8 has no window shading, so the approved Shade (in Minimize) is always dimmed. Should it go, or stay for KWin versions that bring it back?
+**Decided (maintainer, 2026-11-30, `docs/decisions.md` 5):** the image pie's Organize leads with Set as wallpaper (Move to… inside), and the window pie as categories is approved and **built** (`src/core/windowpie.h`, `docs/window-pie.md`). Shade was dropped from Minimize, which stays a plain slice: KWin 6 has no shading (`docs/decisions.md` 6).
 
 *Image* (p. 69). An image file uses **the file pie's eight categories**, so a direction means the same on every file, with image actions inside:
 - Open: Edit, Open with…
@@ -178,7 +178,7 @@ An image on a web page has no Remove: that slot is dimmed, and Organize's defaul
 | 3 | Tile right | Tile right | Top right quarter, Bottom right quarter |
 | 4:30 | Move to… | All desktops (flip) | as today: its eight items |
 | 6 | Close | Close (pulled) | Force close (pulled) |
-| 7:30 | Minimize | Minimize | Shade |
+| 7:30 | Minimize | Minimize (a plain slice) | — (Shade dropped: KWin 6 has no shading) |
 | 9 | Tile left | Tile left | Top left quarter, Bottom left quarter |
 | 10:30 | New window | New window | Shortcut…, Window rules… |
 

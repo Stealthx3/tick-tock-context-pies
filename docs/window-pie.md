@@ -35,7 +35,7 @@ Clockwise from the top, **each slice is a category** (maintainer decision 2026-1
 | 3 | `tile-right` | `tile-right`, `window.tile` with `side: right` | `tile-top-right`, `tile-bottom-right` (`window.tile`, `side: top-right` and `bottom-right`) | `!canTile` |
 | 4:30 | `move-to` | (no default: rule 2.40 fixes its eight items, below) | | |
 | 6 | `close` | `close`, pulled past the rim, `window.close` | `force-close` (pulled, `window.force-close`) | `!canClose` |
-| 7:30 | `minimize` | `minimize`, `window.minimize` | `shade` (flip slice, `window.shade`) | `!canMinimize`, `!canShade` |
+| 7:30 | `minimize` (a plain slice, not a category) | `minimize`, `window.minimize` | — | `!canMinimize` |
 | 9 | `tile-left` | `tile-left`, `window.tile` with `side: left` | `tile-top-left`, `tile-bottom-left` | `!canTile` |
 | 10:30 | `new-window` | `new-window`, `window.new-window` with `app` (when `appId` is set) | `shortcut` (`window.shortcut`), `rules` (`window.rules`) | `!canOpenNewWindow` |
 
@@ -44,11 +44,10 @@ Sub-ring order, clockwise from the top: each category's default goes in its slot
 - `keep-on-top`: [`keep-on-top`, `keep-below`]
 - `tile-right`: [`tile-top-right`, `tile-right`, `tile-bottom-right`]
 - `close`: [`force-close`, `close`]
-- `minimize`: [`shade`, `minimize`]
 - `tile-left`: [`tile-top-left`, `tile-bottom-left`, `tile-left`]
 - `new-window`: [`new-window`, `shortcut`, `rules`]
 
-A category with nothing it can do dims as a whole, in its place. A chosen item's path is `[category, item]`, for example `["close", "close"]`.
+A category with nothing it can do dims as a whole, in its place. A chosen item's path is `[category, item]`, for example `["close", "close"]`; Minimize, a plain slice, is `["minimize"]`. `window.shade` stays in the format, unused, for a KWin that brings shading back.
 
 **Move to…**, clockwise from the top:
 
@@ -96,11 +95,11 @@ With no owner of `org.ticktock.WindowPie`, KWin's own window menu opens as alway
 - **Group with…** is a plain action; tick-tock-windows decides how the group is picked (for example, in the overview).
 - **Icons are PLACEHOLDERS:** freedesktop names chosen here, not by a design document.
 - **The XR room's distance pie** (rule 2.40) is not built; it is release 5.
-- **KWin's other window-menu items** now sit in the categories (above). **Shade** is in Minimize as approved, but KWin 6.8 has no shading, so it is always dimmed (open point).
+- **KWin's other window-menu items** now sit in the categories (above). **Shade** was dropped: KWin 6 has no shading (`docs/decisions.md` 6).
 
 ## Changes
 
 | Date | Change |
 |---|---|
 | 2026-11-30 | First version (milestone M5). |
-| 2026-11-30 | Each slice is a category (maintainer decision): new state `fullscreen`, `canFullscreen`, `noBorder`, `canNoBorder`, `keepBelow`, `shaded`, `canShade`; new actions `window.fullscreen`, `window.no-border`, `window.keep-below`, `window.force-close`, `window.shade`, `window.shortcut`, `window.rules`; `window.tile` gains `top-right`, `bottom-right`, `top-left`, `bottom-left`. Paths of chosen items gain the category: `["close", "close"]`. |
+| 2026-11-30 | Each slice is a category (maintainer decision): new state `fullscreen`, `canFullscreen`, `noBorder`, `canNoBorder`, `keepBelow`, `shaded`, `canShade`; new actions `window.fullscreen`, `window.no-border`, `window.keep-below`, `window.force-close`, `window.shortcut`, `window.rules` (and `window.shade`, unused); `window.tile` gains `top-right`, `bottom-right`, `top-left`, `bottom-left`. Paths of chosen items gain the category: `["close", "close"]`. |

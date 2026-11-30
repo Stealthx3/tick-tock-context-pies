@@ -144,8 +144,9 @@ Slice windowPie(const WindowState &w)
         moveTo,
         category("close", "Close", "window-close", 4, pulled(leaf("close", "Close", "window-close", windowactions::Close, with(w), w.canClose)),
                  {pulled(leaf("force-close", "Force close", "process-stop", windowactions::ForceClose, with(w), w.canClose))}),
-        category("minimize", "Minimize", "window-minimize", 5, leaf("minimize", "Minimize", "window-minimize", windowactions::Minimize, with(w), w.canMinimize),
-                 {flip(leaf("shade", "Shade", "window-shade", windowactions::Shade, with(w), w.canShade), w.shaded)}),
+        // Minimize has nothing else inside: KWin 6 has no shading, so Shade was
+        // dropped (docs/decisions.md 6), and a one-item category is a plain slice.
+        leaf("minimize", "Minimize", "window-minimize", windowactions::Minimize, with(w), w.canMinimize),
         category("tile-left", "Tile left", "align-horizontal-left", 6,
                  leaf("tile-left", "Tile left", "align-horizontal-left", windowactions::Tile, with(w, {{"side", "left"}}), w.canTile),
                  {leaf("tile-top-left", "Top left quarter", "align-vertical-top", windowactions::Tile, with(w, {{"side", "top-left"}}), w.canTile),
