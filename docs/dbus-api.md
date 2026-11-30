@@ -4,7 +4,7 @@
 
 | Method | Opens |
 |---|---|
-| `ShowMenu(s service, s path, s app, s title, s targetKind, i x, i y) → b` | **The dynamic fallback pie** (task 5, maintainer decision of 2026-11-30): the element's own context menu, read over DBusMenu from `service` at `path`. Use it wherever no case-specific pie exists. `app` and `targetKind` key the slot memory: pass a stable app id (a desktop file id) and a kind of element, for example `"element"` or `"menubar"`. `title` is the hub's label. The Qt platform theme bridge will call this with the QMenu it exports. |
+| `ShowMenu(s service, s path, s app, s title, s targetKind, i x, i y) → b` | **The dynamic fallback pie** (task 5, maintainer decision of 2026-11-30): the element's own context menu, read over DBusMenu from `service` at `path`. Use it wherever no case-specific pie exists. `app` and `targetKind` key the slot memory: pass a stable app id (a desktop file id) and a kind of element, for example `"element"` or `"menubar"`. `title` is the hub's label. The Qt platform theme bridge calls it with the QMenu it exports. `x` or `y` below 0 opens the pie at the pointer: the host loads a short KWin script that reads `workspace.cursorPos` and calls back `PointerIs(s x, s y)` on this object. Without an answer in 500 ms, the pie opens at the screen's middle. DBusMenu items may carry `x-ticktock-name`, a stable key (the bridge sends each QAction's `objectName`). |
 | `ShowTrayMenu(s service, s path, i x, i y) → b` | A StatusNotifierItem's own menu (rule 2.37). The hub is the item's `Title` and `Status`; the slot memory is keyed by its `Id`. PLACEHOLDER: a ring at (x, y); the fan from the icon is The Timepiece's placement. |
 | `ShowFileActions(as urls, i x, i y) → b` | The files' actions from KFileItemActions: Open with… (the preferred app at the top) and the service menus. Keyed by the first file's MIME type. |
 | `Dismiss()` | Closes the open pie. |
@@ -13,10 +13,14 @@ How the pie behaves:
 
 - **Choosing a slice runs it.** A DBusMenu item gets the `Event` "clicked"; a KFileItemActions entry has its QAction triggered.
 - **Flip slices** (check items) send the same click, and the pie stays open (rule 2.26).
+- **Closing without a choice:** a pie from a DBusMenu that closes with nothing chosen sends `Event(0, "closed")`. An app waiting in `QMenu::exec()` then returns.
 - **Destructive items** (Quit, Delete, Move to Trash) run only when pulled past the rim (rule 2.14).
 - **The pie** is the renderer's `ContextPie` (`org.ticktock.contextpies`): the pie engine's pie behind tick-tock-controls' `ControlHost` and tick-tock-input's `PieInputArea`. It opens in the mouse row's node chain, as if clicked (PLACEHOLDER).
 
 **Slot memory:** `$XDG_STATE_HOME/tick-tock/context-pie-slots` (format in `docs/translation.md`). PLACEHOLDER location until the settings storage is decided.
+- **Several processes share it** (this host and The Timepiece's tray fans). Every read-modify-write goes through `updateSlotMemory(path, update)` in `TickTock::ContextPiesHost` (`menureaders.h`).
+- `updateSlotMemory` takes a lock file next to the slots file (`QLockFile`, stale after 10 s), reads the memory, calls `update`, and saves atomically (`QSaveFile`).
+- It returns false when the lock is not had in time (2 s by default); then nothing has run.
 
 **For tests only:** the properties `PieOpen`, `Hub`, `Slices`, `SliceIds`, `SliceAngles` (`id@degrees`, with ` dim` for dimmed slices), `LastAction` and `MenuDocument`, and the methods `SlicePoint(label)` and `Snapshot(path)`.
 

@@ -130,6 +130,52 @@ menu)
     waitfor "$h/tray.log" open
     check open-reached-the-app "open" "$(grep -x open "$h/tray.log")"
     ;;
+qtbridge)
+    start_host
+    : >"$h/qt.log"
+    QT_QPA_PLATFORMTHEME=ticktock QT_PLUGIN_PATH="$TT_QTPLUGINS" "$TT_TRAYAPP" "$h/qt.log" qmenu >>"$h/app.log" 2>&1 &
+    waitfor "$h/qt.log" ready
+    sleep 1
+    printf 'for (const w of workspace.windowList()) { if (w.caption === "TT Qt app") { workspace.activeWindow = w; print("tt-qt client " + JSON.stringify(w.clientGeometry)); } }\n' >"$h/find.js"
+    id=$(dbus-send --session --print-reply=literal --dest=org.kde.KWin /Scripting org.kde.kwin.Scripting.loadScript "string:$h/find.js" string:tt-find 2>/dev/null | awk '{print $2}')
+    dbus-send --session --print-reply --dest=org.kde.KWin "/Scripting/Script$id" org.kde.kwin.Script.run >/dev/null 2>&1
+    sleep 0.5
+    geo=$(grep -o 'tt-qt client .*' "$h/kwin.log" | tail -n 1)
+    info "$geo"
+    qx=$(echo "$geo" | sed 's/.*{"x":\([0-9]*\),"y":\([0-9]*\),"width":\([0-9]*\),"height":\([0-9]*\).*/\1/')
+    qy=$(echo "$geo" | sed 's/.*{"x":[0-9]*,"y":\([0-9]*\).*/\1/')
+    px=$((qx + 300)); py=$((qy + 200))
+    # A right-click in the app: its QMenu::exec() becomes a pie at the pointer.
+    "$TT_FAKE" move "$px" "$py" sleep 200 click right sleep 1200
+    check opens "boolean true" "$(prop PieOpen)"
+    checkmatch hub-names-the-window "TT Qt app*" "$(prop Hub)"
+    first=$(prop SliceAngles)
+    info "slices: $(prop Slices) / $first"
+    # Ids from the object names (KXMLGUI's action names), placed by the rules:
+    # five slots of 72 degrees, Quit nearest 6 o'clock, Copy nearest 9.
+    check ids-from-object-names "action:file-open@0|action:view-wrap@72|action:file-quit@144|action:file-open-recent@216|action:edit-copy@288" "$first"
+    checkmatch quit-is-pulled '*"id":"action:file-quit"*"control":{"type":"pull"}*' "$(prop MenuDocument)"
+    checkmatch late-submenu '*"id":"action:recent-notes"*' "$(prop MenuDocument)"
+    ask Snapshot "string:$h/qtbridge.png" >/dev/null
+    check pie-at-the-pointer "$px,$py" "$(prop PieCenter)"
+    # A flip slice flips the app's check item and the pie stays open (rule 2.26).
+    click "Wrap lines"
+    waitfor "$h/qt.log" "wrap on"
+    check flip-reached-the-app "wrap on" "$(grep wrap "$h/qt.log")"
+    check stays-open "boolean true" "$(prop PieOpen)"
+    # Choosing returns the action from exec().
+    click Open
+    waitfor "$h/qt.log" "chose file_open"
+    check exec-returned-the-choice "chose file_open" "$(grep chose "$h/qt.log" | tail -n 1)"
+    check closed "boolean false" "$(prop PieOpen)"
+    # Dismissing the pie returns nothing from exec(), and the app goes on.
+    "$TT_FAKE" move "$px" "$py" sleep 200 click right sleep 1200
+    check opens-again "boolean true" "$(prop PieOpen)"
+    check same-places "$first" "$(prop SliceAngles)"
+    ask Dismiss >/dev/null
+    waitfor "$h/qt.log" "chose none"
+    check dismissed-returns-none "chose none" "$(grep chose "$h/qt.log" | tail -n 1)"
+    ;;
 titlebar)
     start_host
     "$TT_TRAYAPP" "$h/window.log" window >>"$h/app.log" 2>&1 &

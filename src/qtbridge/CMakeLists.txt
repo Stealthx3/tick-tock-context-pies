@@ -1,0 +1,14 @@
+# SPDX-FileCopyrightText: Tick-Tock contributors
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+# The Tick-Tock Qt platform theme (PROTOTYPE): QT_QPA_PLATFORMTHEME=ticktock.
+# A proxy for the "kde" theme that hands Qt Widgets context menus to the
+# context pie host over DBusMenu (menubridge.h). Qt's private Gui API: built
+# per Qt version, as plasma-integration is.
+qt_add_plugin(ticktock-platformtheme SHARED CLASS_NAME TickTockThemePlugin
+    plugin.cpp menubridge.cpp menubridge.h)
+set_target_properties(ticktock-platformtheme PROPERTIES
+    OUTPUT_NAME ticktock
+    LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/platformthemes")
+target_link_libraries(ticktock-platformtheme PRIVATE Qt6::GuiPrivate Qt6::Widgets Qt6::DBus)
+install(TARGETS ticktock-platformtheme DESTINATION ${KDE_INSTALL_QTPLUGINDIR}/platformthemes)

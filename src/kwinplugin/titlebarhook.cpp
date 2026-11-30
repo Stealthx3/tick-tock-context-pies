@@ -26,6 +26,7 @@
 // With nobody on org.ticktock.WindowPie, KWin's own menu opens as always, so
 // a stopped shell never leaves a window without one.
 
+
 #include <core/inputdevice.h>
 #include <core/output.h>
 #include <input.h>
@@ -154,7 +155,7 @@ public:
     }
     ~TitleBarHook() override
     {
-        if (input()) {
+        if (!m_standDown && input()) {
             input()->uninstallInputEventSpy(this);
         }
     }

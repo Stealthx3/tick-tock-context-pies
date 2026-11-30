@@ -14,6 +14,10 @@
 #          the service menu runs it; a second opening keeps the places.
 #   menu   the dynamic fallback pie (task 5): any element's own DBusMenu,
 #          here the same tray app's menu through ShowMenu.
+#   qtbridge  the Qt platform theme bridge (prototype): a Qt Widgets app's
+#          QMenu::exec() context menu opens as a pie at the pointer, with ids
+#          from object names and a late submenu; choosing returns the action
+#          from exec(); a flip keeps it open; dismissing returns none.
 #   titlebar  the title bar's context trigger (KWin plugin ticktock-titlebar):
 #          a right-click on a window's title bar, and Alt+F3, open the window
 #          pie naming the window, in place of KWin's window menu.
@@ -40,7 +44,7 @@ if [ -n "${TICKTOCK_KWIN_PLUGINS:-}" ]; then
 fi
 chmod 700 "$home/runtime"
 
-TT_GDB="${TICKTOCK_TEST_GDB:-0}" TT_HOME="$home" TT_CASE="$CASE" TT_APP="$APP" TT_QMLPATH="$QMLPATH" TT_FAKE="$FAKE" TT_TRAYAPP="$TRAYAPP" \
+TT_QTPLUGINS="${TICKTOCK_QT_PLUGINS:-}" TT_GDB="${TICKTOCK_TEST_GDB:-0}" TT_HOME="$home" TT_CASE="$CASE" TT_APP="$APP" TT_QMLPATH="$QMLPATH" TT_FAKE="$FAKE" TT_TRAYAPP="$TRAYAPP" \
 XDG_CONFIG_HOME="$home/config" XDG_DATA_HOME="$home/data" XDG_STATE_HOME="$home/state" XDG_RUNTIME_DIR="$home/runtime" \
 XDG_MENU_PREFIX=plasma- KWIN_WAYLAND_NO_PERMISSION_CHECKS=1 LIBGL_ALWAYS_SOFTWARE=1 QT_FORCE_STDERR_LOGGING=1 \
     timeout 150 dbus-run-session -- kwin_wayland --virtual --width 1280 --height 800 --no-lockscreen \

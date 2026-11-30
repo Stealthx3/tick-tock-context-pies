@@ -14,11 +14,16 @@
 #include <QDBusPendingCall>
 #include <QDBusVariant>
 #include <QDateTime>
+#include <QDir>
 #include <QFileInfo>
+#include <QLockFile>
+#include <QSaveFile>
 #include <QMenu>
 #include <QMimeDatabase>
 
 #include <functional>
+
+#include <slotmemory.h>
 
 #include <KFileItem>
 #include <KFileItemActions>
@@ -74,6 +79,9 @@ SourceItem dbusItem(const DBusMenuNode &node)
         return item;
     }
     item.label = s(label);
+    // Tick-Tock's own extension: the item's stable name, from the Qt bridge
+    // (a QAction's objectName); other exporters do not send it.
+    item.name = s(p.value(u"x-ticktock-name"_s).toString());
     item.icon = s(p.value(u"icon-name"_s).toString());
     item.enabled = p.value(u"enabled"_s, true).toBool();
     item.visible = p.value(u"visible"_s, true).toBool();
@@ -150,6 +158,29 @@ SourceItem qmenuItem(QAction *a, const QString &ref, QMenu *menu)
     return item;
 }
 } // namespace
+
+bool updateSlotMemory(const QString &path, const std::function<void(SlotMemory &)> &update, int timeoutMs)
+{
+    QDir().mkpath(QFileInfo(path).absolutePath());
+    QLockFile lock(path + u".lock"_s);
+    lock.setStaleLockTime(10000); // a crashed writer's lock is old after 10 s
+    if (!lock.tryLock(timeoutMs)) {
+        return false;
+    }
+    SlotMemory memory;
+    QFile in(path);
+    if (in.open(QIODevice::ReadOnly)) {
+        memory.load(in.readAll().toStdString()); // an unreadable file starts empty
+        in.close();
+    }
+    update(memory);
+    QSaveFile out(path);
+    if (!out.open(QIODevice::WriteOnly)) {
+        return false;
+    }
+    out.write(QByteArray::fromStdString(memory.save()));
+    return out.commit();
+}
 
 DBusMenuNode readDBusMenuLayout(const QDBusArgument &argument)
 {

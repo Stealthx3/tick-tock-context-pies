@@ -6,6 +6,13 @@
 // D-Bus only when a watcher with a registered host exists). It writes each
 // registered item's D-Bus name to the log.
 //
+// contextpies-test-trayapp <log file> qmenu: a Qt Widgets window titled
+// "TT Qt app" whose right-click runs a QMenu with exec(), the way most Qt apps
+// do: Open (file_open), Copy (edit_copy), a checkable Wrap lines (view_wrap),
+// a Recent submenu filled only when it is about to show, and Quit
+// (file_quit). Logs "chose <objectName>" or "chose none", and "wrap on|off".
+// Run with QT_QPA_PLATFORMTHEME=ticktock, its menus go through the Qt bridge.
+//
 // contextpies-test-trayapp <log file> window: an ordinary window titled
 // "TT Window", for the title bar's window pie.
 //
@@ -18,6 +25,8 @@
 // "ready", "open", "settings" and "mute on|off".
 
 #include <QApplication>
+#include <QContextMenuEvent>
+#include <QIcon>
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QFile>
@@ -78,6 +87,59 @@ private:
     QStringList m_items;
 };
 
+class MenuWindow : public QWidget
+{
+public:
+    explicit MenuWindow(QString logPath)
+        : m_log(std::move(logPath))
+    {
+        setWindowTitle(QStringLiteral("TT Qt app"));
+        resize(600, 400);
+    }
+    void log(const QByteArray &line) const
+    {
+        QFile f(m_log);
+        if (f.open(QIODevice::Append)) {
+            f.write(line + '\n');
+        }
+    }
+
+protected:
+    void contextMenuEvent(QContextMenuEvent *event) override
+    {
+        QMenu menu(this);
+        const auto named = [](QAction *a, const char *name) {
+            a->setObjectName(QString::fromLatin1(name));
+            return a;
+        };
+        named(menu.addAction(QStringLiteral("&Open")), "file_open");
+        named(menu.addAction(QIcon::fromTheme(QStringLiteral("edit-copy")), QStringLiteral("&Copy")), "edit_copy");
+        QAction *wrap = named(menu.addAction(QStringLiteral("&Wrap lines")), "view_wrap");
+        wrap->setCheckable(true);
+        wrap->setChecked(m_wrap);
+        QObject::connect(wrap, &QAction::toggled, this, [this](bool on) {
+            m_wrap = on;
+            log(on ? "wrap on" : "wrap off");
+        });
+        QMenu *recent = menu.addMenu(QStringLiteral("&Recent"));
+        recent->menuAction()->setObjectName(QStringLiteral("file_open_recent"));
+        QObject::connect(recent, &QMenu::aboutToShow, recent, [recent] {
+            if (recent->isEmpty()) {
+                recent->addAction(QStringLiteral("notes.md"))->setObjectName(QStringLiteral("recent_notes"));
+            }
+        });
+        menu.addSeparator();
+        named(menu.addAction(QIcon::fromTheme(QStringLiteral("application-exit")), QStringLiteral("&Quit")), "file_quit");
+        log("menu");
+        QAction *chosen = menu.exec(event->globalPos());
+        log("chose " + (chosen ? chosen->objectName().toUtf8() : QByteArray("none")));
+    }
+
+private:
+    QString m_log;
+    bool m_wrap = false;
+};
+
 int main(int argc, char **argv)
 {
     QApplication app(argc, argv);
@@ -92,6 +154,12 @@ int main(int argc, char **argv)
             || !bus.registerService(QStringLiteral("org.kde.StatusNotifierWatcher"))) {
             return 1;
         }
+        return app.exec();
+    }
+    if (qstrcmp(argv[2], "qmenu") == 0) {
+        MenuWindow window(logPath);
+        window.show();
+        window.log("ready");
         return app.exec();
     }
     if (qstrcmp(argv[2], "window") == 0) {

@@ -14,6 +14,11 @@
 #include <QActionGroup>
 #include <QApplication>
 #include <QMenu>
+#include <QTemporaryDir>
+
+#include <slotmemory.h>
+
+#include <thread>
 
 using namespace ticktock::contextpies;
 using namespace Qt::StringLiterals;
@@ -101,6 +106,35 @@ void qmenu()
     CHECK(qmenuAction(&menu, QString::fromStdString(pie.items[3].items[0].actionArgs.at("ref")))->text() == u"notes.md"_s);
     CHECK(!qmenuAction(&menu, u"99"_s) && !qmenuAction(&menu, u"x"_s));
 }
+void sharedSlotMemory()
+{
+    // Several writers (the host, The Timepiece) update the same file: under
+    // updateSlotMemory's lock, none of their updates is lost.
+    QTemporaryDir dir;
+    const QString path = dir.filePath(u"tick-tock/context-pie-slots"_s);
+    std::vector<std::thread> writers;
+    for (int t = 0; t < 4; ++t) {
+        writers.emplace_back([t, path] {
+            for (int i = 0; i < 25; ++i) {
+                updateSlotMemory(path, [&](SlotMemory &m) {
+                    auto level = m.level("app|tray|");
+                    level.push_back({"action:" + std::to_string(t) + "-" + std::to_string(i), "x", "", 0, 1});
+                    m.setLevel("app|tray|", level);
+                }, 10000);
+            }
+        });
+    }
+    for (auto &w : writers) {
+        w.join();
+    }
+    bool read = false;
+    updateSlotMemory(path, [&](SlotMemory &m) {
+        read = true;
+        CHECK(m.level("app|tray|").size() == 100);
+    });
+    CHECK(read);
+    CHECK(!QFile::exists(path + u".lock"_s));
+}
 } // namespace
 
 int main(int argc, char **argv)
@@ -108,6 +142,7 @@ int main(int argc, char **argv)
     QApplication app(argc, argv);
     dbusMenu();
     qmenu();
+    sharedSlotMemory();
     if (failures) {
         std::fprintf(stderr, "%d check(s) failed\n", failures);
         return 1;

@@ -27,6 +27,10 @@
 #include <QCommandLineParser>
 #include <QDBusConnection>
 #include <QDBusError>
+#include <QDBusMessage>
+#include <QDBusPendingCall>
+#include <QDBusVariant>
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QJsonArray>
@@ -47,6 +51,7 @@
 #include <QLineF>
 
 #include <map>
+#include <optional>
 #include <memory>
 
 using namespace Qt::StringLiterals;
@@ -63,6 +68,7 @@ class ContextPieHost : public QObject
     Q_PROPERTY(QString SliceAngles READ sliceAngles)
     Q_PROPERTY(QString LastAction READ lastAction)
     Q_PROPERTY(QString MenuDocument READ menuDocument)
+    Q_PROPERTY(QString PieCenter READ pieCenter)
 
 public:
     ContextPieHost(QQmlEngine *engine, QObject *parent = nullptr)
@@ -73,16 +79,15 @@ public:
         if (m_component.isError()) {
             qWarning().noquote() << m_component.errorString();
         }
-        QFile f(memoryPath());
-        if (f.open(QIODevice::ReadOnly)) {
-            m_memory.load(f.readAll().toStdString());
-        }
+        m_pointerTimeout.setSingleShot(true);
+        connect(&m_pointerTimeout, &QTimer::timeout, this, &ContextPieHost::pointerTimedOut);
     }
 
     // ---- Run from the QML surface ----------------------------------------
     Q_INVOKABLE void run(const QVariant &path, const QString &actionType, const QVariantMap &args, bool flip, bool checked)
     {
         Q_UNUSED(path)
+        m_chose = true;
         m_lastAction = u"%1 %2%3"_s.arg(actionType, args.value(u"action"_s).toString(), flip ? (checked ? u" on"_s : u" off"_s) : QString());
         const QString ref = args.value(u"ref"_s).toString();
         if (actionType == u"dbusmenu.event"_s) {
@@ -96,6 +101,14 @@ public:
     }
     Q_INVOKABLE void pieClosed()
     {
+        // DBusMenu: a menu closed without a choice is "closed" on its root, so
+        // an app waiting in QMenu::exec() (the Qt bridge) returns.
+        if (!m_chose && !m_menuService.isEmpty()) {
+            QDBusMessage event = QDBusMessage::createMethodCall(m_menuService, m_menuPath, u"com.canonical.dbusmenu"_s, u"Event"_s);
+            event << 0 << u"closed"_s << QVariant::fromValue(QDBusVariant(0)) << uint(QDateTime::currentSecsSinceEpoch());
+            QDBusConnection::sessionBus().asyncCall(event);
+        }
+        m_menuService.clear();
         if (m_window) {
             m_window->hide();
             m_window->deleteLater();
@@ -117,7 +130,29 @@ public Q_SLOTS:
         TranslateOptions o;
         o.app = (app.isEmpty() ? service : app).toStdString();
         o.targetKind = (targetKind.isEmpty() ? u"menu"_s : targetKind).toStdString();
-        return open(m, o, x, y);
+        if (x < 0 || y < 0) {
+            // At the pointer, which the caller cannot know (an app on
+            // Wayland): KWin tells, through a short script (askPointer()).
+            if (m.items.empty()) {
+                return false;
+            }
+            m_pending = Pending{m, o, service, path};
+            askPointer();
+            return true;
+        }
+        return openMenu(m, o, service, path, x, y);
+    }
+
+    /// The pointer, from the script askPointer() loads into KWin.
+    void PointerIs(const QString &x, const QString &y)
+    {
+        if (m_pending) {
+            const Pending p = *m_pending;
+            m_pending.reset();
+            m_pointerTimeout.stop();
+            openMenu(p.menu, p.options, p.service, p.path, qRound(x.toDouble()), qRound(y.toDouble()));
+        }
+        unloadPointerScript();
     }
 
     bool ShowTrayMenu(const QString &service, const QString &path, int x, int y)
@@ -138,7 +173,12 @@ public Q_SLOTS:
         o.targetKind = "tray";
         // PLACEHOLDER: a ring at (x, y). Rule 2.37's fan from the tray icon is
         // The Timepiece's placement (Shape::Fan when it uses this translator).
-        return open(m, o, x, y);
+        const bool ok = open(m, o, x, y);
+        if (ok) {
+            m_menuService = service;
+            m_menuPath = item->menuPath;
+        }
+        return ok;
     }
 
     bool ShowFileActions(const QStringList &urls, int x, int y)
@@ -193,29 +233,89 @@ public Q_SLOTS:
     }
 
 private:
+    /// Where the pointer is, for callers that cannot know (an app on Wayland
+    /// does not know where its window is): asked of the KWin plugin
+    /// ticktock-titlebar; the middle of the screen when it does not answer.
+    bool openMenu(const SourceMenu &menu, const TranslateOptions &options, const QString &service, const QString &path, int x, int y)
+    {
+        const bool ok = open(menu, options, x, y);
+        if (ok) {
+            m_menuService = service;
+            m_menuPath = path;
+        }
+        return ok;
+    }
+
+    /// Asks KWin where the pointer is: a KWin script reads workspace.cursorPos
+    /// and calls PointerIs() back (as tick-tock-input's first-test script
+    /// passes Meta's position). Without an answer in 500 ms, the middle of
+    /// the screen.
+    void askPointer()
+    {
+        const QString dir = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation) + u"/tick-tock"_s;
+        QDir().mkpath(dir);
+        const QString script = dir + u"/context-pies-pointer.js"_s;
+        QFile f(script);
+        if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+            f.write("callDBus(\"org.ticktock.ContextPies\", \"/ContextPies\", \"org.ticktock.ContextPies\", \"PointerIs\",\n"
+                    "         String(workspace.cursorPos.x), String(workspace.cursorPos.y));\n");
+        }
+        unloadPointerScript();
+        QDBusMessage load = QDBusMessage::createMethodCall(u"org.kde.KWin"_s, u"/Scripting"_s, u"org.kde.kwin.Scripting"_s, u"loadScript"_s);
+        load << script << pointerScriptName;
+        const QDBusMessage reply = QDBusConnection::sessionBus().call(load, QDBus::Block, 300);
+        if (reply.type() == QDBusMessage::ReplyMessage && !reply.arguments().isEmpty() && reply.arguments().first().toInt() >= 0) {
+            QDBusMessage run = QDBusMessage::createMethodCall(u"org.kde.KWin"_s, u"/Scripting/Script%1"_s.arg(reply.arguments().first().toInt()),
+                                                              u"org.kde.kwin.Script"_s, u"run"_s);
+            QDBusConnection::sessionBus().asyncCall(run);
+        }
+        m_pointerTimeout.start(500);
+    }
+    void unloadPointerScript()
+    {
+        QDBusMessage unload = QDBusMessage::createMethodCall(u"org.kde.KWin"_s, u"/Scripting"_s, u"org.kde.kwin.Scripting"_s, u"unloadScript"_s);
+        unload << pointerScriptName;
+        QDBusConnection::sessionBus().call(unload, QDBus::Block, 300);
+    }
+    void pointerTimedOut()
+    {
+        if (m_pending) {
+            const QPoint c = QGuiApplication::primaryScreen()->geometry().center();
+            PointerIs(QString::number(c.x()), QString::number(c.y()));
+        }
+    }
+
+    struct Pending {
+        SourceMenu menu;
+        TranslateOptions options;
+        QString service, path;
+    };
+    std::optional<Pending> m_pending;
+    QTimer m_pointerTimeout;
+    static inline const QString pointerScriptName = u"ticktock-context-pies-pointer"_s;
+
     static QString memoryPath()
     {
         return QStandardPaths::writableLocation(QStandardPaths::GenericStateLocation) + u"/tick-tock/context-pie-slots"_s;
     }
 
-    void saveMemory()
-    {
-        const QString p = memoryPath();
-        QDir().mkpath(QFileInfo(p).absolutePath());
-        QFile f(p);
-        if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-            f.write(QByteArray::fromStdString(m_memory.save()));
-        }
-    }
 
     bool open(const SourceMenu &menu, TranslateOptions options, int x, int y)
     {
         if (menu.items.empty()) {
             return false;
         }
-        options.memory = &m_memory;
-        const QString document = QString::fromStdString(toMenuDocument(translate(menu, options)));
-        saveMemory();
+        // Slot memory (rule 2.30), shared with other processes under a lock.
+        QString document;
+        const bool remembered = updateSlotMemory(memoryPath(), [&](SlotMemory &memory) {
+            options.memory = &memory;
+            document = QString::fromStdString(toMenuDocument(translate(menu, options)));
+        });
+        if (!remembered) {
+            qWarning("tick-tock-context-pies: the slot memory is locked; this pie is laid out without it");
+            options.memory = nullptr;
+            document = QString::fromStdString(toMenuDocument(translate(menu, options)));
+        }
         return openDocument(document, x, y);
     }
 
@@ -225,6 +325,9 @@ public:
     bool openDocument(const QString &document, int x, int y)
     {
         m_document = document;
+        m_chose = false;
+        m_menuService.clear(); // ShowMenu and ShowTrayMenu set it again once open
+        m_menuPath.clear();
         if (m_window) {
             m_window->hide();
             m_window->deleteLater();
@@ -307,6 +410,16 @@ private:
         }
         return out.join(u'|');
     }
+    QString pieCenter() const
+    {
+        QObject *pie = pieController();
+        const QVariantList levels = pie ? pie->property("levels").toList() : QVariantList();
+        if (levels.isEmpty()) {
+            return {};
+        }
+        const QVariantMap l = levels.first().toMap();
+        return u"%1,%2"_s.arg(qRound(l.value(u"x"_s).toDouble())).arg(qRound(l.value(u"y"_s).toDouble()));
+    }
     QString lastAction() const
     {
         return m_lastAction;
@@ -319,10 +432,11 @@ private:
     QQmlEngine *m_engine;
     QQmlComponent m_component;
     QQuickWindow *m_window = nullptr;
-    SlotMemory m_memory;
     std::unique_ptr<FileActions> m_files;
     QString m_document;
     QString m_lastAction;
+    bool m_chose = false;
+    QString m_menuService, m_menuPath; ///< The DBusMenu the open pie came from.
 };
 
 /// org.ticktock.WindowPie at /WindowPie: what the KWin plugin ticktock-titlebar
