@@ -1,0 +1,12 @@
+{
+    "KPackageStructure": "KWin/Script",
+    "X-Plasma-API": "javascript",
+    "X-Plasma-MainScript": "code/main.js",
+    "KPlugin": {
+        "Id": "ticktock-windowmenu",
+        "Name": "Tick-Tock window menu",
+        "Description": "Opens Tick-Tock's window pie in place of the window menu, where KWin offers windowMenuRequested",
+        "License": "GPL-2.0-or-later",
+        "EnabledByDefault": false
+    }
+}

@@ -175,6 +175,52 @@ qtbridge)
     ask Dismiss >/dev/null
     waitfor "$h/qt.log" "chose none"
     check dismissed-returns-none "chose none" "$(grep chose "$h/qt.log" | tail -n 1)"
+    # Fallbacks: when the pie cannot open, the app's own menu opens and waits
+    # in exec() as always (here until Esc). First a host that refuses, as the
+    # engine refuses a menu it cannot read; then no host at all.
+    hostPid=$(dbus-send --session --print-reply=literal --dest=org.freedesktop.DBus / org.freedesktop.DBus.GetConnectionUnixProcessID \
+        string:org.ticktock.ContextPies 2>/dev/null | awk '{print $2}')
+    kill "$hostPid"; sleep 0.5
+    export TICKTOCK_CONTEXTPIES_TEST_REFUSE=1; start_host; unset TICKTOCK_CONTEXTPIES_TEST_REFUSE
+    for host in refusing none; do
+        before=$(grep -c chose "$h/qt.log")
+        "$TT_FAKE" move "$px" "$py" sleep 200 click right sleep 1500
+        check "own-menu-waits-$host" "menu $before" "$(tail -n 1 "$h/qt.log") $(grep -c chose "$h/qt.log")"
+        open=$(prop PieOpen); [ -n "$open" ] || open="boolean false"
+        check "no-pie-$host" "boolean false" "$open"
+        "$TT_FAKE" key 1 sleep 600
+        check "own-menu-closes-$host" "chose none" "$(tail -n 1 "$h/qt.log")"
+        hostPid=$(dbus-send --session --print-reply=literal --dest=org.freedesktop.DBus / org.freedesktop.DBus.GetConnectionUnixProcessID \
+            string:org.ticktock.ContextPies 2>/dev/null | awk '{print $2}')
+        [ -n "$hostPid" ] && kill "$hostPid"; sleep 0.5
+    done
+    ;;
+titlebarscript)
+    start_host
+    "$TT_TRAYAPP" "$h/window.log" window >>"$h/app.log" 2>&1 &
+    sleep 1.5
+    # The scripting route: no plugin; KWin's windowMenuRequested and our script.
+    check no-plugin-loaded "0" "$(dbus-send --session --print-reply --dest=org.kde.KWin /Plugins org.freedesktop.DBus.Properties.Get string:org.kde.KWin.Plugins string:LoadedPlugins 2>/dev/null | grep -c ticktock-titlebar)"
+    id=$(dbus-send --session --print-reply=literal --dest=org.kde.KWin /Scripting org.kde.kwin.Scripting.loadScript "string:$TT_KWINSCRIPT" string:ticktock-windowmenu 2>/dev/null | awk '{print $2}')
+    dbus-send --session --print-reply --dest=org.kde.KWin "/Scripting/Script$id" org.kde.kwin.Script.run >/dev/null 2>&1
+    printf 'for (const w of workspace.windowList()) { if (w.caption === "TT Window") { workspace.activeWindow = w; print("tt-window frame " + JSON.stringify(w.frameGeometry) + " client " + JSON.stringify(w.clientGeometry)); } }\n' >"$h/place.js"
+    id=$(dbus-send --session --print-reply=literal --dest=org.kde.KWin /Scripting org.kde.kwin.Scripting.loadScript "string:$h/place.js" string:tt-place 2>/dev/null | awk '{print $2}')
+    dbus-send --session --print-reply --dest=org.kde.KWin "/Scripting/Script$id" org.kde.kwin.Script.run >/dev/null 2>&1
+    sleep 0.5
+    geo=$(grep -o 'tt-window frame .*' "$h/kwin.log" | tail -n 1)
+    info "$geo"
+    fx=$(echo "$geo" | sed 's/.*frame {"x":\([0-9]*\),"y":\([0-9]*\),"width":\([0-9]*\).*/\1/')
+    fy=$(echo "$geo" | sed 's/.*frame {"x":[0-9]*,"y":\([0-9]*\).*/\1/')
+    fw=$(echo "$geo" | sed 's/.*frame {"x":[0-9]*,"y":[0-9]*,"width":\([0-9]*\).*/\1/')
+    cy=$(echo "$geo" | sed 's/.*client {"x":[0-9]*,"y":\([0-9]*\).*/\1/')
+    tx=$((fx + fw / 2)); ty=$(((fy + cy) / 2))
+    "$TT_FAKE" move "$tx" "$ty" sleep 200 click right sleep 800
+    check opens-on-right-click "boolean true" "$(prop PieOpen)"
+    checkmatch hub-names-the-window "TT Window*" "$(prop Hub)"
+    check window-pie "maximize|keep-on-top|tile-right|move-to|close|minimize|tile-left|new-window" "$(prop SliceIds)"
+    ask Dismiss >/dev/null; sleep 0.5
+    "$TT_FAKE" move "$tx" $((cy + 100)) sleep 100 click left sleep 300 keydown 56 key 61 keyup 56 sleep 800
+    check opens-on-alt-f3 "boolean true" "$(prop PieOpen)"
     ;;
 bridgesession)
     # KWin started with the theme set (run-e2e.sh): the bridge stays off there.

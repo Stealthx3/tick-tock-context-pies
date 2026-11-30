@@ -235,6 +235,27 @@ void slicesKeepTheirPlaces()
     CHECK(!reloaded.levels().empty()); // a refused load keeps what it had
 }
 
+void unlabelledItems()
+{
+    // Real menus carry items a pie cannot show: Dolphin's context menu has an
+    // action with no text and no name (an embedded widget). It is left out,
+    // and the menu stays readable for the engine.
+    SourceMenu m;
+    m.actionType = "test";
+    SourceItem widget; // no label, no name
+    SourceItem unnamedSub;
+    unnamedSub.children = {item("Inner")};
+    SourceItem save = item("Save"), saveLower = item("save");
+    save.toggle = saveLower.toggle = Toggle::Radio;
+    m.items = {item("Open"), widget, unnamedSub, save, saveLower};
+    const Slice root = translate(m, {});
+    CHECK(root.items.size() == 3);
+    for (const auto &s : root.items) {
+        CHECK(!s.label.empty());
+    }
+    CHECK(engineAccepts(toMenuDocument(root)));
+}
+
 void menuBar()
 {
     SourceMenu bar;
@@ -264,6 +285,7 @@ int main()
     anchoredVerbs();
     statesAndGroups();
     slicesKeepTheirPlaces();
+    unlabelledItems();
     menuBar();
     if (failures) {
         std::fprintf(stderr, "%d check(s) failed\n", failures);
