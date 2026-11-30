@@ -130,6 +130,47 @@ menu)
     waitfor "$h/tray.log" open
     check open-reached-the-app "open" "$(grep -x open "$h/tray.log")"
     ;;
+titlebar)
+    start_host
+    "$TT_TRAYAPP" "$h/window.log" window >>"$h/app.log" 2>&1 &
+    sleep 1.5
+    # Where KWin placed the window, through KWin scripting.
+    printf 'for (const w of workspace.windowList()) { if (w.caption === "TT Window") { workspace.activeWindow = w; print("tt-window frame " + JSON.stringify(w.frameGeometry) + " client " + JSON.stringify(w.clientGeometry) + " decorated " + !w.noBorder); } }\n' >"$h/place.js"
+    id=$(dbus-send --session --print-reply=literal --dest=org.kde.KWin /Scripting org.kde.kwin.Scripting.loadScript "string:$h/place.js" string:tt-place 2>>"$h/app.log" | awk '{print $2}')
+    info "placement script $id"
+    dbus-send --session --print-reply --dest=org.kde.KWin "/Scripting/Script$id" org.kde.kwin.Script.run >>"$h/app.log" 2>&1 \
+        || dbus-send --session --print-reply --dest=org.kde.KWin /Scripting org.kde.kwin.Scripting.start >>"$h/app.log" 2>&1
+    sleep 0.5
+    # Where the title bar is: between the frame's top and the client's top.
+    geo=$(grep -o 'tt-window frame .*' "$h/kwin.log" | tail -n 1)
+    info "$geo"
+    fx=$(echo "$geo" | sed 's/.*frame {"x":\([0-9]*\),"y":\([0-9]*\),"width":\([0-9]*\).*/\1/')
+    fy=$(echo "$geo" | sed 's/.*frame {"x":[0-9]*,"y":\([0-9]*\).*/\1/')
+    fw=$(echo "$geo" | sed 's/.*frame {"x":[0-9]*,"y":[0-9]*,"width":\([0-9]*\).*/\1/')
+    cy=$(echo "$geo" | sed 's/.*client {"x":[0-9]*,"y":\([0-9]*\).*/\1/')
+    tx=$((fx + fw / 2)); ty=$(((fy + cy) / 2))
+    info "title bar at $tx,$ty"
+    checkmatch plugin-loaded "*ticktock-titlebar*" "$(dbus-send --session --print-reply --dest=org.kde.KWin /Plugins org.freedesktop.DBus.Properties.Get string:org.kde.KWin.Plugins string:LoadedPlugins 2>/dev/null | tr '\n' ' ')"
+    # A right-click on the title bar (rule 2.40): just below the frame's top edge.
+    "$TT_FAKE" move "$tx" "$ty" sleep 200 click right sleep 800
+    check opens-on-right-click "boolean true" "$(prop PieOpen)"
+    checkmatch hub-names-the-window "TT Window*" "$(prop Hub)"
+    check window-pie "maximize|keep-on-top|tile-right|move-to|close|minimize|tile-left|new-window" "$(prop SliceIds)"
+    ask Snapshot "string:$h/titlebar.png" >/dev/null
+    ask Dismiss >/dev/null; sleep 0.5
+    check dismissed "boolean false" "$(prop PieOpen)"
+    # The window operations shortcut, Alt+F3 (56 = left Alt, 61 = F3).
+    "$TT_FAKE" move "$tx" $((cy + 100)) sleep 100 click left sleep 300 keydown 56 key 61 keyup 56 sleep 800
+    check opens-on-alt-f3 "boolean true" "$(prop PieOpen)"
+    checkmatch input-reported "*window menu asked for (mouse), handed to the window pie*window menu asked for (keyboard), handed to the window pie*" "$(grep ticktock-titlebar: "$h/kwin.log" | tr '\n' ' ')"
+    # With no window pie host, KWin's own menu opens as always.
+    ask Dismiss >/dev/null; sleep 0.3
+    hostPid=$(dbus-send --session --print-reply=literal --dest=org.freedesktop.DBus / org.freedesktop.DBus.GetConnectionUnixProcessID \
+        string:org.ticktock.ContextPies 2>/dev/null | awk '{print $2}')
+    kill "$hostPid"; sleep 0.5
+    "$TT_FAKE" move "$tx" "$ty" sleep 200 click right sleep 600 key 1 sleep 300
+    checkmatch falls-back-to-kwin "*window menu asked for (mouse), KWin's own menu*" "$(grep ticktock-titlebar: "$h/kwin.log" | tr '\n' ' ')"
+    ;;
 files)
     # A test app for text files and a service menu, both writing to a log.
     mkdir -p "$h/files" "$XDG_DATA_HOME/applications" "$XDG_DATA_HOME/kio/servicemenus"

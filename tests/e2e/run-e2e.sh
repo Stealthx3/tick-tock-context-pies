@@ -14,6 +14,9 @@
 #          the service menu runs it; a second opening keeps the places.
 #   menu   the dynamic fallback pie (task 5): any element's own DBusMenu,
 #          here the same tray app's menu through ShowMenu.
+#   titlebar  the title bar's context trigger (KWin plugin ticktock-titlebar):
+#          a right-click on a window's title bar, and Alt+F3, open the window
+#          pie naming the window, in place of KWin's window menu.
 # The pointer is driven through KWin's fake-input protocol; the host's state
 # is read from its D-Bus object (org.ticktock.ContextPies).
 #
@@ -30,6 +33,11 @@ else
     home=$(mktemp -d); trap 'rm -rf "$home"' EXIT
 fi
 mkdir -p "$home/config" "$home/runtime" "$home/data" "$home/state"
+# The title bar hook: KWin loads it from QT_PLUGIN_PATH when kwinrc enables it.
+if [ -n "${TICKTOCK_KWIN_PLUGINS:-}" ]; then
+    printf '[Plugins]\nticktock-titlebarEnabled=true\n' >"$home/config/kwinrc"
+    export QT_PLUGIN_PATH="$TICKTOCK_KWIN_PLUGINS${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}"
+fi
 chmod 700 "$home/runtime"
 
 TT_GDB="${TICKTOCK_TEST_GDB:-0}" TT_HOME="$home" TT_CASE="$CASE" TT_APP="$APP" TT_QMLPATH="$QMLPATH" TT_FAKE="$FAKE" TT_TRAYAPP="$TRAYAPP" \

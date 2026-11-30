@@ -1,0 +1,8 @@
+{
+    "KPlugin": {
+        "Name": "Tick-Tock title bar context trigger",
+        "Description": "Hands the title bar's context trigger to Tick-Tock's window pie",
+        "License": "GPL-2.0-or-later",
+        "EnabledByDefault": false
+    }
+}
