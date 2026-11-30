@@ -8,8 +8,8 @@
 // (src/kwin, ticktock-titlebar) stands down there. KWin does not say which
 // input asked, so the input is "unknown"; the host opens the pie for it.
 
-if (workspace.windowMenuOverridden !== undefined) {
-    workspace.windowMenuOverridden = true;
+if (typeof overrideWindowMenu === "function") {
+    overrideWindowMenu(true);
     workspace.windowMenuRequested.connect(function (window, position) {
         const desktops = workspace.desktops.map(function (d) {
             return d.id + "\t" + d.name;
@@ -28,6 +28,10 @@ if (workspace.windowMenuOverridden !== undefined) {
             appId: window.desktopFileName,
             maximized: window.maximizeMode === 3,
             canMaximize: window.maximizable,
+            fullscreen: window.fullScreen,
+            canFullscreen: window.fullScreenable,
+            noBorder: window.noBorder,
+            keepBelow: window.keepBelow,
             keepOnTop: window.keepAbove,
             canTile: window.resizeable,
             canClose: window.closeable,
