@@ -21,7 +21,11 @@
 #include <qpa/qplatformthemefactory_p.h>
 #include <qpa/qplatformthemeplugin.h>
 
+#include <QLoggingCategory>
+
 #include <memory>
+
+Q_LOGGING_CATEGORY(lcBridge, "ticktock.qtbridge", QtWarningMsg)
 
 using namespace Qt::StringLiterals;
 
@@ -38,7 +42,13 @@ public:
         }
         // Created while the application object is still being built, so it
         // cannot tell a QApplication yet; only Qt Widgets apps have QMenus.
-        m_bridge = std::make_unique<ticktock::qtbridge::MenuBridge>();
+        const QString program = QFileInfo(QCoreApplication::applicationFilePath()).fileName();
+        if (bridged(program)) {
+            m_bridge = std::make_unique<ticktock::qtbridge::MenuBridge>();
+            qCInfo(lcBridge, "tick-tock Qt bridge: on in %s", qPrintable(program));
+        } else {
+            qCInfo(lcBridge, "tick-tock Qt bridge: off in %s", qPrintable(program));
+        }
     }
 
     QPlatformMenuItem *createPlatformMenuItem() const override
@@ -127,6 +137,21 @@ public:
     }
 
 private:
+    /// Whether this program's menus become pies. The session sets the theme
+    /// for every Qt program (tick-tock-shell#26), but some draw menus that
+    /// are not the app's context menus or open pies of their own: KWin (its
+    /// window menu goes to the window pie through ticktock-titlebar),
+    /// plasmashell (the Table and widgets have their own pies), and the
+    /// context pie host itself. TICKTOCK_QTBRIDGE_SKIP replaces the list
+    /// (program names, comma separated; empty bridges every program).
+    static bool bridged(const QString &program)
+    {
+        const QString list = qEnvironmentVariableIsSet("TICKTOCK_QTBRIDGE_SKIP")
+            ? qEnvironmentVariable("TICKTOCK_QTBRIDGE_SKIP")
+            : u"kwin_wayland,kwin_x11,kwin_wayland_wrapper,plasmashell,tick-tock-context-pies"_s;
+        return !list.split(u',', Qt::SkipEmptyParts).contains(program);
+    }
+
     std::unique_ptr<QPlatformTheme> m_base;
     std::unique_ptr<ticktock::qtbridge::MenuBridge> m_bridge;
 };

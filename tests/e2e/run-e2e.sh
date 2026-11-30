@@ -19,6 +19,10 @@
 #          QMenu::exec() context menu opens as a pie at the pointer, with ids
 #          from object names and a late submenu; choosing returns the action
 #          from exec(); a flip keeps it open; dismissing returns none.
+#   bridgesession  the Qt bridge set for the whole session, as the Tick-Tock
+#          session does (tick-tock-shell#26): it stays off in KWin; with no
+#          host an app keeps its own menu; it does not slow an app's start;
+#          and, where Dolphin is installed, Dolphin's menus open as pies.
 #   titlebarscript  the same through KWin's windowMenuRequested scripting
 #          signal (patches/kwin/0001) and src/kwinscript, with no plugin: run
 #          by hand with TICKTOCK_KWIN_BINARY=<a patched kwin_wayland> and
@@ -41,21 +45,30 @@ if [ -n "${TICKTOCK_TEST_KEEP:-}" ]; then
 else
     home=$(mktemp -d); trap 'rm -rf "$home"' EXIT
 fi
-mkdir -p "$home/config" "$home/runtime" "$home/data" "$home/state"
+mkdir -p "$home/config" "$home/data" "$home/state"
+# The runtime folder holds sockets (KIO's workers among them), whose paths a
+# Unix socket limits to 108 bytes: keep it short, in /tmp, whatever $home is.
+runtime=$(mktemp -d /tmp/tt-rt.XXXXXX)
+ln -s "$runtime" "$home/runtime"
+# The bridge for the whole session, KWin included (tick-tock-shell#26).
+if [ "$CASE" = bridgesession ] && [ -n "${TICKTOCK_QT_PLUGINS:-}" ]; then
+    export QT_QPA_PLATFORMTHEME=ticktock QT_LOGGING_RULES="ticktock.qtbridge.info=true"
+    export QT_PLUGIN_PATH="$TICKTOCK_QT_PLUGINS${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}"
+fi
 # The title bar hook: KWin loads it from QT_PLUGIN_PATH when kwinrc enables it.
 if [ -n "${TICKTOCK_KWIN_PLUGINS:-}" ]; then
     printf '[Plugins]\nticktock-titlebarEnabled=true\n' >"$home/config/kwinrc"
     export QT_PLUGIN_PATH="$TICKTOCK_KWIN_PLUGINS${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}"
 fi
-chmod 700 "$home/runtime"
 
 TT_KWINSCRIPT="${TICKTOCK_KWIN_SCRIPT:-}" TT_QTPLUGINS="${TICKTOCK_QT_PLUGINS:-}" TT_GDB="${TICKTOCK_TEST_GDB:-0}" TT_HOME="$home" TT_CASE="$CASE" TT_APP="$APP" TT_QMLPATH="$QMLPATH" TT_FAKE="$FAKE" TT_TRAYAPP="$TRAYAPP" \
-XDG_CONFIG_HOME="$home/config" XDG_DATA_HOME="$home/data" XDG_STATE_HOME="$home/state" XDG_RUNTIME_DIR="$home/runtime" \
+XDG_CONFIG_HOME="$home/config" XDG_DATA_HOME="$home/data" XDG_STATE_HOME="$home/state" XDG_RUNTIME_DIR="$runtime" \
 XDG_MENU_PREFIX=plasma- KWIN_WAYLAND_NO_PERMISSION_CHECKS=1 LIBGL_ALWAYS_SOFTWARE=1 QT_FORCE_STDERR_LOGGING=1 \
     timeout 150 dbus-run-session -- "${TICKTOCK_KWIN_BINARY:-kwin_wayland}" --virtual --width 1280 --height 800 --no-lockscreen \
     --exit-with-session "$E2E/session.sh" >"$home/kwin.log" 2>&1
 
 echo "--- result ($CASE)"; cat "$home/result" 2>/dev/null
+rm -rf "$runtime"
 if [ -s "$home/result" ] && ! grep -q '^check .* FAIL' "$home/result" && grep -q '^done' "$home/result"; then
     echo "ok: $CASE"
     exit 0
