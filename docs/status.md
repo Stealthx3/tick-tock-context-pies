@@ -106,35 +106,83 @@ The maintainer's words: "replace single-action slices with sub-menu categorized 
 **Draft for the artbook (atlas p. 65, File pie; p. 66 likewise):**
 > **File pie.** Opens on a file, in a file manager, a dialog or on the Table; a hollow ring around the file's icon. Eight categories, clockwise from the top: Open, Share, Organize, Mark, Remove, Info, Edit and More. Each opens its actions with the default in line, so one straight stroke runs it: Open opens the file, Share opens share targets, Organize moves it, Mark makes it a favorite, Remove moves it to the trash (pulled past the rim), Info shows its properties and Edit copies it. The app's own actions, such as service menus, join the category they belong to; More holds the rest.
 
-**Proposed for the other pies (not built; INTERPRETATION):**
-- **Text selection** (p. 67):
-  - Look up (Search, Define, Translate)
-  - Share
-  - Paste (Paste, Paste as plain text)
-  - Format (the app's own, dimmed in plain text)
-  - Cut (Cut, Delete)
-  - Select (Select all, Select word or line)
-  - Copy (Copy, Copy as…)
-  - More
-- **Link** (p. 68):
-  - Open (Open here, New tab, New window, Private window)
-  - Share
-  - Save (Save link as…, Bookmark)
-  - Copy (Copy link, Copy text)
-  - More
-  - Five categories, so the ring closes between kinds of target (rule 2.30).
-- **Image** (p. 69): Open (Open, Edit with…), Share, Set as (Wallpaper, Avatar), Mark (Favorite, Tags), Remove, Info, Edit (Copy, Rotate, Convert), More.
-- **App icon** (p. 70):
-  - Open (Open, New window, App actions)
-  - Pin (Add to Favorites, Add to Table)
-  - Remove (Uninstall, pulled)
-  - Info (Info, Permissions)
-  - More
-- **Window pie** (p. 72): rule 2.40 fixes its eight slices. The same principle would answer the open point of KWin's leftover items:
-  - Maximize gains Fullscreen and No border;
-  - Keep on top gains Keep below;
-  - More holds Shortcut… and Window rules.
-  - Not built: the window pie's format is what tick-tock-windows starts from.
+**The file pie's layout is approved** (maintainer decision 2026-11-30, `docs/decisions.md` 4). It keeps its PLACEHOLDER marks until the artbook prints it.
+
+**Proposed for the other pies** (not built; INTERPRETATION, for the integration session to take to the maintainer). The same principles apply: the default category at the top, the category holding Copy at 9, Paste's at 3, destructive at 6, and each category's default in line with it. Something a target cannot do stays dimmed in its slot.
+
+*Text selection* (atlas p. 67; hollow ring around the selection):
+
+| Slot | Category | Default | Also inside |
+|---|---|---|---|
+| 12 | Look up | Search | Define, Translate |
+| 1:30 | Share | Share… | Send to device |
+| 3 | Paste | Paste (dimmed in read-only text) | Paste as plain text |
+| 4:30 | Format | the app's first format action (dimmed in plain text) | the app's own: Bold, Italic, Link… |
+| 6 | Cut | Cut (dimmed in read-only text) | Delete |
+| 7:30 | Select | Select all | Select word, line or paragraph |
+| 9 | Copy | Copy | Copy as plain text, Copy link to text |
+| 10:30 | More | — | the app's other actions |
+
+*Link* (p. 68). Its own kind of target, so its ring closes to five slots (rule 2.30): 0°, 72°, 144°, 216°, 288°.
+
+| Slot | Category | Default | Also inside |
+|---|---|---|---|
+| 0° | Open | Open here | New tab, New window, Private window |
+| 72° | Share | Share… | Send to device |
+| 144° | Save | Save link as… | Bookmark, Read later |
+| 216° | More | — | the app's other link actions |
+| 288° | Copy | Copy link | Copy link text |
+
+*Image* (p. 69). An image file uses **the file pie's eight categories**, so a direction means the same on every file, with image actions inside:
+- Open: Edit, Open with…
+- Edit: Rotate, Crop, Convert
+- Mark: Rating
+- Info: camera, date and place
+- More: Set as wallpaper, Set as avatar
+
+An image on a web page has no Remove: that slot is dimmed, and Organize's default becomes Save image as….
+- Open question for the maintainer: the atlas gives Set as wallpaper a slot of its own (3 o'clock). Should it lead Organize instead of sitting in More?
+
+*App icon* (p. 70). Six slots: 0°, 60°, 120°, 180°, 240°, 300°.
+
+| Slot | Category | Default | Also inside |
+|---|---|---|---|
+| 0° | Open | Open | New window, the app's own actions (jump list) |
+| 60° | Pin | Add to Favorites (flip slice) | Add to Table |
+| 120° | Info | Info | Permissions, Version and source |
+| 180° | Remove | Uninstall (pulled past the rim) | Reset settings (pulled) |
+| 240° | Edit | Edit application… | Copy launcher |
+| 300° | More | — | — |
+
+*Game tile* (p. 71):
+
+| Slot | Category | Default | Also inside |
+|---|---|---|---|
+| 12 | Play | Play | Launch options |
+| 1:30 | Details | Details | Achievements |
+| 3 | Mark | Favorite (flip slice) | Hide, Collections |
+| 4:30 | Controls | Controller layout | Per-game input |
+| 6 | Remove | Uninstall (pulled) | Delete saves (pulled) |
+| 7:30 | Share | Share clip | Screenshots |
+| 9 | Manage | Files | Updates, Storage |
+| 10:30 | More | — | — |
+
+*Window pie* (p. 72). Rule 2.40 fixes the eight slices and their order. As categories, each keeps its name and default, and KWin's leftover window-menu items find homes (plan section 10's open point):
+
+| Slot | Category | Default | Also inside |
+|---|---|---|---|
+| 12 | Maximize | Maximize or Restore | Fullscreen, No border |
+| 1:30 | Keep on top | Keep on top (flip) | Keep below (flip) |
+| 3 | Tile right | Tile right | Top right quarter, Bottom right quarter |
+| 4:30 | Move to… | All desktops (flip) | as today: its eight items |
+| 6 | Close | Close (pulled) | Force close (pulled) |
+| 7:30 | Minimize | Minimize | Shade |
+| 9 | Tile left | Tile left | Top left quarter, Bottom left quarter |
+| 10:30 | New window | New window | Shortcut…, Window rules… |
+
+Not built: the window pie's format is what tick-tock-windows starts from (`docs/window-pie.md`). If approved, it changes there with a note to that thread.
+
+*Other threads' pies* (the Table, widget, notification, Tray and history pies) are for their projects to propose.
 - **Tray app pies and the dynamic fallback pie** keep the app's own menu structure, which already has the app's own submenus.
 
 ## The title bar hook (maintainer decision 2026-11-30): branch `m5-titlebar`, stacked on `m5-readers`
