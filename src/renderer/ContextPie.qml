@@ -7,14 +7,15 @@
 // the A to Z reel and destructive slices are pulled past the rim. Give it a
 // menu document from the translator (contextmenu.h) with openMenu().
 //
-// The QML modules org.ticktock.pieengine, org.ticktock.controls and
-// org.ticktock.input are loaded at run time. PLACEHOLDER look: the engine's
-// PieView with no theme.
+// The QML modules org.ticktock.pieengine, org.ticktock.controls,
+// org.ticktock.input and org.ticktock.themes are loaded at run time. The look
+// is the active theme's (tick-tock-themes' ActiveTheme.look).
 
 import QtQuick
 import org.ticktock.pieengine
 import org.ticktock.controls
 import org.ticktock.input
+import org.ticktock.themes
 
 Item {
     id: root
@@ -55,6 +56,7 @@ Item {
     PieView {
         anchors.fill: parent
         controller: pie
+        look: ActiveTheme.look
     }
     ControlLayer {
         anchors.fill: parent
