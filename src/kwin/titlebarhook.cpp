@@ -140,6 +140,14 @@ class TitleBarHook : public Plugin, public InputEventSpy
 public:
     TitleBarHook()
     {
+        // A stopgap until KWin carries the windowMenuRequested scripting
+        // signal (patches/kwin/0001): where it does, Tick-Tock's KWin script
+        // takes the window menu, and this plugin stands down.
+        if (workspace() && workspace()->metaObject()->indexOfSignal("windowMenuRequested(KWin::Window*,QPoint)") >= 0) {
+            qInfo("ticktock-titlebar: KWin has windowMenuRequested; standing down");
+            m_standDown = true;
+            return;
+        }
         input()->installInputEventSpy(this);
         qApp->installEventFilter(this);
     }
@@ -272,6 +280,7 @@ private:
     }
 
     QString m_lastInput = u"mouse"_s;
+    bool m_standDown = false;
     std::map<quint32, bool> m_pressed;
 };
 

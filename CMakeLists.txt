@@ -30,6 +30,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 option(TICKTOCK_BUILD_RENDERER "Build the renderer layer (QML module on Qt Quick)" ON)
 option(TICKTOCK_BUILD_HOST "Build the Plasma host layer where a component has one" ON)
+option(TICKTOCK_BUILD_KWIN_HOOK "Build the title bar hook, the one compiled KWin exception" OFF)
 
 ecm_setup_version(PROJECT
     VARIABLE_PREFIX TICKTOCK_CONTEXTPIES
@@ -54,25 +55,29 @@ if(TICKTOCK_BUILD_HOST)
     find_package(KF6 ${KF_MIN_VERSION} REQUIRED COMPONENTS KIO)
     find_package(LayerShellQt REQUIRED)
     add_subdirectory(src/host)
-    # The title bar hook, when KWin's development files are installed.
-    find_package(KWin QUIET)
-    find_package(KF6 ${KF_MIN_VERSION} QUIET COMPONENTS CoreAddons Config WindowSystem)
-    if(NOT TARGET KWin::kwin)
-        # KWin's CMake package also asks for the Vulkan headers, which a plugin
-        # that never draws does not need: use the installed headers and library.
-        find_path(TICKTOCK_KWIN_INCLUDE_DIR plugin.h PATH_SUFFIXES kwin)
-        find_library(TICKTOCK_KWIN_LIBRARY NAMES kwin)
-        if(TICKTOCK_KWIN_INCLUDE_DIR AND TICKTOCK_KWIN_LIBRARY AND TARGET KF6::ConfigCore AND TARGET KF6::WindowSystem)
-            add_library(ticktock_kwin INTERFACE)
-            target_include_directories(ticktock_kwin SYSTEM INTERFACE "${TICKTOCK_KWIN_INCLUDE_DIR}")
-            target_link_libraries(ticktock_kwin INTERFACE "${TICKTOCK_KWIN_LIBRARY}" Qt6::Gui Qt6::Quick KF6::ConfigCore KF6::CoreAddons KF6::WindowSystem)
-            add_library(KWin::kwin ALIAS ticktock_kwin)
+    # The title bar hook (src/kwin): the one compiled KWin exception the
+    # standing rules allow, a stopgap until KWin carries windowMenuRequested
+    # (patches/kwin/0001). Only on request; never because KWin's files are there.
+    if(TICKTOCK_BUILD_KWIN_HOOK)
+        find_package(KWin QUIET)
+        find_package(KF6 ${KF_MIN_VERSION} QUIET COMPONENTS CoreAddons Config WindowSystem)
+        if(NOT TARGET KWin::kwin)
+            # KWin's CMake package also asks for the Vulkan headers, which a
+            # plugin that never draws does not need: use the installed headers
+            # and library.
+            find_path(TICKTOCK_KWIN_INCLUDE_DIR plugin.h PATH_SUFFIXES kwin)
+            find_library(TICKTOCK_KWIN_LIBRARY NAMES kwin)
+            if(TICKTOCK_KWIN_INCLUDE_DIR AND TICKTOCK_KWIN_LIBRARY AND TARGET KF6::ConfigCore AND TARGET KF6::WindowSystem)
+                add_library(ticktock_kwin INTERFACE)
+                target_include_directories(ticktock_kwin SYSTEM INTERFACE "${TICKTOCK_KWIN_INCLUDE_DIR}")
+                target_link_libraries(ticktock_kwin INTERFACE "${TICKTOCK_KWIN_LIBRARY}" Qt6::Gui Qt6::Quick KF6::ConfigCore KF6::CoreAddons KF6::WindowSystem)
+                add_library(KWin::kwin ALIAS ticktock_kwin)
+            endif()
         endif()
-    endif()
-    if(TARGET KWin::kwin AND TARGET KF6::CoreAddons)
+        if(NOT TARGET KWin::kwin OR NOT TARGET KF6::CoreAddons)
+            message(FATAL_ERROR "TICKTOCK_BUILD_KWIN_HOOK is ON, but KWin's development files (kwin/plugin.h and libkwin) or KF6 CoreAddons, Config and WindowSystem were not found")
+        endif()
         add_subdirectory(src/kwin)
-    else()
-        message(STATUS "tick-tock-context-pies: no KWin development files; the title bar hook (src/kwin) is left out")
     endif()
 endif()
 
