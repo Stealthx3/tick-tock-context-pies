@@ -19,6 +19,10 @@
 #          QMenu::exec() context menu opens as a pie at the pointer, with ids
 #          from object names and a late submenu; choosing returns the action
 #          from exec(); a flip keeps it open; dismissing returns none.
+#   bridgesession  the Qt bridge set for the whole session, as the Tick-Tock
+#          session does (tick-tock-shell#26): it stays off in KWin; with no
+#          host an app keeps its own menu; it does not slow an app's start;
+#          and, where Dolphin is installed, Dolphin's menus open as pies.
 #   titlebar  the title bar's context trigger (KWin plugin ticktock-titlebar):
 #          a right-click on a window's title bar, and Alt+F3, open the window
 #          pie naming the window, in place of KWin's window menu.
@@ -38,6 +42,11 @@ else
     home=$(mktemp -d); trap 'rm -rf "$home"' EXIT
 fi
 mkdir -p "$home/config" "$home/runtime" "$home/data" "$home/state"
+# The bridge for the whole session, KWin included (tick-tock-shell#26).
+if [ "$CASE" = bridgesession ] && [ -n "${TICKTOCK_QT_PLUGINS:-}" ]; then
+    export QT_QPA_PLATFORMTHEME=ticktock QT_LOGGING_RULES="ticktock.qtbridge.info=true"
+    export QT_PLUGIN_PATH="$TICKTOCK_QT_PLUGINS${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}"
+fi
 # The title bar hook: KWin loads it from QT_PLUGIN_PATH when kwinrc enables it.
 if [ -n "${TICKTOCK_KWIN_PLUGINS:-}" ]; then
     printf '[Plugins]\nticktock-titlebarEnabled=true\n' >"$home/config/kwinrc"
