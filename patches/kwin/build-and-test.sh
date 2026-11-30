@@ -48,4 +48,7 @@ git -C "$w/src" diff --stat
 cmake -S "$w/src" -B "$w/build" -G Ninja -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Release ${TICKTOCK_KWIN_CMAKE_ARGS:-} >"$w/configure.log" 2>&1 || { tail -30 "$w/configure.log"; exit 1; }
 cmake --build "$w/build" >"$w/build.log" 2>&1 || { grep -E "error|FAILED" "$w/build.log" | head -30; exit 1; }
 echo "built"
+# KWin's integration tests run a compositor of their own: they need a runtime folder.
+export XDG_RUNTIME_DIR=/tmp/runtime-kwin-tests
+mkdir -p "$XDG_RUNTIME_DIR" && chmod 700 "$XDG_RUNTIME_DIR"
 QT_QPA_PLATFORM=offscreen ctest --test-dir "$w/build" -R '[Ss]cript' --output-on-failure 2>&1 | tail -40
