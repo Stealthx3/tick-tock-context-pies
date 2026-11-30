@@ -195,6 +195,33 @@ qtbridge)
         [ -n "$hostPid" ] && kill "$hostPid"; sleep 0.5
     done
     ;;
+titlebarscript)
+    start_host
+    "$TT_TRAYAPP" "$h/window.log" window >>"$h/app.log" 2>&1 &
+    sleep 1.5
+    # The scripting route: no plugin; KWin's windowMenuRequested and our script.
+    check no-plugin-loaded "0" "$(dbus-send --session --print-reply --dest=org.kde.KWin /Plugins org.freedesktop.DBus.Properties.Get string:org.kde.KWin.Plugins string:LoadedPlugins 2>/dev/null | grep -c ticktock-titlebar)"
+    id=$(dbus-send --session --print-reply=literal --dest=org.kde.KWin /Scripting org.kde.kwin.Scripting.loadScript "string:$TT_KWINSCRIPT" string:ticktock-windowmenu 2>/dev/null | awk '{print $2}')
+    dbus-send --session --print-reply --dest=org.kde.KWin "/Scripting/Script$id" org.kde.kwin.Script.run >/dev/null 2>&1
+    printf 'for (const w of workspace.windowList()) { if (w.caption === "TT Window") { workspace.activeWindow = w; print("tt-window frame " + JSON.stringify(w.frameGeometry) + " client " + JSON.stringify(w.clientGeometry)); } }\n' >"$h/place.js"
+    id=$(dbus-send --session --print-reply=literal --dest=org.kde.KWin /Scripting org.kde.kwin.Scripting.loadScript "string:$h/place.js" string:tt-place 2>/dev/null | awk '{print $2}')
+    dbus-send --session --print-reply --dest=org.kde.KWin "/Scripting/Script$id" org.kde.kwin.Script.run >/dev/null 2>&1
+    sleep 0.5
+    geo=$(grep -o 'tt-window frame .*' "$h/kwin.log" | tail -n 1)
+    info "$geo"
+    fx=$(echo "$geo" | sed 's/.*frame {"x":\([0-9]*\),"y":\([0-9]*\),"width":\([0-9]*\).*/\1/')
+    fy=$(echo "$geo" | sed 's/.*frame {"x":[0-9]*,"y":\([0-9]*\).*/\1/')
+    fw=$(echo "$geo" | sed 's/.*frame {"x":[0-9]*,"y":[0-9]*,"width":\([0-9]*\).*/\1/')
+    cy=$(echo "$geo" | sed 's/.*client {"x":[0-9]*,"y":\([0-9]*\).*/\1/')
+    tx=$((fx + fw / 2)); ty=$(((fy + cy) / 2))
+    "$TT_FAKE" move "$tx" "$ty" sleep 200 click right sleep 800
+    check opens-on-right-click "boolean true" "$(prop PieOpen)"
+    checkmatch hub-names-the-window "TT Window*" "$(prop Hub)"
+    check window-pie "maximize|keep-on-top|tile-right|move-to|close|minimize|tile-left|new-window" "$(prop SliceIds)"
+    ask Dismiss >/dev/null; sleep 0.5
+    "$TT_FAKE" move "$tx" $((cy + 100)) sleep 100 click left sleep 300 keydown 56 key 61 keyup 56 sleep 800
+    check opens-on-alt-f3 "boolean true" "$(prop PieOpen)"
+    ;;
 titlebar)
     start_host
     "$TT_TRAYAPP" "$h/window.log" window >>"$h/app.log" 2>&1 &

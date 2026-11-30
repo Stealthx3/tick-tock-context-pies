@@ -87,6 +87,8 @@ The matrix decides:
 
 With no owner of `org.ticktock.WindowPie`, KWin's own window menu opens as always.
 
+**Once KWin carries `windowMenuRequested`** (`patches/kwin/0001`): the KWin script `src/kwinscript` (package `ticktock-windowmenu`) calls `overrideWindowMenu(true)` and passes each request to the same `ContextTrigger`, with input `unknown`, since the signal does not say which input asked. The compiled plugin stands down where KWin has the signal. Checked on the Dell lab with KWin `Plasma/6.7` plus the patch, run as the nested compositor (`patches/kwin/dell-check.sh`, e2e case `titlebarscript`): a right-click on a title bar and Alt+F3 open the window pie, with no plugin loaded.
+
 ## Interpretations and placeholders
 
 - **Maximize reads Restore when the window is maximized**, with the icon `window-restore` (atlas: "Fills the screen; again to restore"). The id stays `maximize`.
