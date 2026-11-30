@@ -12,6 +12,7 @@
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
 #include <QKeyEvent>
+#include <QLoggingCategory>
 #include <QMenu>
 #include <QMenuBar>
 
@@ -60,6 +61,8 @@ const QDBusArgument &operator>>(const QDBusArgument &arg, ticktock::qtbridge::It
     arg.endStructure();
     return arg;
 }
+
+Q_DECLARE_LOGGING_CATEGORY(lcBridge)
 
 namespace ticktock::qtbridge
 {
@@ -289,6 +292,7 @@ void MenuBridge::aboutToShow(QMenu *menu)
 {
     menu->setAttribute(Qt::WA_DontShowOnScreen, false);
     if (!isContextMenu(menu) || !hostPresent()) {
+        qCInfo(lcBridge, "tick-tock Qt bridge: %s: the app's own menu", isContextMenu(menu) ? "no host" : "not a context menu");
         return; // the app's own list, as always
     }
 
@@ -316,6 +320,7 @@ void MenuBridge::aboutToShow(QMenu *menu)
     // not answer or fails, the app's own menu opens as always.
     const QDBusMessage reply = bus.call(call, QDBus::BlockWithGui, 3000);
     const bool opened = reply.type() == QDBusMessage::ReplyMessage && !reply.arguments().isEmpty() && reply.arguments().first().toBool();
+    qCInfo(lcBridge, "tick-tock Qt bridge: context menu %s", opened ? "opened as a pie" : "kept: the pie did not open");
     if (!opened) {
         if (reply.type() == QDBusMessage::ErrorMessage) {
             qWarning("tick-tock Qt bridge: no context pie (%s); the app's own menu opens", qPrintable(reply.errorMessage()));

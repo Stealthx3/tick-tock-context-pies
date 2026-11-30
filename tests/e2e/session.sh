@@ -225,13 +225,18 @@ titlebarscript)
 bridgesession)
     # KWin started with the theme set (run-e2e.sh): the bridge stays off there.
     checkmatch off-in-kwin "*bridge: off in kwin_wayland*" "$(grep 'tick-tock Qt bridge' "$h/kwin.log" | tr '\n' ' ')"
-    # Start time with and without the bridge, to "ready".
+    # Start time with and without the bridge, to "ready": the faster of two
+    # runs each, alternating, so a cold first start counts for neither.
     ms() { date +%s%3N; }
-    for theme in kde ticktock; do
-        : >"$h/qt-$theme.log"; t0=$(ms)
-        QT_QPA_PLATFORMTHEME=$theme "$TT_TRAYAPP" "$h/qt-$theme.log" qmenu >>"$h/app.log" 2>&1 &
-        pid=$!; waitfor "$h/qt-$theme.log" ready 100; eval "start_$theme=\$((\$(ms) - t0))"
-        kill "$pid"; wait "$pid" 2>/dev/null
+    start_kde=999999; start_ticktock=999999
+    for round in 1 2; do
+        for theme in kde ticktock; do
+            : >"$h/qt-$theme.log"; t0=$(ms)
+            QT_QPA_PLATFORMTHEME=$theme "$TT_TRAYAPP" "$h/qt-$theme.log" qmenu >>"$h/app.log" 2>&1 &
+            pid=$!; waitfor "$h/qt-$theme.log" ready 100; took=$(($(ms) - t0))
+            kill "$pid"; wait "$pid" 2>/dev/null
+            eval "[ \$took -lt \$start_$theme ] && start_$theme=\$took"
+        done
     done
     info "start: kde ${start_kde} ms, ticktock ${start_ticktock} ms"
     if [ "$start_ticktock" -le $((start_kde + 300)) ]; then check no-slow-start ok ok; else check no-slow-start "<= $((start_kde + 300))" "$start_ticktock"; fi
@@ -257,14 +262,25 @@ bridgesession)
         mkdir -p "$h/files"; echo hi >"$h/files/a.txt"
         dolphin --new-window "$h/files" >>"$h/app.log" 2>&1 &
         i=0; geo=""
-        while [ "$i" -lt 30 ] && [ -z "$geo" ]; do
+        while [ "$i" -lt 40 ] && [ -z "$geo" ]; do
             sleep 0.5; i=$((i + 1))
-            printf 'for (const w of workspace.windowList()) { if (w.resourceClass === "dolphin" || w.resourceClass === "org.kde.dolphin") { workspace.activeWindow = w; print("tt-dolphin client " + JSON.stringify(w.clientGeometry)); } }\n' >"$h/find2.js"
+            # Maximized, so the view is large wherever Dolphin's size comes from.
+            printf 'for (const w of workspace.windowList()) { if ((w.resourceClass === "dolphin" || w.resourceClass === "org.kde.dolphin") && w.normalWindow && !w.transient) { workspace.activeWindow = w; w.setMaximize(true, true); const g = w.clientGeometry; print("tt-dolphin client " + JSON.stringify({x: Math.round(g.x), y: Math.round(g.y), width: Math.round(g.width), height: Math.round(g.height)})); } }\n' >"$h/find2.js"
             id=$(dbus-send --session --print-reply=literal --dest=org.kde.KWin /Scripting org.kde.kwin.Scripting.loadScript "string:$h/find2.js" "string:tt-find2-$i" 2>/dev/null | awk '{print $2}')
             dbus-send --session --print-reply --dest=org.kde.KWin "/Scripting/Script$id" org.kde.kwin.Script.run >/dev/null 2>&1
             sleep 0.3
-            geo=$(grep -o 'tt-dolphin client .*' "$h/kwin.log" | tail -n 1)
+            # The largest of Dolphin's windows (it may open a small second one).
+            geo=$(grep -o 'tt-dolphin client .*' "$h/kwin.log" | sed 's/.*"height":\([0-9]*\).*/\1 &/' | sort -n | tail -n 1 | cut -d' ' -f2-)
+            # Read again once maximized: it maps small first.
+            [ "$(echo "$geo" | sed -n 's/.*"height":\([0-9]*\).*/\1/p')" -ge 300 ] 2>/dev/null || geo=""
         done
+        # Let Dolphin settle (it lists the folder and starts its KIO workers)
+        # and the maximize apply, then read its size again.
+        sleep 5
+        id=$(dbus-send --session --print-reply=literal --dest=org.kde.KWin /Scripting org.kde.kwin.Scripting.loadScript "string:$h/find2.js" string:tt-find2-final 2>/dev/null | awk '{print $2}')
+        dbus-send --session --print-reply --dest=org.kde.KWin "/Scripting/Script$id" org.kde.kwin.Script.run >/dev/null 2>&1
+        sleep 0.5
+        geo=$(grep -o 'tt-dolphin client .*' "$h/kwin.log" | tail -n 2 | sed 's/.*"height":\([0-9]*\).*/\1 &/' | sort -n | tail -n 1 | cut -d' ' -f2-)
         info "dolphin $geo"
         dx=$(echo "$geo" | sed 's/.*{"x":\([0-9]*\),"y":\([0-9]*\),"width":\([0-9]*\),"height":\([0-9]*\).*/\1/')
         dy=$(echo "$geo" | sed 's/.*{"x":[0-9]*,"y":\([0-9]*\).*/\1/')
@@ -272,6 +288,7 @@ bridgesession)
         dh=$(echo "$geo" | sed 's/.*"height":\([0-9]*\).*/\1/')
         # Empty space low in the view: the folder's own menu.
         "$TT_FAKE" move $((dx + dw * 2 / 3)) $((dy + dh * 4 / 5)) sleep 300 click right sleep 2000
+        command -v spectacle >/dev/null && timeout 10 spectacle -b -n -f -o "$h/screen.png" >/dev/null 2>&1
         check dolphin-menu-as-pie "boolean true" "$(prop PieOpen)"
         info "dolphin pie: $(prop Hub) / $(prop Slices)"
         ask Snapshot "string:$h/dolphin.png" >/dev/null

@@ -45,7 +45,11 @@ if [ -n "${TICKTOCK_TEST_KEEP:-}" ]; then
 else
     home=$(mktemp -d); trap 'rm -rf "$home"' EXIT
 fi
-mkdir -p "$home/config" "$home/runtime" "$home/data" "$home/state"
+mkdir -p "$home/config" "$home/data" "$home/state"
+# The runtime folder holds sockets (KIO's workers among them), whose paths a
+# Unix socket limits to 108 bytes: keep it short, in /tmp, whatever $home is.
+runtime=$(mktemp -d /tmp/tt-rt.XXXXXX)
+ln -s "$runtime" "$home/runtime"
 # The bridge for the whole session, KWin included (tick-tock-shell#26).
 if [ "$CASE" = bridgesession ] && [ -n "${TICKTOCK_QT_PLUGINS:-}" ]; then
     export QT_QPA_PLATFORMTHEME=ticktock QT_LOGGING_RULES="ticktock.qtbridge.info=true"
@@ -56,15 +60,15 @@ if [ -n "${TICKTOCK_KWIN_PLUGINS:-}" ]; then
     printf '[Plugins]\nticktock-titlebarEnabled=true\n' >"$home/config/kwinrc"
     export QT_PLUGIN_PATH="$TICKTOCK_KWIN_PLUGINS${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}"
 fi
-chmod 700 "$home/runtime"
 
 TT_KWINSCRIPT="${TICKTOCK_KWIN_SCRIPT:-}" TT_QTPLUGINS="${TICKTOCK_QT_PLUGINS:-}" TT_GDB="${TICKTOCK_TEST_GDB:-0}" TT_HOME="$home" TT_CASE="$CASE" TT_APP="$APP" TT_QMLPATH="$QMLPATH" TT_FAKE="$FAKE" TT_TRAYAPP="$TRAYAPP" \
-XDG_CONFIG_HOME="$home/config" XDG_DATA_HOME="$home/data" XDG_STATE_HOME="$home/state" XDG_RUNTIME_DIR="$home/runtime" \
+XDG_CONFIG_HOME="$home/config" XDG_DATA_HOME="$home/data" XDG_STATE_HOME="$home/state" XDG_RUNTIME_DIR="$runtime" \
 XDG_MENU_PREFIX=plasma- KWIN_WAYLAND_NO_PERMISSION_CHECKS=1 LIBGL_ALWAYS_SOFTWARE=1 QT_FORCE_STDERR_LOGGING=1 \
     timeout 150 dbus-run-session -- "${TICKTOCK_KWIN_BINARY:-kwin_wayland}" --virtual --width 1280 --height 800 --no-lockscreen \
     --exit-with-session "$E2E/session.sh" >"$home/kwin.log" 2>&1
 
 echo "--- result ($CASE)"; cat "$home/result" 2>/dev/null
+rm -rf "$runtime"
 if [ -s "$home/result" ] && ! grep -q '^check .* FAIL' "$home/result" && grep -q '^done' "$home/result"; then
     echo "ok: $CASE"
     exit 0
