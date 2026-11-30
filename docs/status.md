@@ -52,6 +52,7 @@ The tests run only when the container has the render node (Lab finding below). P
   - keyboard-opened menus (Menu key, Shift+F10), which open at the pointer for now (PLACEHOLDER);
   - Qt Quick.
 - **Qt Quick Controls and Kirigami:** a `Menu` with `popupType: Popup.Native` (Qt 6.8 and later) calls the theme's `createPlatformMenu()` and `showPopup()`. The bridge does not supply one yet, which is next. Menus with the default popup type are not seen. Upstream route: ask qqc2-desktop-style to make its Menu native where the theme offers it (a KDE merge request, not done).
+- **Open point:** once KWin carries `windowMenuRequested` and the plugin is dropped, the pointer position needs another source, for example a KWin script answering with `workspace.cursorPos`.
 - **The session** would set `QT_QPA_PLATFORMTHEME=ticktock`. It reaches only Qt apps started in the Tick-Tock session; Flatpak apps carry their own Qt.
 
 ### The KWin title bar hook
@@ -78,7 +79,13 @@ The tests run only when the container has the render node (Lab finding below). P
 
 **Decision:** the window pie is the title bar's context pie. It opens on the title bar's context trigger for the input in use, as the matrix says. The rules allow this one compiled KWin exception (CLAUDE.md, "No forks"; case study p. 44).
 
-**Choice: a small KWin plugin, `ticktock-titlebar` (`src/kwin`, about 250 lines). No KWin patch, no upstream request needed.** Why:
+**Choice (maintainer decision, 2026-11-30): the upstream merge request plus a stopgap plugin.**
+- The maintainer files the KWin merge request (`patches/kwin/0001`, the `windowMenuRequested` scripting signal) under their own KDE account.
+- Until KWin carries it, a small KWin plugin, `ticktock-titlebar` (`src/kwin`, about 250 lines), does the same job without patching KWin.
+- The plugin is built only with `-DTICKTOCK_BUILD_KWIN_HOOK=ON` (off by default; the integration build turns it on).
+- When KWin has the signal, the host takes the scripting signal and the plugin is dropped.
+
+Why a plugin rather than a shell-side way:
 
 1. **There is no shell-side way.**
    - KWin scripting has no signal for title bar clicks or for the window menu.
@@ -88,7 +95,7 @@ The tests run only when the container has the render node (Lab finding below). P
 2. **A plugin can do it without patching anything.**
    - KWin 6.8.3 and 6.6.7 install the plugin headers (`plugin.h`, `workspace.h`, `input.h`, `input_event_spy.h`).
    - `UserActionsMenu`'s `isMenuWindow()` and `close()` are exported members of libkwin in both, as checked with `nm`.
-3. **A patch to KWin (`patches/kwin`, tick-tock-context-pies#5) is now only a fallback,** kept in case the maintainer files it upstream later.
+3. **The patch (`patches/kwin/0001`) is the lasting fix.** The plugin goes away once KWin carries it.
 
 **How it works:**
 - **Following KWin's menu:** the plugin follows every top-level QMenu KWin builds. When one is about to show for a window (`isMenuWindow`), it keeps the menu off screen (`WA_DontShowOnScreen`), closes it, and calls the window pie host with the window, the input, the position and the window's state.
@@ -99,7 +106,8 @@ The tests run only when the container has the render node (Lab finding below). P
 **Building and loading:**
 - KWin's CMake package also asks for the Vulkan headers, which the lab images lack, so the build falls back to KWin's installed headers and library.
 - KWin's installed `useractions.h` includes headers KWin does not install, so `src/kwin/useractionsmenu.h` declares just the three members called.
-- The plugin is built per KWin release (KWin's plugin interface carries its version). It is off by default (`EnabledByDefault: false`); the session enables it with kwinrc `[Plugins] ticktock-titlebarEnabled=true`.
+- The plugin is built per KWin release (KWin's plugin interface carries its version), and only with `-DTICKTOCK_BUILD_KWIN_HOOK=ON`. With the option on and KWin's files missing, configuring fails.
+- At run time it is off by default (`EnabledByDefault: false`); the session enables it with kwinrc `[Plugins] ticktock-titlebarEnabled=true`.
 
 **Test `e2e.titlebar`** (lab, Arch with Plasma 6.8.3 9/9 and Ubuntu with Plasma 6.6.7 8/8):
 - A right-click on a window's title bar opens the eight-slice window pie, with the window's title in the hub.

@@ -34,7 +34,7 @@ Set at milestone M0 by the integration session (`tick-tock-shell`, plan sections
 - `src/renderer`: the QML module `org.ticktock.contextpies` on Qt Quick (`ContextPie`); it links the core.
 - `src/host`: the menu readers (`TickTock::ContextPiesHost`: DBusMenu, QMenu, KFileItemActions) and the program `tick-tock-context-pies` (D-Bus `org.ticktock.ContextPies`, `docs/dbus-api.md`); KF6 KIO and layer-shell-qt.
 - `src/qtbridge`: the Qt platform theme `ticktock` (prototype; Qt Widgets context menus as pies), built when Qt's private Gui headers are installed.
-- `src/kwin`: the KWin plugin `ticktock-titlebar` (the one compiled KWin exception: the title bar's context trigger opens the window pie), built when KWin's headers are installed.
+- `src/kwin`: the KWin plugin `ticktock-titlebar` (the one compiled KWin exception: the title bar's context trigger opens the window pie), built only with `-DTICKTOCK_BUILD_KWIN_HOOK=ON` (the integration build sets it), a stopgap until KWin carries `windowMenuRequested` (`patches/kwin/0001`).
 - End-to-end tests (`tests/e2e`) need the pie engine's, controls' and input's QML modules (`TICKTOCK_*_QML_DIR`, or the integration build); `tests/e2e/lab-deps.sh <image>` builds them in the lab. The container needs the render node (`docs/status.md`, Lab finding).
 
 Requirements: CMake 3.24, ECM and KDE Frameworks 6.13, Qt 6.8 (Core, Qml, Quick).
