@@ -117,6 +117,11 @@ QVariantMap stateOf(Window *w)
         {u"canClose"_s, w->isCloseable()},
         {u"canMinimize"_s, w->isMinimizable()},
         {u"onAllDesktops"_s, w->isOnAllDesktops()},
+        {u"fullscreen"_s, w->isFullScreen()},
+        {u"canFullscreen"_s, w->isFullScreenable()},
+        {u"noBorder"_s, w->noBorder()},
+        {u"canNoBorder"_s, w->userCanSetNoBorder()},
+        {u"keepBelow"_s, w->keepBelow()},
     };
     QStringList desktops;
     for (VirtualDesktop *d : VirtualDesktopManager::self()->desktops()) {

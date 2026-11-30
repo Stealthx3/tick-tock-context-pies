@@ -45,13 +45,29 @@ int main()
     const Slice pie = windowPie(editor());
     CHECK(pie.label == "notes.md" && pie.description == "Editor");
     CHECK((ids(pie) == std::vector<std::string>{"maximize", "keep-on-top", "tile-right", "move-to", "close", "minimize", "tile-left", "new-window"}));
-    CHECK(pie.items[1].control == "flip" && !pie.items[1].checked);
-    CHECK(pie.items[4].control == "pull" && pie.items[4].actionType == windowactions::Close);
-    CHECK(pie.items[2].actionArgs.at("side") == "right" && pie.items[6].actionArgs.at("side") == "left");
-    CHECK(pie.items[7].actionArgs.at("app") == "org.example.editor");
-    for (const auto &s : pie.items) {
-        if (s.items.empty()) {
-            CHECK(s.actionArgs.at("window") == "{9f3c}");
+
+    // Categories (maintainer decision, docs/decisions.md 5): each slice's own
+    // action is its default, in the slot in line with the slice.
+    CHECK((ids(pie.items[0]) == std::vector<std::string>{"maximize", "fullscreen", "no-border"}));
+    CHECK((ids(pie.items[1]) == std::vector<std::string>{"keep-on-top", "keep-below"}));
+    CHECK((ids(pie.items[2]) == std::vector<std::string>{"tile-top-right", "tile-right", "tile-bottom-right"})); // 120 is nearest 90
+    CHECK((ids(pie.items[4]) == std::vector<std::string>{"force-close", "close"})); // the bottom
+    CHECK((ids(pie.items[5]) == std::vector<std::string>{"shade", "minimize"}));
+    CHECK((ids(pie.items[6]) == std::vector<std::string>{"tile-top-left", "tile-bottom-left", "tile-left"})); // 240 is nearest 270
+    CHECK((ids(pie.items[7]) == std::vector<std::string>{"new-window", "shortcut", "rules"}));
+
+    CHECK(pie.items[1].items[0].control == "flip" && !pie.items[1].items[0].checked);
+    CHECK(pie.items[4].items[1].control == "pull" && pie.items[4].items[1].actionType == windowactions::Close);
+    CHECK(pie.items[4].items[0].control == "pull" && pie.items[4].items[0].actionType == windowactions::ForceClose);
+    CHECK(pie.items[2].items[1].actionArgs.at("side") == "right" && pie.items[6].items[2].actionArgs.at("side") == "left");
+    CHECK(pie.items[2].items[0].actionArgs.at("side") == "top-right");
+    CHECK(pie.items[7].items[0].actionArgs.at("app") == "org.example.editor");
+    CHECK(!pie.items[5].items[0].enabled); // Shade: not for a Wayland window by default
+    for (const auto &cat : pie.items) {
+        for (const auto &s : cat.items) {
+            if (s.items.empty()) {
+                CHECK(s.actionArgs.at("window") == "{9f3c}");
+            }
         }
     }
 
@@ -78,8 +94,13 @@ int main()
     const Slice small = windowPie(fixed);
     CHECK(small.label == "Dialog" && small.description.empty());
     CHECK(ids(small) == ids(pie) && ids(small.items[3]) == ids(moveTo));
-    CHECK(small.items[0].label == "Restore" && small.items[1].checked);
-    CHECK(!small.items[2].enabled && !small.items[5].enabled && !small.items[7].enabled);
+    for (std::size_t c = 0; c < 8; ++c) {
+        CHECK(ids(small.items[c]) == ids(pie.items[c]));
+    }
+    CHECK(small.items[0].label == "Restore" && small.items[1].items[0].checked);
+    CHECK(!small.items[2].enabled); // no tiling at all: the category dims, in place
+    CHECK(!small.items[5].items[1].enabled); // Minimize, dimmed in its category
+    CHECK(!small.items[7].items[0].enabled && small.items[7].enabled); // New window dimmed; Shortcut… still there
     const Slice &m = small.items[3];
     CHECK(!m.items[1].enabled && !m.items[2].enabled && !m.items[3].enabled && !m.items[6].enabled);
     CHECK(engineAccepts(windowPieDocument(fixed)));

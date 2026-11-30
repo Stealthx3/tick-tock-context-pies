@@ -133,15 +133,17 @@ The maintainer's words: "replace single-action slices with sub-menu categorized 
 | 216° | More | — | the app's other link actions |
 | 288° | Copy | Copy link | Copy link text |
 
+**Decided (maintainer, 2026-11-30, `docs/decisions.md` 5):** the image pie's Organize leads with Set as wallpaper (Move to… inside), and the window pie as categories is approved and **built** (`src/core/windowpie.h`, `docs/window-pie.md`). Open point: KWin 6.8 has no window shading, so the approved Shade (in Minimize) is always dimmed. Should it go, or stay for KWin versions that bring it back?
+
 *Image* (p. 69). An image file uses **the file pie's eight categories**, so a direction means the same on every file, with image actions inside:
 - Open: Edit, Open with…
 - Edit: Rotate, Crop, Convert
 - Mark: Rating
 - Info: camera, date and place
-- More: Set as wallpaper, Set as avatar
+- More: the app's other image actions
 
 An image on a web page has no Remove: that slot is dimmed, and Organize's default becomes Save image as….
-- Open question for the maintainer: the atlas gives Set as wallpaper a slot of its own (3 o'clock). Should it lead Organize instead of sitting in More?
+- Decided: Set as wallpaper leads Organize (its default), with Move to… inside; Set as avatar sits in Organize too.
 
 *App icon* (p. 70). Six slots: 0°, 60°, 120°, 180°, 240°, 300°.
 
