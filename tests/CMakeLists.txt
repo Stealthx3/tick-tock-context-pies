@@ -81,9 +81,9 @@ if(TICKTOCK_BUILD_HOST AND KWIN_WAYLAND_EXECUTABLE AND TARGET KF6::StatusNotifie
     if(TARGET ticktock-titlebar)
         list(APPEND _cases titlebar)
         set(_kwin_plugins "$<TARGET_FILE_DIR:ticktock-titlebar>/../..")
-        if(TARGET ticktock-platformtheme)
-            list(APPEND _cases qtbridge) # the pie opens at the pointer the KWin plugin reports
-        endif()
+    endif()
+    if(TARGET ticktock-platformtheme)
+        list(APPEND _cases qtbridge)
     endif()
     set(_qt_plugins "")
     if(TARGET ticktock-platformtheme)

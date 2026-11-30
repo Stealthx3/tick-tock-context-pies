@@ -61,19 +61,19 @@ Rules the model keeps:
 
 ## Opening it from a title bar: `org.ticktock.WindowPie`
 
-The window pie is the title bar's context pie (maintainer decision, 2026-11-30): it opens on the title bar's context trigger, whatever that is for the input in use. The KWin plugin `ticktock-titlebar` (`src/kwin`) reports the trigger to whoever owns `org.ticktock.WindowPie` on the session bus, at object `/WindowPie`, interface `org.ticktock.WindowPie`. For now the owner is `tick-tock-context-pies`; tick-tock-windows can take the name over.
+The window pie is the title bar's context pie (maintainer decision, 2026-11-30): it opens on the title bar's context trigger, whatever that is for the input in use. The KWin plugin `ticktock-titlebar` (`src/kwinplugin`) reports the trigger to whoever owns `org.ticktock.WindowPie` on the session bus, at object `/WindowPie`, interface `org.ticktock.WindowPie`. For now the owner is `tick-tock-context-pies`; tick-tock-windows can take the name over.
 
 | Call (plugin → host) | When | Arguments |
 |---|---|---|
 | `ContextTrigger(s window, s input, d x, d y, a{sv} state)` | KWin's window menu was asked for: a title bar's right button, the pen's barrel button, the window operations shortcut (Alt+F3), or a client-side title bar (`xdg_toplevel.show_window_menu`). KWin's own menu is kept off screen and closed. | `window`: KWin's internal id. `input`: `mouse`, `touchpad`, `pen`, `touch` or `keyboard` (the last input event's device). `x`, `y`: the pointer, or for the keyboard the middle of the window's top edge (PLACEHOLDER). `state`: as below. |
-| `TitleBarPress(s window, s input, d x, d y, u id, a{sv} state)`, `TitleBarMove(u id, d x, d y)`, `TitleBarRelease(u id)` | A touch or a pen tip pressed on a server-side title bar. KWin opens no menu for these, so the host applies the input matrix's press and hold (rule 2.18). | `id`: the touch point, or `0xffff0000` for the pen. |
+| `TitleBarPress(s window, s input, d x, d y, u id, a{sv} state)`, `TitleBarMove(u id, d x, d y)`, `TitleBarRelease(u id)` | A touch pressed on a server-side title bar. KWin opens no menu for it, so the host applies the input matrix's press and hold (rule 2.18). The pen's context trigger is its barrel button, which arrives as `ContextTrigger`. | `id`: the touch point. |
 
 `state` has the keys `title`, `app`, `appId`, `maximized`, `canMaximize`, `keepOnTop`, `canTile`, `canClose`, `canMinimize`, `onAllDesktops`, `desktops` (strings `"<id>\t<name>"`, in order), `currentDesktop` and `otherScreens`. These are the `WindowState` fields.
 
 The matrix decides:
 - The host opens the pie on `ContextTrigger` only when the input's row in tick-tock-input's matrix has a `summon-context` binding.
-- After a press, it opens the pie only when the row binds `hold` to `summon-context`. Today that is the touch screen; the pen uses its barrel button, which arrives as `ContextTrigger`.
-- The hold time (500 ms) and the movement that cancels it (8 px) are PLACEHOLDERS: the matrix does not carry them yet.
+- After a press, it opens the pie only when the row binds `hold` to `summon-context`. Today that is the touch screen.
+- The time and movement come from the row's `hold` (matrix format 4): 500 ms and 12 px for the touch screen, marked there as a guess.
 
 With no owner of `org.ticktock.WindowPie`, KWin's own window menu opens as always.
 
