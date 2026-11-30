@@ -181,7 +181,7 @@ CMake skeleton with the layer split, the exported package `TickTockContextPies`,
   - sections and separators (rule 2.25), for example `"separatorBefore": true` and `"section": "<name>"` on an item;
   - possibly a role hint for the look (default, destructive).
   - To propose as a pull request there once the readers show what real menus need.
-- **KWin (upstream, needs the maintainer):** the `windowMenuRequested` scripting signal (above). Filing a KDE merge request needs a KDE account; to decide with the integration session.
+- **KWin (upstream, needs the maintainer):** the `windowMenuRequested` scripting signal (above). The draft patch and the merge request text are in `patches/kwin/` (`0001-scripting-windowMenuRequested`). The patch is not built yet. The integration session is taking the filing to the maintainer, since it needs a KDE account.
 - **tick-tock-windows:** the window pie model is ready (`docs/window-pie.md`). Tell this project if the overview needs more state in `WindowState`.
 - **tick-tock-timepiece:** switch its tray app pie to this project's translator and DBusMenu reader (`TickTock::ContextPiesHost`, or `ShowTrayMenu` over D-Bus) for stable ids, slot memory and Quit pulled at the fan's far end (`Shape::Fan`).
 - **tick-tock-input:** the press-and-hold time and the movement that cancels it, in the matrix. The title bar's touch hold uses PLACEHOLDERS of 500 ms and 8 px.
