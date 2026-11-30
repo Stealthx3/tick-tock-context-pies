@@ -81,6 +81,13 @@ if(TICKTOCK_BUILD_HOST AND KWIN_WAYLAND_EXECUTABLE AND TARGET KF6::StatusNotifie
     if(TARGET ticktock-titlebar)
         list(APPEND _cases titlebar)
         set(_kwin_plugins "$<TARGET_FILE_DIR:ticktock-titlebar>/../..")
+        if(TARGET ticktock-platformtheme)
+            list(APPEND _cases qtbridge) # the pie opens at the pointer the KWin plugin reports
+        endif()
+    endif()
+    set(_qt_plugins "")
+    if(TARGET ticktock-platformtheme)
+        set(_qt_plugins "$<TARGET_FILE_DIR:ticktock-platformtheme>/..")
     endif()
     foreach(_case ${_cases})
         add_test(NAME tick-tock-context-pies.e2e.${_case}
@@ -89,7 +96,7 @@ if(TICKTOCK_BUILD_HOST AND KWIN_WAYLAND_EXECUTABLE AND TARGET KF6::StatusNotifie
                 $<TARGET_FILE:contextpies-fake-input> $<TARGET_FILE:contextpies-test-trayapp>
                 "${CMAKE_CURRENT_SOURCE_DIR}/e2e")
         set_tests_properties(tick-tock-context-pies.e2e.${_case} PROPERTIES LABELS e2e TIMEOUT 180
-            ENVIRONMENT "TICKTOCK_INPUT_MATRIX=${TICKTOCK_INPUT_MATRIX};TICKTOCK_KWIN_PLUGINS=${_kwin_plugins}")
+            ENVIRONMENT "TICKTOCK_INPUT_MATRIX=${TICKTOCK_INPUT_MATRIX};TICKTOCK_KWIN_PLUGINS=${_kwin_plugins};TICKTOCK_QT_PLUGINS=${_qt_plugins}")
     endforeach()
 elseif(TICKTOCK_BUILD_HOST)
     message(STATUS "tick-tock-context-pies: the end-to-end tests need kwin_wayland, KF6StatusNotifierItem, plasma-wayland-protocols, "

@@ -6,11 +6,11 @@ Brief: Prompt 9 of `tick-tock-shell/docs/handoff/starting-prompts.md`, with task
 
 | Task | State |
 |---|---|
-| 1. Check first: the Qt platform theme bridge, the KWin title bar hook | Reported below, from the Qt 6.8 and KWin 6.8 sources. To measure in the lab with a prototype. |
+| 1. Check first: the Qt platform theme bridge, the KWin title bar hook | Both built and measured in the lab: the Qt bridge prototype (`m5-qtbridge`) and the title bar plugin (`m5-titlebar`). See below. |
 | 2. Translating readable menus, with stable ids per app | Done: core (`m5-translation`), and the DBusMenu, QMenu and KFileItemActions readers with the pie host (`m5-readers`). |
 | 3. Slice count, anchored verbs, sections and states; the classic list; the hollow ring | Core done for slice count, anchors, states, check items, radio groups and pulls. Sections wait on the menu format (Interface needs). The list and the hollow ring: not started. |
 | 4. The window pie's model; the menu-bar pie | Model done. **For tick-tock-windows:** see "The window pie model" below. |
-| 5. The dynamic fallback pie | Works for DBusMenu (`ShowMenu`, `m5-readers`). Qt menus follow with the bridge prototype. |
+| 5. The dynamic fallback pie | Works for DBusMenu (`ShowMenu`, merged) and for Qt Widgets menus through the Qt bridge (`m5-qtbridge`). |
 
 **Exit check (Prompt 9): passes in the lab** (branch `m5-readers`, 2026-11-30), in a headless nested KWin, on Arch with Plasma 6.8.3 (8/8 tests) and Ubuntu 26.04 with Plasma 6.6.7 LTS (7/7):
 
@@ -27,27 +27,32 @@ The tests run only when the container has the render node (Lab finding below). P
 
 ## Check first (task 1), from the sources (2026-11-30)
 
-### The Qt platform theme bridge
+### The Qt platform theme bridge: prototype built and measured (branch `m5-qtbridge`, 2026-11-30)
 
-**Result: possible for Qt Widgets and for Qt Quick menus that ask to be native. It needs a proxy platform theme plugin that uses Qt's private API. To be built and measured.**
+**Result: Qt Widgets context menus open as context pies through a proxy platform theme (`src/qtbridge`, `QT_QPA_PLATFORMTHEME=ticktock`), with ids from the actions' object names. Measured in the nested KWin on Plasma 6.8.3 (Qt 6.12) and 6.6.7 (Qt 6.10): test `e2e.qtbridge`.**
 
-- **Qt Widgets never asks the platform theme for a popup menu.** In Qt 6.8, `QMenu::popup()` and `QMenu::exec()` always draw the menu as a widget (`qmenu.cpp`, `QMenuPrivate::popup`). `QPlatformTheme::createPlatformMenu()` is called only for native menu bars and tray icons. The case study was right to say the plugin "would have to catch them as they open" (p. 44).
-  - The bridge can catch them in the app's process. It installs an application event filter, and connects to `QMenu::aboutToShow`, which is emitted before the window exists.
-  - On a context menu (a QMenu with no QMenuBar or QMenu parent chain), it sets `Qt::WA_DontShowOnScreen`, so `exec()`'s event loop runs and no popup surface appears.
-  - It exports the QMenu's actions over DBusMenu, adding each QAction's `objectName` (KXMLGUI action names are the best stable ids, p. 44). It then asks the shell to open the pie.
-  - The choice comes back as `QMenu::setActiveAction()` plus a Return key event, so `exec()` returns the chosen action as the app expects. A cancel is `QMenu::close()`.
-- **Qt Quick Controls and Kirigami:** a `Menu` with `popupType: Popup.Native` (Qt 6.8 and later) calls the platform theme's `createPlatformMenu()` and shows it with `QPlatformMenu::showPopup()` (`qquickmenu.cpp`). On Linux no theme supplies one today, so Qt falls back to its own popup. The bridge supplies a `QPlatformMenu` that exports over DBusMenu and opens the pie.
-  - Menus with the default popup type (most of Kirigami and the qqc2-desktop-style) are not seen.
-  - Upstream route: ask qqc2-desktop-style to make its Menu `Popup.Native` where the theme offers native menus. That would be a KDE merge request, not done.
-- **One theme plugin per app:** Plasma apps load the `kde` theme (plasma-integration). Tick-Tock's bridge must therefore be a **proxy** (`QT_QPA_PLATFORMTHEME=ticktock`). It loads `kde` through `QPlatformThemeFactory`, forwards every call to it, and adds only the menu parts.
-  - This uses Qt's private Gui API, as plasma-integration itself does, so the plugin is built per Qt version.
-  - The session script would set the variable. It reaches only Qt apps started in the Tick-Tock session; Flatpak apps carry their own Qt.
-- **Shared with DBusMenu:** the bridge hands the shell a DBusMenu, so tray menus, global menus and Qt menus share one reader. That is task 5's "Qt menu through the platform theme bridge".
-- **Still to measure** (prototype in the lab):
-  - `WA_DontShowOnScreen` on an `exec()`'d QMenu under Wayland;
-  - that a pie surface takes input while the app's `exec()` loop runs;
-  - submenus filled late (`aboutToShow`);
-  - KXMLGUI's object names.
+- **Why a proxy theme:** Qt Widgets never asks the platform theme for a popup menu. In Qt 6.8 and later, `QMenu::popup()` and `exec()` draw it as a widget, and `createPlatformMenu()` is used only for menu bars and tray icons.
+  - An app loads one theme, and Plasma apps load `kde`. So `ticktock` loads the base theme (`TICKTOCK_QPA_BASE_THEME`, default `kde`) through `QPlatformThemeFactory`, forwards every call to it, and adds the menu bridge.
+  - It uses Qt's private Gui API, as plasma-integration does, so it is built per Qt version.
+- **How a menu goes:**
+  - The bridge follows every QMenu from its polish to `aboutToShow`.
+  - A context menu (not a menu bar's, not a submenu of an open menu) is kept off screen with `Qt::WA_DontShowOnScreen`.
+  - It is exported over DBusMenu with each QAction's `objectName` as the extra property `x-ticktock-name`, and the host's `ShowMenu` is called with x, y = -1, meaning "at the pointer".
+  - A "clicked" event makes the action active and presses Return, so `exec()` returns it as the app expects. A check item's click toggles it and the pie stays open (rule 2.26). The host's "closed" event closes the menu, so `exec()` returns null.
+  - With no host on the bus, the menu shows as always.
+- **Measured:**
+  1. `WA_DontShowOnScreen` on an `exec()`'d QMenu under Wayland: the event loop runs and no popup surface appears.
+  2. The pie's layer-shell surface takes pointer input while the app waits in `exec()`.
+  3. A submenu filled in `aboutToShow` arrives: the reader's `AboutToShow`, then a fresh layout.
+  4. Ids come from object names (`action:file-open`, `action:edit-copy`, ...), as KXMLGUI apps give them. The second opening keeps every place. `file_quit` is a pull at the bottom.
+  5. The pie opens at the pointer: a Wayland app does not know where its window is, so the host asks the KWin plugin (`org.kde.KWin /TickTock/Pointer`).
+- **Not measured yet:**
+  - real KDE apps (Dolphin, Kate);
+  - menus that open as submenus of a menu bar while it is open;
+  - keyboard-opened menus (Menu key, Shift+F10), which open at the pointer for now (PLACEHOLDER);
+  - Qt Quick.
+- **Qt Quick Controls and Kirigami:** a `Menu` with `popupType: Popup.Native` (Qt 6.8 and later) calls the theme's `createPlatformMenu()` and `showPopup()`. The bridge does not supply one yet, which is next. Menus with the default popup type are not seen. Upstream route: ask qqc2-desktop-style to make its Menu native where the theme offers it (a KDE merge request, not done).
+- **The session** would set `QT_QPA_PLATFORMTHEME=ticktock`. It reaches only Qt apps started in the Tick-Tock session; Flatpak apps carry their own Qt.
 
 ### The KWin title bar hook
 
@@ -154,7 +159,7 @@ CMake skeleton with the layer split, the exported package `TickTockContextPies`,
 
 ## Next
 
-1. The Qt bridge prototype (a proxy platform theme), to measure the check-first points; then Qt menus through `ShowMenu` (task 5's second source).
+1. The Qt bridge: Qt Quick's `Popup.Native` menus (a `QPlatformMenu` of the bridge's own), real KDE apps, keyboard-opened menus.
 2. The menu-bar pie from the appmenu protocol (Alt tapped alone, rule 2.36).
 3. The themed list (rule 2.41), the hollow ring (rule 2.32), the file and folder pies (atlas pp. 65 and 66).
 4. The section and separator fields for the menu format, proposed to tick-tock-pie-engine.

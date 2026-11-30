@@ -27,6 +27,10 @@
 #include <QCommandLineParser>
 #include <QDBusConnection>
 #include <QDBusError>
+#include <QDBusMessage>
+#include <QDBusPendingCall>
+#include <QDBusVariant>
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QJsonArray>
@@ -63,6 +67,7 @@ class ContextPieHost : public QObject
     Q_PROPERTY(QString SliceAngles READ sliceAngles)
     Q_PROPERTY(QString LastAction READ lastAction)
     Q_PROPERTY(QString MenuDocument READ menuDocument)
+    Q_PROPERTY(QString PieCenter READ pieCenter)
 
 public:
     ContextPieHost(QQmlEngine *engine, QObject *parent = nullptr)
@@ -83,6 +88,7 @@ public:
     Q_INVOKABLE void run(const QVariant &path, const QString &actionType, const QVariantMap &args, bool flip, bool checked)
     {
         Q_UNUSED(path)
+        m_chose = true;
         m_lastAction = u"%1 %2%3"_s.arg(actionType, args.value(u"action"_s).toString(), flip ? (checked ? u" on"_s : u" off"_s) : QString());
         const QString ref = args.value(u"ref"_s).toString();
         if (actionType == u"dbusmenu.event"_s) {
@@ -96,6 +102,14 @@ public:
     }
     Q_INVOKABLE void pieClosed()
     {
+        // DBusMenu: a menu closed without a choice is "closed" on its root, so
+        // an app waiting in QMenu::exec() (the Qt bridge) returns.
+        if (!m_chose && !m_menuService.isEmpty()) {
+            QDBusMessage event = QDBusMessage::createMethodCall(m_menuService, m_menuPath, u"com.canonical.dbusmenu"_s, u"Event"_s);
+            event << 0 << u"closed"_s << QVariant::fromValue(QDBusVariant(0)) << uint(QDateTime::currentSecsSinceEpoch());
+            QDBusConnection::sessionBus().asyncCall(event);
+        }
+        m_menuService.clear();
         if (m_window) {
             m_window->hide();
             m_window->deleteLater();
@@ -117,7 +131,17 @@ public Q_SLOTS:
         TranslateOptions o;
         o.app = (app.isEmpty() ? service : app).toStdString();
         o.targetKind = (targetKind.isEmpty() ? u"menu"_s : targetKind).toStdString();
-        return open(m, o, x, y);
+        if (x < 0 || y < 0) {
+            const QPoint p = pointer();
+            x = p.x();
+            y = p.y();
+        }
+        const bool ok = open(m, o, x, y);
+        if (ok) {
+            m_menuService = service;
+            m_menuPath = path;
+        }
+        return ok;
     }
 
     bool ShowTrayMenu(const QString &service, const QString &path, int x, int y)
@@ -138,7 +162,12 @@ public Q_SLOTS:
         o.targetKind = "tray";
         // PLACEHOLDER: a ring at (x, y). Rule 2.37's fan from the tray icon is
         // The Timepiece's placement (Shape::Fan when it uses this translator).
-        return open(m, o, x, y);
+        const bool ok = open(m, o, x, y);
+        if (ok) {
+            m_menuService = service;
+            m_menuPath = item->menuPath;
+        }
+        return ok;
     }
 
     bool ShowFileActions(const QStringList &urls, int x, int y)
@@ -193,6 +222,22 @@ public Q_SLOTS:
     }
 
 private:
+    /// Where the pointer is, for callers that cannot know (an app on Wayland
+    /// does not know where its window is): asked of the KWin plugin
+    /// ticktock-titlebar; the middle of the screen when it does not answer.
+    static QPoint pointer()
+    {
+        QDBusMessage m = QDBusMessage::createMethodCall(u"org.kde.KWin"_s, u"/TickTock/Pointer"_s, u"org.ticktock.KWinPointer"_s, u"Position"_s);
+        const QDBusMessage reply = QDBusConnection::sessionBus().call(m, QDBus::Block, 300);
+        if (reply.type() == QDBusMessage::ReplyMessage && !reply.arguments().isEmpty()) {
+            const QStringList xy = reply.arguments().first().toString().split(u',');
+            if (xy.size() == 2) {
+                return {qRound(xy[0].toDouble()), qRound(xy[1].toDouble())};
+            }
+        }
+        return QGuiApplication::primaryScreen()->geometry().center();
+    }
+
     static QString memoryPath()
     {
         return QStandardPaths::writableLocation(QStandardPaths::GenericStateLocation) + u"/tick-tock/context-pie-slots"_s;
@@ -225,6 +270,9 @@ public:
     bool openDocument(const QString &document, int x, int y)
     {
         m_document = document;
+        m_chose = false;
+        m_menuService.clear(); // ShowMenu and ShowTrayMenu set it again once open
+        m_menuPath.clear();
         if (m_window) {
             m_window->hide();
             m_window->deleteLater();
@@ -307,6 +355,16 @@ private:
         }
         return out.join(u'|');
     }
+    QString pieCenter() const
+    {
+        QObject *pie = pieController();
+        const QVariantList levels = pie ? pie->property("levels").toList() : QVariantList();
+        if (levels.isEmpty()) {
+            return {};
+        }
+        const QVariantMap l = levels.first().toMap();
+        return u"%1,%2"_s.arg(qRound(l.value(u"x"_s).toDouble())).arg(qRound(l.value(u"y"_s).toDouble()));
+    }
     QString lastAction() const
     {
         return m_lastAction;
@@ -323,6 +381,8 @@ private:
     std::unique_ptr<FileActions> m_files;
     QString m_document;
     QString m_lastAction;
+    bool m_chose = false;
+    QString m_menuService, m_menuPath; ///< The DBusMenu the open pie came from.
 };
 
 /// org.ticktock.WindowPie at /WindowPie: what the KWin plugin ticktock-titlebar

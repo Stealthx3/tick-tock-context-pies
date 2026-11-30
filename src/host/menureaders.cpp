@@ -74,6 +74,9 @@ SourceItem dbusItem(const DBusMenuNode &node)
         return item;
     }
     item.label = s(label);
+    // Tick-Tock's own extension: the item's stable name, from the Qt bridge
+    // (a QAction's objectName); other exporters do not send it.
+    item.name = s(p.value(u"x-ticktock-name"_s).toString());
     item.icon = s(p.value(u"icon-name"_s).toString());
     item.enabled = p.value(u"enabled"_s, true).toBool();
     item.visible = p.value(u"visible"_s, true).toBool();

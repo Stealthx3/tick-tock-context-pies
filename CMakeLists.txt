@@ -54,6 +54,13 @@ if(TICKTOCK_BUILD_HOST)
     find_package(KF6 ${KF_MIN_VERSION} REQUIRED COMPONENTS KIO)
     find_package(LayerShellQt REQUIRED)
     add_subdirectory(src/host)
+    # The Qt platform theme bridge (prototype), when Qt's private Gui headers are installed.
+    find_package(Qt6 ${QT_MIN_VERSION} QUIET COMPONENTS GuiPrivate)
+    if(TARGET Qt6::GuiPrivate)
+        add_subdirectory(src/qtbridge)
+    else()
+        message(STATUS "tick-tock-context-pies: no Qt private Gui headers; the Qt bridge (src/qtbridge) is left out")
+    endif()
     # The title bar hook, when KWin's development files are installed.
     find_package(KWin QUIET)
     find_package(KF6 ${KF_MIN_VERSION} QUIET COMPONENTS CoreAddons Config WindowSystem)
