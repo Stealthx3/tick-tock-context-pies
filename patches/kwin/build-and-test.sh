@@ -44,7 +44,7 @@ master) git -C "$w/src" apply "$patch" ;;
 *) git -C "$w/src" apply "$here/patches/kwin/0001-scripting-windowMenuRequested-$(echo "$base" | tr 'A-Z/' 'a-z-').patch" ;;
 esac
 git -C "$w/src" diff --stat
-rm -rf "$w/build"
+# Reuses an earlier build folder, so a rerun compiles only what changed.
 cmake -S "$w/src" -B "$w/build" -G Ninja -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Debug ${TICKTOCK_KWIN_CMAKE_ARGS:-} >"$w/configure.log" 2>&1 || { tail -30 "$w/configure.log"; exit 1; }
 cmake --build "$w/build" >"$w/build.log" 2>&1 || { grep -E "error|FAILED" "$w/build.log" | head -30; exit 1; }
 echo "built"
