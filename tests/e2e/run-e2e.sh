@@ -1,0 +1,48 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: Tick-Tock contributors
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+# Milestone M5's exit check for context pies, end to end in a headless nested
+# KWin (kwin_wayland --virtual, 1280x800). One case per run:
+#   tray   a tray app's own menu (KStatusNotifierItem over DBusMenu) opens as
+#          a pie: Mute flips and the pie stays open, Open reaches the app,
+#          Quit is pulled past the rim. The app runs again with its menu in
+#          another order and without Mute: every slice keeps its place, Mute
+#          dimmed in its slot, and Settings still reaches the app.
+#   files  a file's actions from KFileItemActions open as a pie: Open with
+#          the preferred app at the top and a service menu action; choosing
+#          the service menu runs it; a second opening keeps the places.
+#   menu   the dynamic fallback pie (task 5): any element's own DBusMenu,
+#          here the same tray app's menu through ShowMenu.
+# The pointer is driven through KWin's fake-input protocol; the host's state
+# is read from its D-Bus object (org.ticktock.ContextPies).
+#
+# Usage: run-e2e.sh <case> <tick-tock-context-pies> <qml import path>
+#                   <fake-input> <trayapp> <e2e folder>
+# TICKTOCK_TEST_KEEP=<dir> keeps the logs and snapshots there; TICKTOCK_TEST_GDB=1
+# runs the host under gdb, for a backtrace in app.log.
+set -u
+CASE="$1"; APP="$2"; QMLPATH="$3"; FAKE="$4"; TRAYAPP="$5"; E2E="$6"
+
+if [ -n "${TICKTOCK_TEST_KEEP:-}" ]; then
+    home="$TICKTOCK_TEST_KEEP/$CASE"; rm -rf "$home"; mkdir -p "$home"
+else
+    home=$(mktemp -d); trap 'rm -rf "$home"' EXIT
+fi
+mkdir -p "$home/config" "$home/runtime" "$home/data" "$home/state"
+chmod 700 "$home/runtime"
+
+TT_GDB="${TICKTOCK_TEST_GDB:-0}" TT_HOME="$home" TT_CASE="$CASE" TT_APP="$APP" TT_QMLPATH="$QMLPATH" TT_FAKE="$FAKE" TT_TRAYAPP="$TRAYAPP" \
+XDG_CONFIG_HOME="$home/config" XDG_DATA_HOME="$home/data" XDG_STATE_HOME="$home/state" XDG_RUNTIME_DIR="$home/runtime" \
+XDG_MENU_PREFIX=plasma- KWIN_WAYLAND_NO_PERMISSION_CHECKS=1 LIBGL_ALWAYS_SOFTWARE=1 QT_FORCE_STDERR_LOGGING=1 \
+    timeout 150 dbus-run-session -- kwin_wayland --virtual --width 1280 --height 800 --no-lockscreen \
+    --exit-with-session "$E2E/session.sh" >"$home/kwin.log" 2>&1
+
+echo "--- result ($CASE)"; cat "$home/result" 2>/dev/null
+if [ -s "$home/result" ] && ! grep -q '^check .* FAIL' "$home/result" && grep -q '^done' "$home/result"; then
+    echo "ok: $CASE"
+    exit 0
+fi
+echo "--- app"; tail -n 30 "$home/app.log" 2>/dev/null
+echo "--- kwin"; grep -v '^dbus-daemon' "$home/kwin.log" | tail -n 15
+exit 1

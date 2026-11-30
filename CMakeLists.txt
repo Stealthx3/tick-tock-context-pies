@@ -47,6 +47,15 @@ if(TICKTOCK_BUILD_RENDERER)
     add_subdirectory(src/renderer)
 endif()
 
+# Host layer: the readers (DBusMenu, QMenu, KFileItemActions) and the program
+# that opens context pies. KDE Frameworks and layer-shell-qt; no libplasma.
+if(TICKTOCK_BUILD_HOST)
+    find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Core DBus Widgets Qml Quick)
+    find_package(KF6 ${KF_MIN_VERSION} REQUIRED COMPONENTS KIO)
+    find_package(LayerShellQt REQUIRED)
+    add_subdirectory(src/host)
+endif()
+
 if(BUILD_TESTING)
     add_subdirectory(tests)
 endif()

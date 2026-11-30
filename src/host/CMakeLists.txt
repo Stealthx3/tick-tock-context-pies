@@ -1,0 +1,26 @@
+# SPDX-FileCopyrightText: Tick-Tock contributors
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+# Host layer: reading the menus apps publish (DBusMenu, QMenu, KFileItemActions)
+# and the program that opens them as pies on a layer-shell surface.
+
+# The readers. Not installed yet: in the integration build other components
+# (The Timepiece's tray app pie) can link TickTock::ContextPiesHost directly.
+add_library(tick_tock_contextpies_host STATIC menureaders.cpp menureaders.h)
+add_library(TickTock::ContextPiesHost ALIAS tick_tock_contextpies_host)
+set_target_properties(tick_tock_contextpies_host PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_include_directories(tick_tock_contextpies_host PUBLIC "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>")
+target_link_libraries(tick_tock_contextpies_host
+    PUBLIC TickTock::ContextPiesCore Qt6::Widgets Qt6::DBus
+    PRIVATE KF6::KIOWidgets KF6::KIOCore)
+
+# tick-tock-context-pies: org.ticktock.ContextPies on the session bus (main.cpp).
+# It loads org.ticktock.contextpies, org.ticktock.pieengine,
+# org.ticktock.controls and org.ticktock.input at run time.
+add_executable(tick-tock-context-pies main.cpp)
+qt_add_resources(tick-tock-context-pies contextpieshost_qml
+    PREFIX "/qt/qml/org/ticktock/contextpieshost"
+    FILES ContextPieSurface.qml)
+target_link_libraries(tick-tock-context-pies PRIVATE
+    TickTock::ContextPiesHost Qt6::Quick Qt6::Qml LayerShellQt::Interface)
+install(TARGETS tick-tock-context-pies ${KDE_INSTALL_TARGETS_DEFAULT_ARGS})

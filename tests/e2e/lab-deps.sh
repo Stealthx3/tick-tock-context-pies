@@ -1,0 +1,24 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: Tick-Tock contributors
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+# Lab helper (run inside a container, from this project's folder): builds
+# tick-tock-pie-engine, tick-tock-controls and tick-tock-input at their GitHub
+# main into build-lab/deps/<image>, for the end-to-end tests of a standalone
+# build of this project. The integration build does not need it. Sources are
+# shared in build-lab/deps/src; an image that cannot reach GitHub (ubuntu-plasma
+# has no CA certificates) builds the checkouts an earlier run left there.
+set -eu
+image="$1"
+deps="build-lab/deps"
+mkdir -p "$deps/src"
+for repo in tick-tock-pie-engine tick-tock-controls tick-tock-input; do
+    if [ -d "$deps/src/$repo/.git" ]; then
+        git -C "$deps/src/$repo" pull -q --ff-only 2>/dev/null || echo "$repo: kept the existing checkout"
+    else
+        git clone -q --depth 1 "https://github.com/Stealthx3/$repo" "$deps/src/$repo"
+    fi
+    cmake -S "$deps/src/$repo" -B "$deps/$image/$repo" -G Ninja -DBUILD_TESTING=OFF -DTICKTOCK_BUILD_HOST=OFF >/dev/null
+    cmake --build "$deps/$image/$repo" >/dev/null
+    echo "built $repo $(git -C "$deps/src/$repo" rev-parse --short HEAD) for $image"
+done

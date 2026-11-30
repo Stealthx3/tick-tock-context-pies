@@ -26,3 +26,66 @@ endforeach()
 if(TARGET TickTock::PieEngineCore)
     message(STATUS "tick-tock-context-pies: the core tests validate with the pie engine")
 endif()
+
+# The host layer's readers, without D-Bus or a compositor.
+if(TICKTOCK_BUILD_HOST)
+    add_executable(contextpies_readers_test readers_test.cpp)
+    target_link_libraries(contextpies_readers_test PRIVATE TickTock::ContextPiesHost)
+    if(TARGET TickTock::PieEngineCore)
+        target_link_libraries(contextpies_readers_test PRIVATE TickTock::PieEngineCore)
+        target_compile_definitions(contextpies_readers_test PRIVATE TICKTOCK_WITH_PIEENGINE)
+    endif()
+    add_test(NAME tick-tock-context-pies.host.readers COMMAND contextpies_readers_test)
+    set_tests_properties(tick-tock-context-pies.host.readers PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+endif()
+
+# Milestone M5's exit check, end to end, in a headless nested kwin_wayland:
+# tray menus over DBusMenu and file actions from KFileItemActions open as pies
+# and keep their places (tests/e2e/run-e2e.sh). It needs tick-tock-pie-engine's,
+# tick-tock-controls' and tick-tock-input's QML modules: in the same build (the
+# tick-tock-shell integration build) or at the folders below (each a folder
+# holding the module's folder tree, such as a build's bin), and the matrix data.
+set(TICKTOCK_PIEENGINE_QML_DIR "" CACHE PATH "Folder holding the org.ticktock.pieengine QML module, for the end-to-end tests")
+set(TICKTOCK_CONTROLS_QML_DIR "" CACHE PATH "Folder holding the org.ticktock.controls QML module, for the end-to-end tests")
+set(TICKTOCK_INPUT_QML_DIR "" CACHE PATH "Folder holding the org.ticktock.input QML module, for the end-to-end tests")
+set(TICKTOCK_INPUT_MATRIX "" CACHE FILEPATH "tick-tock-input's data/desktop-release1.json, for the end-to-end tests")
+if(NOT TICKTOCK_INPUT_MATRIX AND ticktockinput_SOURCE_DIR)
+    set(TICKTOCK_INPUT_MATRIX "${ticktockinput_SOURCE_DIR}/data/desktop-release1.json")
+endif()
+set(_qml_path "${CMAKE_BINARY_DIR}/bin")
+foreach(_dir TICKTOCK_PIEENGINE_QML_DIR TICKTOCK_CONTROLS_QML_DIR TICKTOCK_INPUT_QML_DIR)
+    if(${_dir})
+        set(_qml_path "${_qml_path}:${${_dir}}")
+    endif()
+endforeach()
+find_program(KWIN_WAYLAND_EXECUTABLE kwin_wayland)
+find_package(KF6StatusNotifierItem QUIET)
+find_package(PlasmaWaylandProtocols QUIET)
+if(TICKTOCK_BUILD_HOST AND KWIN_WAYLAND_EXECUTABLE AND TARGET KF6::StatusNotifierItem AND PlasmaWaylandProtocols_FOUND
+   AND (TARGET TickTockPieEngineQml OR TICKTOCK_PIEENGINE_QML_DIR) AND (TARGET TickTockControlsQml OR TICKTOCK_CONTROLS_QML_DIR)
+   AND (TARGET TickTockInputQml OR TICKTOCK_INPUT_QML_DIR) AND TICKTOCK_INPUT_MATRIX)
+    enable_language(C)
+    find_package(Wayland REQUIRED COMPONENTS Client)
+    find_package(WaylandScanner REQUIRED)
+    set(_fake_sources e2e/fakeinput.c)
+    ecm_add_wayland_client_protocol(_fake_sources
+        PROTOCOL ${PLASMA_WAYLAND_PROTOCOLS_DIR}/fake-input.xml
+        BASENAME fake-input)
+    add_executable(contextpies-fake-input ${_fake_sources})
+    set_target_properties(contextpies-fake-input PROPERTIES AUTOMOC OFF LINKER_LANGUAGE C)
+    target_link_libraries(contextpies-fake-input PRIVATE Wayland::Client m)
+    add_executable(contextpies-test-trayapp e2e/trayapp.cpp)
+    target_link_libraries(contextpies-test-trayapp PRIVATE Qt6::Widgets Qt6::DBus KF6::StatusNotifierItem)
+    foreach(_case tray menu files)
+        add_test(NAME tick-tock-context-pies.e2e.${_case}
+            COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/e2e/run-e2e.sh" ${_case}
+                $<TARGET_FILE:tick-tock-context-pies> "${_qml_path}"
+                $<TARGET_FILE:contextpies-fake-input> $<TARGET_FILE:contextpies-test-trayapp>
+                "${CMAKE_CURRENT_SOURCE_DIR}/e2e")
+        set_tests_properties(tick-tock-context-pies.e2e.${_case} PROPERTIES LABELS e2e TIMEOUT 180
+            ENVIRONMENT "TICKTOCK_INPUT_MATRIX=${TICKTOCK_INPUT_MATRIX}")
+    endforeach()
+elseif(TICKTOCK_BUILD_HOST)
+    message(STATUS "tick-tock-context-pies: the end-to-end tests need kwin_wayland, KF6StatusNotifierItem, plasma-wayland-protocols, "
+        "the org.ticktock.pieengine, org.ticktock.controls and org.ticktock.input QML modules and the input matrix; skipped")
+endif()
