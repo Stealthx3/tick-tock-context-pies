@@ -20,6 +20,7 @@
 #include "menureaders.h"
 
 #include <slotmemory.h>
+#include <filepie.h>
 #include <windowpie.h>
 
 #include <QAction>
@@ -46,7 +47,14 @@
 #include <QUrl>
 #include <QtMath>
 
+#include <KIO/CopyJob>
+#include <KIO/DeleteJob>
+#include <KIO/OpenUrlJob>
+#include <KIO/Paste>
+#include <KPropertiesDialog>
 #include <LayerShellQt/Window>
+#include <QClipboard>
+#include <QMimeData>
 
 #include <QLineF>
 
@@ -97,6 +105,8 @@ public:
             if (QAction *a = qmenuAction(m_files->menu(), ref)) {
                 a->trigger();
             }
+        } else if (actionType.startsWith(u"file."_s)) {
+            runFileAction(actionType, args.value(u"urls"_s).toString());
         }
     }
     Q_INVOKABLE void pieClosed()
@@ -188,14 +198,25 @@ public Q_SLOTS:
             list << QUrl::fromUserInput(u);
         }
         auto files = std::make_unique<FileActions>(list);
-        SourceMenu m = qmenuSource(files->menu());
-        m.title = files->title().toStdString();
-        m.description = files->description().toStdString();
-        TranslateOptions o;
-        o.app = "kfileitemactions";
-        o.targetKind = files->targetKind().toStdString();
+        // The file or folder pie as eight categories (docs/decisions.md 3),
+        // with KFileItemActions' own actions sorted into them.
+        const SourceMenu own = qmenuSource(files->menu());
+        FileTarget t;
+        t.title = files->title().toStdString();
+        t.description = files->description().toStdString();
+        QStringList lines;
+        for (const QUrl &u : files->urls()) {
+            lines << u.toString();
+        }
+        t.urls = lines.join(u'\n').toStdString();
+        t.folder = files->isFolder();
+        t.canWrite = files->canWrite();
+        const QMimeData *clip = QGuiApplication::clipboard()->mimeData();
+        t.canPaste = clip && clip->hasUrls();
+        t.appActions = own.items;
+        t.appActionType = own.actionType;
         m_files = std::move(files);
-        return open(m, o, x, y);
+        return openDocument(QString::fromStdString(filePieDocument(t)), x, y);
     }
 
     void Dismiss()
@@ -205,7 +226,8 @@ public Q_SLOTS:
         }
     }
 
-    /// A point that aims the slice named `label` in the newest open level ("x,y"), or "".
+    /// A point that aims the slice named `label` in the newest open level ("x,y"), or "",
+    /// near its outer rim.
     QString SlicePoint(const QString &label) const
     {
         const QVariantMap l = newestLevel();
@@ -219,8 +241,26 @@ public Q_SLOTS:
             if (l.value(u"form"_s).toInt() == 3) { // a list
                 return u"%1,%2"_s.arg(qRound(x + 20)).arg(qRound(y + l.value(u"rowHeight"_s).toDouble() * (i + 0.5)));
             }
-            const double r = (l.value(u"innerRadius"_s).toDouble() + l.value(u"radius"_s).toDouble()) / 2;
+            // In a node chain a point of the sector can sit over a parent's
+            // node, which a click would go back to: take a point of the band
+            // well clear of every parent level's center.
+            const QVariantList all = pieController()->property("levels").toList();
+            const double inner = l.value(u"innerRadius"_s).toDouble(), outer = l.value(u"radius"_s).toDouble();
+            const double clear = l.value(u"nodeRadius"_s).toDouble() * 2 + 4;
             const double a = qDegreesToRadians(sl.value(u"center"_s).toDouble());
+            double r = (inner + outer) / 2;
+            for (double t = inner + 6; t <= outer - 6; t += 4) {
+                const double px = x + t * std::sin(a), py = y - t * std::cos(a);
+                bool ok = true;
+                for (int k = 0; k + 1 < all.size(); ++k) {
+                    const QVariantMap p = all.at(k).toMap();
+                    ok = ok && std::hypot(px - p.value(u"x"_s).toDouble(), py - p.value(u"y"_s).toDouble()) > clear;
+                }
+                if (ok) {
+                    r = t;
+                    break;
+                }
+            }
             return u"%1,%2"_s.arg(qRound(x + r * std::sin(a))).arg(qRound(y - r * std::cos(a)));
         }
         return {};
@@ -244,6 +284,36 @@ private:
             m_menuPath = path;
         }
         return ok;
+    }
+
+    /// The file pie's own actions (filepie.h). PLACEHOLDER: Share…, Move to…,
+    /// Copy to…, Compress, Favorite, Paste into, Rename and Duplicate are only
+    /// recorded (LastAction); they need the file manager's or the shell's UI.
+    void runFileAction(const QString &type, const QString &urlLines)
+    {
+        QList<QUrl> urls;
+        for (const QString &u : urlLines.split(u'\n', Qt::SkipEmptyParts)) {
+            urls << QUrl(u);
+        }
+        if (urls.isEmpty()) {
+            return;
+        }
+        if (type == QLatin1String(fileactions::Open)) {
+            for (const QUrl &u : std::as_const(urls)) {
+                (new KIO::OpenUrlJob(u))->start();
+            }
+        } else if (type == QLatin1String(fileactions::Copy) || type == QLatin1String(fileactions::Cut)) {
+            auto *data = new QMimeData;
+            data->setUrls(urls);
+            KIO::setClipboardDataCut(data, type == QLatin1String(fileactions::Cut));
+            QGuiApplication::clipboard()->setMimeData(data);
+        } else if (type == QLatin1String(fileactions::Trash)) {
+            KIO::trash(urls);
+        } else if (type == QLatin1String(fileactions::Delete)) {
+            KIO::del(urls);
+        } else if (type == QLatin1String(fileactions::Properties)) {
+            KPropertiesDialog::showDialog(urls, nullptr, false);
+        }
     }
 
     /// Asks KWin where the pointer is: a KWin script reads workspace.cursorPos

@@ -218,36 +218,57 @@ titlebar)
     checkmatch falls-back-to-kwin "*window menu asked for (mouse), KWin's own menu*" "$(grep ticktock-titlebar: "$h/kwin.log" | tr '\n' ' ')"
     ;;
 files)
-    # A test app for text files and a service menu, both writing to a log.
+    # A test app for text files and two service menus, all writing to a log.
     mkdir -p "$h/files" "$XDG_DATA_HOME/applications" "$XDG_DATA_HOME/kio/servicemenus"
     echo hello >"$h/files/note.txt"
-    printf '#!/bin/sh\necho "viewer $(basename "$1")" >>"%s"\n' "$h/files.log" >"$h/tt-viewer.sh"
-    printf '#!/bin/sh\necho "hello $(basename "$1")" >>"%s"\n' "$h/files.log" >"$h/tt-hello.sh"
-    chmod +x "$h/tt-viewer.sh" "$h/tt-hello.sh"
+    for tool in viewer hello compress; do
+        printf '#!/bin/sh\necho "%s $(basename "$1")" >>"%s"\n' "$tool" "$h/files.log" >"$h/tt-$tool.sh"
+        chmod +x "$h/tt-$tool.sh"
+    done
     printf '[Desktop Entry]\nType=Application\nName=TT Viewer\nExec=%s %%f\nMimeType=text/plain;\nStartupNotify=false\n' "$h/tt-viewer.sh" \
         >"$XDG_DATA_HOME/applications/tt-viewer.desktop"
     printf '[Default Applications]\ntext/plain=tt-viewer.desktop\n' >"$XDG_CONFIG_HOME/mimeapps.list"
-    printf '[Desktop Entry]\nType=Service\nMimeType=text/plain;\nActions=ttHello\nX-KDE-ServiceTypes=KonqPopupMenu/Plugin\nStartupNotify=false\n\n[Desktop Action ttHello]\nName=TT Hello\nIcon=dialog-information\nExec=%s %%f\n' \
-        "$h/tt-hello.sh" >"$XDG_DATA_HOME/kio/servicemenus/tt-hello.desktop"
+    # TT Hello says nothing about what it does (More); Compress with TT is an
+    # archive action (Organize).
+    printf '[Desktop Entry]\nType=Service\nMimeType=text/plain;\nActions=ttHello;ttCompress\nX-KDE-ServiceTypes=KonqPopupMenu/Plugin\nStartupNotify=false\n\n[Desktop Action ttHello]\nName=TT Hello\nIcon=help-about\nExec=%s %%f\n\n[Desktop Action ttCompress]\nName=Compress with TT\nIcon=archive-insert\nExec=%s %%f\n' \
+        "$h/tt-hello.sh" "$h/tt-compress.sh" >"$XDG_DATA_HOME/kio/servicemenus/tt-hello.desktop"
     chmod +x "$XDG_DATA_HOME/kio/servicemenus/tt-hello.desktop"
     kbuildsycoca6 --noincremental >>"$h/app.log" 2>&1
     start_host
-    check opens "true" "$(ask ShowFileActions "array:string:file://$h/files/note.txt" "int32:$X" "int32:$Y")"
+    url="file://$h/files/note.txt"
+    check opens "true" "$(ask ShowFileActions "array:string:$url" "int32:$X" "int32:$Y")"
     checkmatch hub-names-the-file "note.txt*" "$(prop Hub)"
+    # Eight categories in fixed places (maintainer decision; PLACEHOLDER layout).
+    check categories "Open|Share|Organize|Mark|Remove|Info|Edit|More" "$(prop Slices)"
     first=$(prop SliceAngles)
-    info "slices: $(prop Slices)"
     info "first: $first"
-    checkmatch preferred-app-on-top "Open with TT Viewer*" "$(prop Slices)"
-    checkmatch service-menu "*TT Hello*" "$(prop Slices)"
-    checkmatch service-menu-id "*action:tt-hello@*" "$first"
     ask Snapshot "string:$h/files.png" >/dev/null
+    # More holds the service menu that fits nowhere else.
+    click More
+    info "more: $(prop Slices)"
+    check more-holds-tt-hello "TT Hello" "$(prop Slices)"
     click "TT Hello"
     waitfor "$h/files.log" "hello note.txt"
     check service-menu-ran "hello note.txt" "$(grep hello "$h/files.log")"
     check closed "boolean false" "$(prop PieOpen)"
-    check opens-again "true" "$(ask ShowFileActions "array:string:file://$h/files/note.txt" "int32:$X" "int32:$Y")"
+    # Organize: Move to… at 3 o'clock, in its category's own direction, and the archive action.
+    check opens-again "true" "$(ask ShowFileActions "array:string:$url" "int32:$X" "int32:$Y")"
     check same-places "$first" "$(prop SliceAngles)"
-    click "Open with TT Viewer"
+    click Organize
+    info "organize: $(prop SliceAngles)"
+    checkmatch default-in-its-direction "*move-to@90*" "$(prop SliceAngles)"
+    checkmatch archive-in-organize "*Compress with TT*" "$(prop Slices)"
+    ask Snapshot "string:$h/organize.png" >/dev/null
+    info "compress at $(ask SlicePoint "string:Compress with TT"), center $(prop PieCenter)"
+    click "Compress with TT"
+    waitfor "$h/files.log" "compress note.txt"
+    info "after: open=$(prop PieOpen) last=$(prop LastAction) slices=$(prop Slices)"
+    check archive-ran "compress note.txt" "$(grep compress "$h/files.log")"
+    # Open: the preferred app is Open, at the top.
+    ask ShowFileActions "array:string:$url" "int32:$X" "int32:$Y" >/dev/null
+    click Open
+    checkmatch open-on-top "open@0*" "$(prop SliceAngles)"
+    click Open
     waitfor "$h/files.log" "viewer note.txt"
     check viewer-ran "viewer note.txt" "$(grep viewer "$h/files.log")"
     ;;

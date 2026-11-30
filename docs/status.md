@@ -8,7 +8,7 @@ Brief: Prompt 9 of `tick-tock-shell/docs/handoff/starting-prompts.md`, with task
 |---|---|
 | 1. Check first: the Qt platform theme bridge, the KWin title bar hook | Both built and measured in the lab: the Qt bridge prototype (`m5-qtbridge`) and the title bar plugin (`m5-titlebar`). See below. |
 | 2. Translating readable menus, with stable ids per app | Done: core (`m5-translation`), and the DBusMenu, QMenu and KFileItemActions readers with the pie host (`m5-readers`). |
-| 3. Slice count, anchored verbs, sections and states; the classic list; the hollow ring | Core done for slice count, anchors, states, check items, radio groups and pulls. Sections wait on the menu format (Interface needs). The list and the hollow ring: not started. |
+| 3. Slice count, anchored verbs, sections and states; the classic list; the hollow ring; categories | Categories (maintainer decision): the file and folder pies built behind the proposed layout (`m5-categories`). The hollow ring: in the pie engine (tick-tock-pie-engine#8, merged). Core done for slice count, anchors, states, check items, radio groups and pulls. Sections wait on the menu format (Interface needs). The themed list: not started. Opening the file pie as a hollow ring needs the caller to pass the icon's rectangle: next. |
 | 4. The window pie's model; the menu-bar pie | Model done. **For tick-tock-windows:** see "The window pie model" below. |
 | 5. The dynamic fallback pie | Works for DBusMenu (`ShowMenu`, merged) and for Qt Widgets menus through the Qt bridge (`m5-qtbridge`). |
 
@@ -73,6 +73,69 @@ The tests run only when the container has the render node (Lab finding below). P
   - Tick-Tock's KWin script calls the window pie host over D-Bus with the window and the position, the way tick-tock-input's first-test script passes Meta and the pointer.
   - Until it merges, the patch sits in `patches/` with a link to its request (standing rules).
   - The window pie is opened by tick-tock-windows; this project supplies the model.
+
+## Categories instead of single actions (maintainer decision 2026-11-30): branch `m5-categories`
+
+The maintainer's words: "replace single-action slices with sub-menu categorized slices wherever possible" (`docs/decisions.md` 3). **The layouts below are an INTERPRETATION, proposed for the artbook**; the code is built behind them as PLACEHOLDERS, and the integration session takes them to the artbook for approval.
+
+**Shared principles**
+- Slices keep fixed places (rules 2.28, 2.30). A category no target of that kind can use stays in its slot, dimmed.
+- The anchored verbs keep their directions at category level (rule 2.31): the default category at the top, destructive at the bottom, and the category holding Copy on the left.
+- **A category's default action stays one quick stroke:** inside each category, its default action sits in the same direction as the category slice. A straight stroke through the category reaches it: in a node chain the category opens where the stroke is and the stroke goes on the same way; in child rings the default is the slice in line with the category.
+- The app's own actions go into the category they belong to. This uses the action's name (KIO's `openwith`), then the words of its submenu or label and its icon: Compress or Extract → Organize, Send or Share → Share, Tags or Activities → Mark, Delete or Shred → Remove, Checksum or Properties → Info, Rotate or Convert → Edit. A submenu that fits nowhere as a whole has its items sorted one by one. What fits no category goes into More. PLACEHOLDER: English words, for service menus that carry nothing better.
+
+**The file pie and the folder pie (built, `src/core/filepie.h`):** eight categories, clockwise from the top. **Default** is the action a straight stroke reaches.
+
+| Slot | Category | Default | Also inside |
+|---|---|---|---|
+| 12 | Open | Open (the preferred app) | Open with… (the other apps); folders: Open in new window; the app's opening actions |
+| 1:30 | Share | Share… | Send to device, mail, Bluetooth (service menus) |
+| 3 | Organize | Move to… | Copy to…, Compress; Compress and Extract service menus |
+| 4:30 | Mark | Favorite (flip slice) | Tags, Activities |
+| 6 | Remove | Move to trash (pulled past the rim) | Delete (pulled); Shred and the like |
+| 7:30 | Info | Properties | Checksums, metadata |
+| 9 | Edit | Copy | Cut, Rename, Duplicate; folders: Paste into |
+| 10:30 | More | — | Whatever fits no category |
+
+- The folder pie is the same eight, so a direction means the same on files and folders.
+- **Built placeholders:**
+  - Share…, Move to…, Copy to…, Compress, Favorite, Paste into, Rename and Duplicate are only recorded by the host (they need the file manager's or the shell's UI).
+  - Open, Copy, Cut, Move to trash, Delete and Properties run through KIO.
+  - Names and icons are placeholders.
+
+**Draft for the artbook (atlas p. 65, File pie; p. 66 likewise):**
+> **File pie.** Opens on a file, in a file manager, a dialog or on the Table; a hollow ring around the file's icon. Eight categories, clockwise from the top: Open, Share, Organize, Mark, Remove, Info, Edit and More. Each opens its actions with the default in line, so one straight stroke runs it: Open opens the file, Share opens share targets, Organize moves it, Mark makes it a favorite, Remove moves it to the trash (pulled past the rim), Info shows its properties and Edit copies it. The app's own actions, such as service menus, join the category they belong to; More holds the rest.
+
+**Proposed for the other pies (not built; INTERPRETATION):**
+- **Text selection** (p. 67):
+  - Look up (Search, Define, Translate)
+  - Share
+  - Paste (Paste, Paste as plain text)
+  - Format (the app's own, dimmed in plain text)
+  - Cut (Cut, Delete)
+  - Select (Select all, Select word or line)
+  - Copy (Copy, Copy as…)
+  - More
+- **Link** (p. 68):
+  - Open (Open here, New tab, New window, Private window)
+  - Share
+  - Save (Save link as…, Bookmark)
+  - Copy (Copy link, Copy text)
+  - More
+  - Five categories, so the ring closes between kinds of target (rule 2.30).
+- **Image** (p. 69): Open (Open, Edit with…), Share, Set as (Wallpaper, Avatar), Mark (Favorite, Tags), Remove, Info, Edit (Copy, Rotate, Convert), More.
+- **App icon** (p. 70):
+  - Open (Open, New window, App actions)
+  - Pin (Add to Favorites, Add to Table)
+  - Remove (Uninstall, pulled)
+  - Info (Info, Permissions)
+  - More
+- **Window pie** (p. 72): rule 2.40 fixes its eight slices. The same principle would answer the open point of KWin's leftover items:
+  - Maximize gains Fullscreen and No border;
+  - Keep on top gains Keep below;
+  - More holds Shortcut… and Window rules.
+  - Not built: the window pie's format is what tick-tock-windows starts from.
+- **Tray app pies and the dynamic fallback pie** keep the app's own menu structure, which already has the app's own submenus.
 
 ## The title bar hook (maintainer decision 2026-11-30): branch `m5-titlebar`, stacked on `m5-readers`
 
