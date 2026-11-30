@@ -1,0 +1,274 @@
+// SPDX-FileCopyrightText: Tick-Tock contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// Translating source menus into the menu model (rules 2.20 to 2.31): stable
+// ids compatible with the Table's widget actions, anchored verbs, check items
+// and radio groups, dimmed items in their slots, destructive items pulled
+// past the rim, and slices keeping their places across uses of the same app.
+
+#include "check.h"
+
+#include <contextmenu.h>
+#include <slotmemory.h>
+
+#include <string>
+#include <vector>
+
+using namespace ticktock::contextpies;
+
+namespace
+{
+SourceItem item(const std::string &label, const std::string &ref = {}, const std::string &name = {})
+{
+    SourceItem i;
+    i.label = label;
+    i.ref = ref;
+    i.name = name;
+    return i;
+}
+
+SourceItem separator()
+{
+    SourceItem i;
+    i.kind = SourceItem::Kind::Separator;
+    return i;
+}
+
+std::vector<std::string> ids(const Slice &s)
+{
+    std::vector<std::string> out;
+    for (const auto &i : s.items) {
+        out.push_back(i.id);
+    }
+    return out;
+}
+
+const Slice *find(const Slice &s, const std::string &id)
+{
+    for (const auto &i : s.items) {
+        if (i.id == id) {
+            return &i;
+        }
+    }
+    return nullptr;
+}
+
+SourceMenu trayMenu(int run)
+{
+    // The same tray app on two runs: DBusMenu item ids change, labels do not.
+    SourceMenu m;
+    m.title = "Sync";
+    m.description = "Up to date";
+    m.actionType = "dbusmenu.event";
+    m.actionArgs = {{"service", ":1.42"}, {"path", "/MenuBar"}};
+    auto ref = [run](int n) {
+        return std::to_string(run * 100 + n);
+    };
+    SourceItem pause = item("Pause sync", ref(1));
+    pause.toggle = Toggle::Check;
+    m.items = {item("Open folder", ref(2)), pause, separator(), item("Settings", ref(3)), item("Quit", ref(4))};
+    return m;
+}
+
+void mnemonicsAndKeys()
+{
+    CHECK(stripMnemonic("_Quit", '_') == "Quit");
+    CHECK(stripMnemonic("Save __as", '_') == "Save _as");
+    CHECK(stripMnemonic("&Open && close", '&') == "Open & close");
+
+    // The Table's scheme (tick-tock-table#15): name, else label; repeats numbered.
+    const auto keys = actionKeys({{"", "Save"}, {"", "Save"}, {"refresh", "Refresh"}, {"", "Save"}});
+    CHECK((keys == std::vector<std::string>{"Save", "Save#2", "refresh", "Save#3"}));
+    CHECK(slug("Save#2") == "save-2");
+    CHECK(slug("Open with…") == "open-with…");
+    CHECK(slug("?!") == "action");
+
+    // A widget action "Ping" gets the id the Table gives it.
+    SourceMenu m;
+    m.actionType = "widget.action";
+    m.items = {item("Ping")};
+    const Slice root = translate(m, {});
+    CHECK(root.items.size() == 1 && root.items[0].id == "action:ping");
+    CHECK(root.items[0].actionArgs.at("action") == "Ping");
+}
+
+void trayPie()
+{
+    TranslateOptions o;
+    o.app = "org.example.sync";
+    o.targetKind = "tray";
+    const Slice root = translate(trayMenu(1), o);
+    CHECK(root.label == "Sync" && root.description == "Up to date");
+    // Four slices at 12, 3, 6 and 9: Quit takes the bottom (rule 2.29).
+    CHECK((ids(root) == std::vector<std::string>{"action:open-folder", "action:pause-sync", "action:quit", "action:settings"}));
+    const Slice *quit = find(root, "action:quit");
+    CHECK(quit && quit->control == "pull" && quit->icon == "application-exit");
+    CHECK(quit && quit->actionType == "dbusmenu.event" && quit->actionArgs.at("ref") == "104" && quit->actionArgs.at("service") == ":1.42");
+    const Slice *pause = find(root, "action:pause-sync");
+    CHECK(pause && pause->control == "flip" && !pause->checked);
+    CHECK(find(root, "action:settings")->separatorBefore);
+    CHECK(engineAccepts(toMenuDocument(root)));
+}
+
+void anchoredVerbs()
+{
+    SourceMenu m;
+    m.actionType = "test";
+    SourceItem open = item("Open");
+    open.role = Role::Default;
+    SourceItem copy = item("Copy");
+    SourceItem paste = item("Paste", {}, "edit_paste");
+    SourceItem trash = item("Move to Trash");
+    trash.icon = "user-trash";
+    m.items = {copy, item("Rename"), paste, trash, open, item("Info")};
+    const Slice root = translate(m, {});
+    // Six slots at 0, 60, 120, 180, 240 and 300 degrees: the default at the
+    // top, destructive at the bottom, Copy and Paste on the slot nearest 9
+    // and 3 o'clock (rule 2.31); Rename and Info fill the rest in order.
+    CHECK((ids(root) == std::vector<std::string>{"action:open", "action:edit-paste", "action:rename", "action:move-to-trash", "action:copy", "action:info"}));
+    CHECK(root.items[1].icon == "edit-paste" && root.items[4].icon == "edit-copy");
+    CHECK(root.items[3].control == "pull");
+
+    // Eight slices: exactly 3 and 9 o'clock.
+    m.items = {item("A"), copy, item("B"), item("C"), paste, item("D"), item("E"), item("F")};
+    const Slice eight = translate(m, {});
+    CHECK(eight.items[2].id == "action:edit-paste");
+    CHECK(eight.items[6].id == "action:copy");
+
+    // A fan (rule 2.37): default first, destructive at the far end, important next.
+    SourceItem important = item("Important");
+    important.priority = Priority::High;
+    m.items = {item("Quit"), item("Plain"), important, open};
+    TranslateOptions fan;
+    fan.shape = Shape::Fan;
+    CHECK((ids(translate(m, fan)) == std::vector<std::string>{"action:open", "action:important", "action:plain", "action:quit"}));
+}
+
+void statesAndGroups()
+{
+    SourceMenu m;
+    m.actionType = "test";
+    SourceItem hidden = item("Resume");
+    hidden.visible = false;
+    SourceItem off = item("Disabled");
+    off.enabled = false;
+    SourceItem low = item("Low"), mid = item("Medium"), high = item("High");
+    for (auto *r : {&low, &mid, &high}) {
+        r->toggle = Toggle::Radio;
+    }
+    mid.checked = true;
+    SourceItem section;
+    section.kind = SourceItem::Kind::Section;
+    section.label = "Quality";
+    m.items = {hidden, off, section, low, mid, high};
+    const Slice root = translate(m, {});
+    CHECK(root.items.size() == 3);
+    CHECK(!root.items[0].enabled && !root.items[1].enabled); // dimmed in their slots (rule 2.28)
+    const Slice &group = root.items[2];
+    CHECK(group.id == "choice:quality" && group.label == "Quality" && group.description == "Medium" && group.section == "Quality");
+    CHECK(group.items.size() == 3 && group.items[1].checked && group.items[1].control == "flip" && !group.items[0].checked);
+    CHECK(engineAccepts(toMenuDocument(root)));
+
+    // A submenu, and labels that need JSON escaping.
+    SourceItem sub = item("More \"things\"\\");
+    sub.children = {item("Inner\nline"), item("Tab\there")};
+    m.items = {sub};
+    const Slice withSub = translate(m, {});
+    CHECK(withSub.items.size() == 1 && withSub.items[0].items.size() == 2 && withSub.items[0].actionType.empty());
+    CHECK(engineAccepts(toMenuDocument(withSub)));
+
+    // More than eight: the app's order, no anchors (the engine makes a reel).
+    m.items.clear();
+    for (const char *l : {"Paste", "B", "C", "D", "E", "F", "G", "H", "Copy"}) {
+        m.items.push_back(item(l));
+    }
+    const Slice reel = translate(m, {});
+    CHECK(reel.items.size() == 9 && reel.items[0].id == "action:paste" && reel.items[8].id == "action:copy");
+}
+
+void slicesKeepTheirPlaces()
+{
+    SlotMemory memory;
+    TranslateOptions o;
+    o.app = "org.example.sync";
+    o.targetKind = "tray";
+    o.memory = &memory;
+
+    const Slice first = translate(trayMenu(1), o);
+    // A second run of the app: new DBusMenu ids, same slices in the same places.
+    const Slice second = translate(trayMenu(2), o);
+    CHECK(ids(first) == ids(second));
+    CHECK(second.items[2].actionArgs.at("ref") == "204");
+
+    // This time the app leaves Pause sync out: it stays in its slot, dimmed.
+    SourceMenu without = trayMenu(3);
+    without.items.erase(without.items.begin() + 1);
+    const Slice third = translate(without, o);
+    CHECK(ids(third) == ids(first));
+    const Slice *pause = find(third, "action:pause-sync");
+    CHECK(pause && !pause->enabled && pause->label == "Pause sync" && pause->actionType.empty());
+    CHECK(engineAccepts(toMenuDocument(third)));
+
+    // A new item joins the ring; from then on the layout holds.
+    SourceMenu grown = trayMenu(4);
+    grown.items.insert(grown.items.begin(), item("Share"));
+    const Slice fourth = translate(grown, o);
+    CHECK(fourth.items.size() == 5);
+    CHECK(fourth.items[0].id == "action:open-folder"); // first seen, first placed
+    const Slice fifth = translate(grown, o);
+    CHECK(ids(fourth) == ids(fifth));
+
+    // Saved and read back, the memory gives the same pie.
+    SlotMemory reloaded;
+    CHECK(reloaded.load(memory.save()));
+    CHECK(reloaded == memory);
+    TranslateOptions again = o;
+    again.memory = &reloaded;
+    CHECK(ids(translate(grown, again)) == ids(fifth));
+
+    // Kept per app: another app starts fresh.
+    TranslateOptions other = o;
+    other.app = "org.example.other";
+    CHECK(translate(trayMenu(1), other).items.size() == 4);
+
+    CHECK(!reloaded.load("not the format"));
+    CHECK(!reloaded.levels().empty()); // a refused load keeps what it had
+}
+
+void menuBar()
+{
+    SourceMenu bar;
+    bar.title = "Writer";
+    bar.actionType = "dbusmenu.event";
+    SourceItem file = item("File"), edit = item("Edit"), help = item("Help");
+    file.children = {item("Open"), item("Quit")};
+    edit.children = {item("Copy"), item("Undo"), item("Paste"), item("Find")};
+    help.children = {item("About")};
+    bar.items = {file, edit, help};
+    TranslateOptions o;
+    // translate() with anchorFirstLevel off is what menuBarPie() uses.
+    o.anchorFirstLevel = false;
+    const Slice root = translate(bar, o);
+    CHECK((ids(root) == std::vector<std::string>{"action:file", "action:edit", "action:help"}));
+    // Inside a menu the verbs are anchored as anywhere: Paste at 3, Copy at 9.
+    CHECK((ids(root.items[1]) == std::vector<std::string>{"action:undo", "action:paste", "action:find", "action:copy"}));
+    CHECK(root.items[0].items[1].control == "pull"); // Quit in File, at the bottom of a two-slice ring
+    CHECK(engineAccepts(toMenuDocument(root)));
+}
+} // namespace
+
+int main()
+{
+    mnemonicsAndKeys();
+    trayPie();
+    anchoredVerbs();
+    statesAndGroups();
+    slicesKeepTheirPlaces();
+    menuBar();
+    if (failures) {
+        std::fprintf(stderr, "%d check(s) failed\n", failures);
+        return 1;
+    }
+    std::printf("translation: all checks passed\n");
+    return 0;
+}

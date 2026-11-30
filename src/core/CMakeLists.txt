@@ -1,7 +1,12 @@
 # SPDX-FileCopyrightText: Tick-Tock contributors
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-add_library(tick_tock_contextpies_core STATIC version.cpp)
+add_library(tick_tock_contextpies_core STATIC
+    version.cpp
+    contextmenu.cpp contextmenu.h
+    slotmemory.cpp slotmemory.h
+    windowpie.cpp windowpie.h
+)
 add_library(TickTock::ContextPiesCore ALIAS tick_tock_contextpies_core)
 set_target_properties(tick_tock_contextpies_core PROPERTIES
     EXPORT_NAME ContextPiesCore
@@ -17,6 +22,9 @@ target_compile_features(tick_tock_contextpies_core PUBLIC cxx_std_20)
 install(TARGETS tick_tock_contextpies_core EXPORT TickTockContextPiesTargets ${KDE_INSTALL_TARGETS_DEFAULT_ARGS})
 install(FILES
     ticktock_contextpies.h
+    contextmenu.h
+    slotmemory.h
+    windowpie.h
     "${CMAKE_CURRENT_BINARY_DIR}/ticktock_contextpies_version.h"
     DESTINATION "${KDE_INSTALL_INCLUDEDIR}/TickTock/ContextPies"
 )

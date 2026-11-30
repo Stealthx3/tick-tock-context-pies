@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 // Core layer of tick-tock-context-pies: C++ standard library only (KDE foundations p. 10).
-// Milestone M0 placeholder: the component's model arrives with its milestone.
+// The translation of readable menus is in contextmenu.h, the slot memory in
+// slotmemory.h and the window pie in windowpie.h.
 
 #pragma once
 
