@@ -653,6 +653,13 @@ private:
         w.canMinimize = state.value(u"canMinimize"_s, true).toBool();
         w.canOpenNewWindow = !w.appId.empty();
         w.onAllDesktops = state.value(u"onAllDesktops"_s).toBool();
+        w.fullscreen = state.value(u"fullscreen"_s).toBool();
+        w.canFullscreen = state.value(u"canFullscreen"_s, true).toBool();
+        w.noBorder = state.value(u"noBorder"_s).toBool();
+        w.canNoBorder = state.value(u"canNoBorder"_s, true).toBool();
+        w.keepBelow = state.value(u"keepBelow"_s).toBool();
+        w.shaded = state.value(u"shaded"_s).toBool();
+        w.canShade = state.value(u"canShade"_s).toBool(); // KWin 6.8 has no shading: never sent
         for (const QString &d : state.value(u"desktops"_s).toStringList()) {
             w.desktops.push_back({d.section(u'\t', 0, 0).toStdString(), d.section(u'\t', 1).toStdString()});
         }

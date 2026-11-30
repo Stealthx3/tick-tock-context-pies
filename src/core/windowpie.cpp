@@ -107,8 +107,22 @@ Slice windowPie(const WindowState &w)
         choose,
     };
 
-    Slice close = leaf("close", "Close", "window-close", windowactions::Close, with(w), w.canClose);
-    close.control = "pull"; // rules 2.14, 2.29: pulled past the rim
+    // The eight categories, each with its own action as the default, in line.
+    const auto category = [](const char *id, const char *label, const char *icon, std::size_t slot, Slice first, std::vector<Slice> rest) {
+        Slice c;
+        c.id = id;
+        c.label = label;
+        c.icon = icon;
+        c.items = defaultToward(std::move(first), std::move(rest), slotAngle(slot, 8));
+        c.enabled = std::any_of(c.items.begin(), c.items.end(), [](const Slice &s) {
+            return s.enabled;
+        });
+        return c;
+    };
+    const auto pulled = [](Slice s) {
+        s.control = "pull"; // rules 2.14, 2.29: pulled past the rim
+        return s;
+    };
 
     Args newWindowArgs = with(w);
     if (!w.appId.empty()) {
@@ -116,14 +130,29 @@ Slice windowPie(const WindowState &w)
     }
 
     root.items = {
-        leaf("maximize", w.maximized ? "Restore" : "Maximize", w.maximized ? "window-restore" : "window-maximize", windowactions::Maximize, with(w), w.canMaximize),
-        flip(leaf("keep-on-top", "Keep on top", "window-keep-above", windowactions::KeepOnTop, with(w), w.canKeepOnTop), w.keepOnTop),
-        leaf("tile-right", "Tile right", "align-horizontal-right", windowactions::Tile, with(w, {{"side", "right"}}), w.canTile),
+        category("maximize", w.maximized ? "Restore" : "Maximize", w.maximized ? "window-restore" : "window-maximize", 0,
+                 leaf("maximize", w.maximized ? "Restore" : "Maximize", w.maximized ? "window-restore" : "window-maximize", windowactions::Maximize, with(w), w.canMaximize),
+                 {flip(leaf("fullscreen", "Fullscreen", "view-fullscreen", windowactions::Fullscreen, with(w), w.canFullscreen), w.fullscreen),
+                  flip(leaf("no-border", "No border", "edit-none-border", windowactions::NoBorder, with(w), w.canNoBorder), w.noBorder)}),
+        category("keep-on-top", "Keep on top", "window-keep-above", 1,
+                 flip(leaf("keep-on-top", "Keep on top", "window-keep-above", windowactions::KeepOnTop, with(w), w.canKeepOnTop), w.keepOnTop),
+                 {flip(leaf("keep-below", "Keep below", "window-keep-below", windowactions::KeepBelow, with(w), w.canKeepOnTop), w.keepBelow)}),
+        category("tile-right", "Tile right", "align-horizontal-right", 2,
+                 leaf("tile-right", "Tile right", "align-horizontal-right", windowactions::Tile, with(w, {{"side", "right"}}), w.canTile),
+                 {leaf("tile-top-right", "Top right quarter", "align-vertical-top", windowactions::Tile, with(w, {{"side", "top-right"}}), w.canTile),
+                  leaf("tile-bottom-right", "Bottom right quarter", "align-vertical-bottom", windowactions::Tile, with(w, {{"side", "bottom-right"}}), w.canTile)}),
         moveTo,
-        close,
-        leaf("minimize", "Minimize", "window-minimize", windowactions::Minimize, with(w), w.canMinimize),
-        leaf("tile-left", "Tile left", "align-horizontal-left", windowactions::Tile, with(w, {{"side", "left"}}), w.canTile),
-        leaf("new-window", "New window", "window-new", windowactions::NewWindow, newWindowArgs, w.canOpenNewWindow),
+        category("close", "Close", "window-close", 4, pulled(leaf("close", "Close", "window-close", windowactions::Close, with(w), w.canClose)),
+                 {pulled(leaf("force-close", "Force close", "process-stop", windowactions::ForceClose, with(w), w.canClose))}),
+        category("minimize", "Minimize", "window-minimize", 5, leaf("minimize", "Minimize", "window-minimize", windowactions::Minimize, with(w), w.canMinimize),
+                 {flip(leaf("shade", "Shade", "window-shade", windowactions::Shade, with(w), w.canShade), w.shaded)}),
+        category("tile-left", "Tile left", "align-horizontal-left", 6,
+                 leaf("tile-left", "Tile left", "align-horizontal-left", windowactions::Tile, with(w, {{"side", "left"}}), w.canTile),
+                 {leaf("tile-top-left", "Top left quarter", "align-vertical-top", windowactions::Tile, with(w, {{"side", "top-left"}}), w.canTile),
+                  leaf("tile-bottom-left", "Bottom left quarter", "align-vertical-bottom", windowactions::Tile, with(w, {{"side", "bottom-left"}}), w.canTile)}),
+        category("new-window", "New window", "window-new", 7, leaf("new-window", "New window", "window-new", windowactions::NewWindow, newWindowArgs, w.canOpenNewWindow),
+                 {leaf("shortcut", "Shortcut\xe2\x80\xa6", "configure-shortcuts", windowactions::Shortcut, with(w), true),
+                  leaf("rules", "Window rules\xe2\x80\xa6", "preferences-system-windows-actions", windowactions::Rules, with(w), true)}),
     };
     return root;
 }
