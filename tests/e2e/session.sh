@@ -175,6 +175,25 @@ qtbridge)
     ask Dismiss >/dev/null
     waitfor "$h/qt.log" "chose none"
     check dismissed-returns-none "chose none" "$(grep chose "$h/qt.log" | tail -n 1)"
+    # Fallbacks: when the pie cannot open, the app's own menu opens and waits
+    # in exec() as always (here until Esc). First a host that refuses, as the
+    # engine refuses a menu it cannot read; then no host at all.
+    hostPid=$(dbus-send --session --print-reply=literal --dest=org.freedesktop.DBus / org.freedesktop.DBus.GetConnectionUnixProcessID \
+        string:org.ticktock.ContextPies 2>/dev/null | awk '{print $2}')
+    kill "$hostPid"; sleep 0.5
+    export TICKTOCK_CONTEXTPIES_TEST_REFUSE=1; start_host; unset TICKTOCK_CONTEXTPIES_TEST_REFUSE
+    for host in refusing none; do
+        before=$(grep -c chose "$h/qt.log")
+        "$TT_FAKE" move "$px" "$py" sleep 200 click right sleep 1500
+        check "own-menu-waits-$host" "menu $before" "$(tail -n 1 "$h/qt.log") $(grep -c chose "$h/qt.log")"
+        open=$(prop PieOpen); [ -n "$open" ] || open="boolean false"
+        check "no-pie-$host" "boolean false" "$open"
+        "$TT_FAKE" key 1 sleep 600
+        check "own-menu-closes-$host" "chose none" "$(tail -n 1 "$h/qt.log")"
+        hostPid=$(dbus-send --session --print-reply=literal --dest=org.freedesktop.DBus / org.freedesktop.DBus.GetConnectionUnixProcessID \
+            string:org.ticktock.ContextPies 2>/dev/null | awk '{print $2}')
+        [ -n "$hostPid" ] && kill "$hostPid"; sleep 0.5
+    done
     ;;
 titlebar)
     start_host

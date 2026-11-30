@@ -75,6 +75,12 @@ std::vector<Unit> unitsOf(const std::vector<SourceItem> &items)
             section = item.label;
             continue;
         }
+        // An action with no text and no name is something a pie cannot show,
+        // such as a widget embedded in the menu (rule 2.43: those stay in the
+        // app's list); left out. Its slot would have no label at all.
+        if (item.label.empty() && item.name.empty() && item.children.empty()) {
+            continue;
+        }
         // Consecutive radio options with no separator between them are one
         // group (INTERPRETATION: DBusMenu and QMenu do not name the group).
         const bool radio = item.toggle == Toggle::Radio && item.children.empty();
@@ -113,7 +119,8 @@ Slice leafFor(const SourceItem &item, const std::string &id, const std::string &
 {
     Slice s;
     s.id = id;
-    s.label = item.label.empty() ? key : item.label;
+    // The engine needs a label: the item's, else its key, else a PLACEHOLDER.
+    s.label = !item.label.empty() ? item.label : !key.empty() ? key : std::string("\xe2\x80\xa6");
     s.icon = item.icon;
     s.description = item.description;
     s.shortcut = item.shortcut;
@@ -202,8 +209,14 @@ std::vector<Entry> entriesOf(const std::vector<SourceItem> &items, const SourceM
             }
             const std::vector<std::string> optionKeys = actionKeys(optionNames);
             bool anyEnabled = false;
+            std::set<std::string> optionIds;
             for (std::size_t k = 0; k < u.radios.size(); ++k) {
-                Slice option = leafFor(*u.radios[k], "action:" + slug(optionKeys[k]), optionKeys[k], menu);
+                std::string optionId = "action:" + slug(optionKeys[k]);
+                for (int n = 2; optionIds.count(optionId); ++n) {
+                    optionId = "action:" + slug(optionKeys[k]) + '-' + std::to_string(n);
+                }
+                optionIds.insert(optionId);
+                Slice option = leafFor(*u.radios[k], optionId, optionKeys[k], menu);
                 option.control = "flip";
                 option.checked = u.radios[k]->checked;
                 anyEnabled = anyEnabled || option.enabled;
