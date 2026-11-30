@@ -74,6 +74,15 @@ The tests run only when the container has the render node (Lab finding below). P
   - Until it merges, the patch sits in `patches/` with a link to its request (standing rules).
   - The window pie is opened by tick-tock-windows; this project supplies the model.
 
+## The scripting route for the title bar (branch `m5-kwinscript`)
+
+- **`src/kwinscript`** (KWin script `ticktock-windowmenu`, off by default) uses the patch's per-script `overrideWindowMenu(true)` and `workspace.windowMenuRequested` to call the window pie host. It is the lasting replacement for `src/kwinplugin` once KDE merges `patches/kwin/0001`.
+- **Checked on the Dell** (Ubuntu 26.10, Plasma 6.7.5) with `patches/kwin/dell-check.sh`:
+  - KWin `Plasma/6.7` (c1f6237) plus the patch, built natively in `build-dell/`, not installed;
+  - KWin's scripting tests pass 5/5;
+  - e2e `titlebarscript`, with the patched `kwin_wayland` as the nested compositor and no plugin: a right-click on a title bar and Alt+F3 open the window pie.
+- The host's `ContextTrigger` also takes integer positions, since KWin's `callDBus` sends whole numbers as integers.
+
 ## Categories instead of single actions (maintainer decision 2026-11-30): branch `m5-categories`
 
 The maintainer's words: "replace single-action slices with sub-menu categorized slices wherever possible" (`docs/decisions.md` 3). **The layouts below are an INTERPRETATION, proposed for the artbook**; the code is built behind them as PLACEHOLDERS, and the integration session takes them to the artbook for approval.
