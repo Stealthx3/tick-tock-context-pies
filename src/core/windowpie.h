@@ -12,9 +12,9 @@
 // 5): its own action is the default, in line with it, so a straight stroke
 // still runs it, and KWin's other window-menu items sit inside: Maximize holds
 // Fullscreen and No border, Keep on top holds Keep below, Close holds Force
-// close, Minimize holds Shade, Tile left and right hold the quarter tiles, New
-// window holds Shortcut… and Window rules…. Move to… keeps its eight items in
-// rule 2.40's order.
+// close, Tile left and right hold the quarter tiles, New window holds Shortcut…
+// and Window rules…. Minimize stays a plain slice (KWin 6 has no shading).
+// Move to… keeps its eight items in rule 2.40's order.
 //
 // The model only: the host (tick-tock-windows) says what the window can do in
 // WindowState and runs the chosen action. Slices never move or disappear;
@@ -52,7 +52,7 @@ inline constexpr const char *Fullscreen = "window.fullscreen"; ///< A flip slice
 inline constexpr const char *NoBorder = "window.no-border"; ///< A flip slice.
 inline constexpr const char *KeepBelow = "window.keep-below"; ///< A flip slice.
 inline constexpr const char *ForceClose = "window.force-close"; ///< Pulled past the rim.
-inline constexpr const char *Shade = "window.shade"; ///< A flip slice.
+inline constexpr const char *Shade = "window.shade"; ///< Unused: kept for when KWin brings shading back (docs/decisions.md 6).
 inline constexpr const char *Shortcut = "window.shortcut"; ///< Sets the window's activation shortcut.
 inline constexpr const char *Rules = "window.rules"; ///< Opens the window rules for it.
 }
@@ -83,7 +83,7 @@ struct WindowState {
     bool canNoBorder = true; ///< It has a server-side border to take away.
     bool keepBelow = false;
     bool shaded = false;
-    bool canShade = false; ///< KWin 6.8 has no shading, so Shade stays dimmed (docs/status.md, open point).
+    bool canShade = false; ///< Unused: Shade is not in the pie (KWin 6 has no shading).
 
     bool onAllDesktops = false;
     bool canChangeDesktop = true;

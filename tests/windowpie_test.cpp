@@ -52,7 +52,7 @@ int main()
     CHECK((ids(pie.items[1]) == std::vector<std::string>{"keep-on-top", "keep-below"}));
     CHECK((ids(pie.items[2]) == std::vector<std::string>{"tile-top-right", "tile-right", "tile-bottom-right"})); // 120 is nearest 90
     CHECK((ids(pie.items[4]) == std::vector<std::string>{"force-close", "close"})); // the bottom
-    CHECK((ids(pie.items[5]) == std::vector<std::string>{"shade", "minimize"}));
+    CHECK(pie.items[5].items.empty() && pie.items[5].actionType == windowactions::Minimize); // a plain slice
     CHECK((ids(pie.items[6]) == std::vector<std::string>{"tile-top-left", "tile-bottom-left", "tile-left"})); // 240 is nearest 270
     CHECK((ids(pie.items[7]) == std::vector<std::string>{"new-window", "shortcut", "rules"}));
 
@@ -62,7 +62,6 @@ int main()
     CHECK(pie.items[2].items[1].actionArgs.at("side") == "right" && pie.items[6].items[2].actionArgs.at("side") == "left");
     CHECK(pie.items[2].items[0].actionArgs.at("side") == "top-right");
     CHECK(pie.items[7].items[0].actionArgs.at("app") == "org.example.editor");
-    CHECK(!pie.items[5].items[0].enabled); // Shade: not for a Wayland window by default
     for (const auto &cat : pie.items) {
         for (const auto &s : cat.items) {
             if (s.items.empty()) {
@@ -99,7 +98,7 @@ int main()
     }
     CHECK(small.items[0].label == "Restore" && small.items[1].items[0].checked);
     CHECK(!small.items[2].enabled); // no tiling at all: the category dims, in place
-    CHECK(!small.items[5].items[1].enabled); // Minimize, dimmed in its category
+    CHECK(!small.items[5].enabled); // Minimize, dimmed in its slot
     CHECK(!small.items[7].items[0].enabled && small.items[7].enabled); // New window dimmed; Shortcut… still there
     const Slice &m = small.items[3];
     CHECK(!m.items[1].enabled && !m.items[2].enabled && !m.items[3].enabled && !m.items[6].enabled);
