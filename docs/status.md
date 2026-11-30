@@ -7,10 +7,23 @@ Brief: Prompt 9 of `tick-tock-shell/docs/handoff/starting-prompts.md`, with task
 | Task | State |
 |---|---|
 | 1. Check first: the Qt platform theme bridge, the KWin title bar hook | Reported below, from the Qt 6.8 and KWin 6.8 sources. To measure in the lab with a prototype. |
-| 2. Translating readable menus, with stable ids per app | Core done (branch `m5-translation`). DBusMenu and KFileItemActions readers: next pull request. |
+| 2. Translating readable menus, with stable ids per app | Done: core (`m5-translation`), and the DBusMenu, QMenu and KFileItemActions readers with the pie host (`m5-readers`). |
 | 3. Slice count, anchored verbs, sections and states; the classic list; the hollow ring | Core done for slice count, anchors, states, check items, radio groups and pulls. Sections wait on the menu format (Interface needs). The list and the hollow ring: not started. |
 | 4. The window pie's model; the menu-bar pie | Model done. **For tick-tock-windows:** see "The window pie model" below. |
-| 5. The dynamic fallback pie | Next pull request (DBusMenu first, then the Qt bridge). |
+| 5. The dynamic fallback pie | Works for DBusMenu (`ShowMenu`, `m5-readers`). Qt menus follow with the bridge prototype. |
+
+**Exit check (Prompt 9): passes in the lab** (branch `m5-readers`, 2026-11-30), in a headless nested KWin, on Arch with Plasma 6.8.3 (8/8 tests) and Ubuntu 26.04 with Plasma 6.6.7 LTS (7/7):
+
+- **`e2e.tray`:** a KStatusNotifierItem tray app's menu opens as a pie over DBusMenu.
+  - Mute flips, and the pie stays open; Open reaches the app.
+  - Quit sits at the bottom, as a pull slice.
+  - The app then runs again with its menu built in another order and without Mute, so it has new DBusMenu ids. Every slice is at the same angle, Mute is dimmed in its slot, and Settings still reaches the app.
+- **`e2e.files`:** a text file's KFileItemActions open as a pie: "Open with TT Viewer" at the top, Open With…, the service menu "TT Hello" and Activities.
+  - TT Hello runs.
+  - A second opening keeps every angle, and Open with runs the viewer.
+- **`e2e.menu`:** the dynamic fallback, `ShowMenu` on an element's DBusMenu, opens and runs.
+
+The tests run only when the container has the render node (Lab finding below). Plasma-free build: 3/3.
 
 ## Check first (task 1), from the sources (2026-11-30)
 
@@ -62,6 +75,30 @@ Brief: Prompt 9 of `tick-tock-shell/docs/handoff/starting-prompts.md`, with task
 - **Format:** a menu document in tick-tock-pie-engine's format version 2. The ids, labels, action types (`window.maximize`, `window.keep-on-top`, `window.tile` with `side`, `window.close`, `window.minimize`, `window.new-window`, `window.all-desktops`, `window.to-screen`, `window.to-desktop`, `window.to-new-desktop`, `window.ungroup`, `window.group-with`), args and dimming rules are documented in **`docs/window-pie.md`**.
 - Eight slices clockwise from the top, as rule 2.40 orders them. Keep on top and All desktops are flip slices; Close is pulled past the rim. Nothing ever moves or disappears.
 
+## Readers and the pie host (tasks 2 and 5): `m5-readers`, stacked on `m5-translation`
+
+- **Readers** (`src/host/menureaders.h`, target `TickTock::ContextPiesHost`, not installed yet):
+  - DBusMenu over D-Bus: `AboutToShow`, then the whole layout. Submenus that fill in late are asked again. Labels lose `_`, and shortcuts become Qt's text. Each item's ref is its DBusMenu id, which the click goes back with.
+  - A StatusNotifierItem's `Id`, `Title`, `Status` and `Menu`.
+  - QMenu: object names as keys, the default action, exclusive groups as radio, priorities, and `aboutToShow` for late submenus.
+  - KFileItemActions into a QMenu. The preferred "Open with" is the default action. KIO's generic `menuaction` object name is cleared, so service menus are keyed by their labels.
+- **The pie** (`src/renderer/ContextPie.qml`, in `org.ticktock.contextpies`): the engine's `PieController` and `PieView`, with tick-tock-controls' `ControlHost` and `ControlLayer` and tick-tock-input's `PieInputArea`, as the home pie and The Timepiece wire them. It opens as if clicked (PLACEHOLDER, as in the Table).
+- **The host** `tick-tock-context-pies`: D-Bus `org.ticktock.ContextPies` with `ShowMenu` (the dynamic fallback), `ShowTrayMenu`, `ShowFileActions` and `Dismiss`. Each opening gets a new full-screen layer-shell overlay. The slot memory is saved under `$XDG_STATE_HOME/tick-tock/`. **API: `docs/dbus-api.md`.**
+- **Tests:**
+  - `host.readers`: DBusMenu and QMenu without D-Bus;
+  - `e2e.tray`, `e2e.files` and `e2e.menu`, with a test tray app (KStatusNotifierItem), a minimal StatusNotifierWatcher of the test's own, and KWin's fake input;
+  - `tests/e2e/lab-deps.sh` builds pie-engine, controls and input for a standalone lab run.
+
+### Lab finding: the nested KWin now quits without the render node (affects every project's e2e tests)
+
+The guest now boots Debian's standard kernel (virtio-gpu, LAB.md log of 2026-11-29), so `/dev/dri/renderD128` exists in the guest. The containers still do not get it: `scripts/in-container.sh` passes it only with `TICKTOCK_LAB_WINDOWS=1`.
+
+KWin 6.8.3 `--virtual` sees the node through sysfs, cannot open it, and after its second attempt logs "The used windowing system requires compositing" and quits a few seconds after start. A session with no clients at all shows it too.
+
+With `--device /dev/dri/renderD128 --group-add keep-groups` on `podman run`, KWin composites on llvmpipe ("OpenGL compositing has been successfully initialized"). Every test here passes, and the "first frame only" limit from the Timepiece's finding goes away as well. Remaining harmless noise: `DRM_IOCTL_MODE_CREATE_DUMB failed: Permission denied`.
+
+**Proposed for tick-tock-shell:** `in-container.sh` always passes the render node when the guest has one, not only for windows. This project's lab runs call podman with that flag directly until then.
+
 ## Translation (task 2, core): `m5-translation`
 
 `src/core/contextmenu.h`, `slotmemory.h`; rules in **`docs/translation.md`**.
@@ -84,14 +121,10 @@ CMake skeleton with the layer split, the exported package `TickTockContextPies`,
 
 ## Next
 
-1. **Readers and the pie host** (next pull request):
-   - DBusMenu (a tray app's `Menu`, any service and path) and KFileItemActions into `SourceMenu`;
-   - a QML context pie routed through tick-tock-input's `PieInputArea` and tick-tock-controls' `ControlHost`, as the home pie and the Timepiece do;
-   - a host with a D-Bus service that opens a pie from a DBusMenu (the dynamic fallback, task 5) or for files;
-   - the slot memory on disk;
-   - an end-to-end test in the nested KWin: a tray app's menu and a file's actions open as pies, and slices keep their places across two runs of the app.
-2. The Qt bridge prototype, to measure the points above.
+1. The Qt bridge prototype (a proxy platform theme), to measure the check-first points; then Qt menus through `ShowMenu` (task 5's second source).
+2. The menu-bar pie from the appmenu protocol (Alt tapped alone, rule 2.36).
 3. The themed list (rule 2.41), the hollow ring (rule 2.32), the file and folder pies (atlas pp. 65 and 66).
+4. The section and separator fields for the menu format, proposed to tick-tock-pie-engine.
 
 ## Open points
 
@@ -104,7 +137,10 @@ CMake skeleton with the layer split, the exported package `TickTockContextPies`,
 7. **Where the slot memory is stored** waits on the settings storage decision (plan section 10).
 8. **The Timepiece's tray app pie** (tick-tock-timepiece `src/host/dbusmenu.cpp`) uses ids `m<DBusMenu id>`, which change when the app restarts. It should use this translator once the DBusMenu reader lands here (Interface needs).
 9. **Where KWin's leftover window-menu items go** (Fullscreen, No border, Shortcut, Window rules): still open (plan section 10).
-10. Placeholder names from M0 still stand: package `TickTockContextPies`, target `TickTock::ContextPiesCore`, QML URI `org.ticktock.contextpies`.
+10. **Where the file actions sit.** The atlas's file pie (p. 65) has eight fixed slices: Open, Open with…, Share, Rename, Move to trash, Info, Copy and Cut. It has no place for service menu actions. For now `ShowFileActions` opens KFileItemActions' own menu as a pie (the dynamic fallback). To decide: where service menus go in the atlas's file pie (for example inside Open with…, or in the themed list).
+11. **The tray app's pie opens as a ring at the given point.** Rule 2.37's fan from the icon belongs to The Timepiece, which places it.
+12. **The pie opens as if clicked** (the mouse row's node chain), as in the Table, until the input layer reports how it was summoned (tick-tock-table open point 1).
+13. Placeholder names from M0 still stand: package `TickTockContextPies`, target `TickTock::ContextPiesCore`, QML URI `org.ticktock.contextpies`.
 
 ## Interface needs
 
@@ -114,5 +150,9 @@ CMake skeleton with the layer split, the exported package `TickTockContextPies`,
   - To propose as a pull request there once the readers show what real menus need.
 - **KWin (upstream, needs the maintainer):** the `windowMenuRequested` scripting signal (above). Filing a KDE merge request needs a KDE account; to decide with the integration session.
 - **tick-tock-windows:** the window pie model is ready (`docs/window-pie.md`). Tell this project if the overview needs more state in `WindowState`.
-- **tick-tock-timepiece:** switch its tray app pie to this project's translator and DBusMenu reader when they land (stable ids, slot memory, Quit pulled at the fan's far end).
+- **tick-tock-timepiece:** switch its tray app pie to this project's translator and DBusMenu reader (`TickTock::ContextPiesHost`, or `ShowTrayMenu` over D-Bus) for stable ids, slot memory and Quit pulled at the fan's far end (`Shape::Fan`).
+- **tick-tock-shell (lab and integration):**
+  - `in-container.sh` should pass the render node (Lab finding above);
+  - the integration build needs KF6 KIO, KF6 StatusNotifierItem and layer-shell-qt for this host and its e2e tests;
+  - the session should start `tick-tock-context-pies`, or let it be D-Bus-activated (not set up yet).
 - **tick-tock-table:** none. The widget actions' ids already match (`action:<slug(key)>`).

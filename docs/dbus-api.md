@@ -1,0 +1,23 @@
+# Opening context pies: the D-Bus API
+
+**For other components** (The Timepiece, the Table, tick-tock-windows, the Qt bridge). The program `tick-tock-context-pies` (`src/host/main.cpp`) owns `org.ticktock.ContextPies` on the session bus, with the object `/ContextPies` and the interface `org.ticktock.ContextPies`. Every method opens a pie on a full-screen layer-shell overlay at (x, y), in screen coordinates. It returns `true` when a pie opened, and `false` when the menu could not be read or was empty.
+
+| Method | Opens |
+|---|---|
+| `ShowMenu(s service, s path, s app, s title, s targetKind, i x, i y) → b` | **The dynamic fallback pie** (task 5, maintainer decision of 2026-11-30): the element's own context menu, read over DBusMenu from `service` at `path`. Use it wherever no case-specific pie exists. `app` and `targetKind` key the slot memory: pass a stable app id (a desktop file id) and a kind of element, for example `"element"` or `"menubar"`. `title` is the hub's label. The Qt platform theme bridge will call this with the QMenu it exports. |
+| `ShowTrayMenu(s service, s path, i x, i y) → b` | A StatusNotifierItem's own menu (rule 2.37). The hub is the item's `Title` and `Status`; the slot memory is keyed by its `Id`. PLACEHOLDER: a ring at (x, y); the fan from the icon is The Timepiece's placement. |
+| `ShowFileActions(as urls, i x, i y) → b` | The files' actions from KFileItemActions: Open with… (the preferred app at the top) and the service menus. Keyed by the first file's MIME type. |
+| `Dismiss()` | Closes the open pie. |
+
+How the pie behaves:
+
+- **Choosing a slice runs it.** A DBusMenu item gets the `Event` "clicked"; a KFileItemActions entry has its QAction triggered.
+- **Flip slices** (check items) send the same click, and the pie stays open (rule 2.26).
+- **Destructive items** (Quit, Delete, Move to Trash) run only when pulled past the rim (rule 2.14).
+- **The pie** is the renderer's `ContextPie` (`org.ticktock.contextpies`): the pie engine's pie behind tick-tock-controls' `ControlHost` and tick-tock-input's `PieInputArea`. It opens in the mouse row's node chain, as if clicked (PLACEHOLDER).
+
+**Slot memory:** `$XDG_STATE_HOME/tick-tock/context-pie-slots` (format in `docs/translation.md`). PLACEHOLDER location until the settings storage is decided.
+
+**For tests only:** the properties `PieOpen`, `Hub`, `Slices`, `SliceIds`, `SliceAngles` (`id@degrees`, with ` dim` for dimmed slices), `LastAction` and `MenuDocument`, and the methods `SlicePoint(label)` and `Snapshot(path)`.
+
+**Linking instead of calling:** in the integration build, `TickTock::ContextPiesHost` (`src/host/menureaders.h`, not installed yet) has the readers. `fetchDBusMenu`, `dbusMenuSource`, `qmenuSource` and `FileActions` give a `SourceMenu` for the core's `translate()`. The Timepiece can use them for its tray fans with `Shape::Fan`.

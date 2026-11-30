@@ -1,0 +1,71 @@
+// SPDX-FileCopyrightText: Tick-Tock contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// A context pie (artbook rules 2.17 to 2.31): the pie engine's pie, driven by
+// tick-tock-input's PieInputArea through tick-tock-controls' ControlHost, as
+// the home pie and The Timepiece do, so flip slices flip, long levels open as
+// the A to Z reel and destructive slices are pulled past the rim. Give it a
+// menu document from the translator (contextmenu.h) with openMenu().
+//
+// The QML modules org.ticktock.pieengine, org.ticktock.controls and
+// org.ticktock.input are loaded at run time. PLACEHOLDER look: the engine's
+// PieView with no theme.
+
+import QtQuick
+import org.ticktock.pieengine
+import org.ticktock.controls
+import org.ticktock.input
+
+Item {
+    id: root
+
+    readonly property alias controller: pie
+    readonly property alias controls: controls
+    readonly property bool open: pie.open
+
+    /// A leaf was chosen, or a pull confirmed: run its action.
+    signal activated(var path, string actionType, var args)
+    /// A flip slice was flipped (rule 2.26).
+    signal toggled(var path, bool checked, string actionType, var args)
+    /// The pie closed, chosen or dismissed.
+    signal closed()
+
+    /// Opens the menu document at (x, y). PLACEHOLDER: the mouse row's node
+    /// chain, as if clicked (rule 2.17), until the input layer reports how the
+    /// pie was summoned on this path (tick-tock-table's open point 1).
+    function openMenu(json: string, x: real, y: real): bool {
+        input.forceActiveFocus()
+        return pie.summonJson(json, x, y, PieController.NodeChain, false, false)
+    }
+    function dismiss() {
+        pie.dismiss()
+    }
+
+    PieController {
+        id: pie
+        screen: Qt.rect(0, 0, root.width, root.height)
+        onActivated: (path, actionType, args) => root.activated(path, actionType, args)
+        onToggled: (path, checked, binding, actionType, args) => root.toggled(path, checked, actionType, args)
+        onClosed: root.closed()
+    }
+    ControlHost {
+        id: controls
+        pie: pie
+    }
+    PieView {
+        anchors.fill: parent
+        controller: pie
+    }
+    ControlLayer {
+        anchors.fill: parent
+        host: controls
+    }
+    PieInputArea {
+        id: input
+        objectName: "pieInput"
+        anchors.fill: parent
+        enabled: pie.open
+        controller: controls
+        focus: true
+    }
+}

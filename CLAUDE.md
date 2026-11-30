@@ -29,8 +29,9 @@ Scope, dependencies, prototype and done check are in `README.md`. Design sources
 Set at milestone M0 by the integration session (`tick-tock-shell`, plan sections 4, 7 and 8). The layers are separate CMake targets, and dependencies point host to renderer to core only:
 
 - `src/core`: `TickTock::ContextPiesCore`, C++ standard library only (no Qt GUI, no Plasma).
-- `src/renderer`: the QML module `org.ticktock.contextpies` on Qt Quick; it links the core.
-- No host layer yet: this component needs none at M0.
+- `src/renderer`: the QML module `org.ticktock.contextpies` on Qt Quick (`ContextPie`); it links the core.
+- `src/host`: the menu readers (`TickTock::ContextPiesHost`: DBusMenu, QMenu, KFileItemActions) and the program `tick-tock-context-pies` (D-Bus `org.ticktock.ContextPies`, `docs/dbus-api.md`); KF6 KIO and layer-shell-qt.
+- End-to-end tests (`tests/e2e`) need the pie engine's, controls' and input's QML modules (`TICKTOCK_*_QML_DIR`, or the integration build); `tests/e2e/lab-deps.sh <image>` builds them in the lab. The container needs the render node (`docs/status.md`, Lab finding).
 
 Requirements: CMake 3.24, ECM and KDE Frameworks 6.13, Qt 6.8 (Core, Qml, Quick).
 
