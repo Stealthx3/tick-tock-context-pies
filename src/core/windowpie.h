@@ -8,6 +8,14 @@
 // desktops, Other screen, Next desktop, New desktop, Ungroup, Group with…,
 // Previous desktop and Choose desktop…. The hub names the window and its app.
 //
+// Each slice is a category (maintainer decision 2026-11-30, docs/decisions.md
+// 5): its own action is the default, in line with it, so a straight stroke
+// still runs it, and KWin's other window-menu items sit inside: Maximize holds
+// Fullscreen and No border, Keep on top holds Keep below, Close holds Force
+// close, Tile left and right hold the quarter tiles, New window holds Shortcut…
+// and Window rules…. Minimize stays a plain slice (KWin 6 has no shading).
+// Move to… keeps its eight items in rule 2.40's order.
+//
 // The model only: the host (tick-tock-windows) says what the window can do in
 // WindowState and runs the chosen action. Slices never move or disappear;
 // what this window cannot do stays in its slot, dimmed (rules 2.28, 2.30).
@@ -39,6 +47,14 @@ inline constexpr const char *ToDesktop = "window.to-desktop"; ///< args.desktop:
 inline constexpr const char *ToNewDesktop = "window.to-new-desktop";
 inline constexpr const char *Ungroup = "window.ungroup";
 inline constexpr const char *GroupWith = "window.group-with"; ///< Opens the overview to pick the group (tick-tock-windows).
+// Inside the categories (maintainer decision 2026-11-30, docs/decisions.md 5).
+inline constexpr const char *Fullscreen = "window.fullscreen"; ///< A flip slice.
+inline constexpr const char *NoBorder = "window.no-border"; ///< A flip slice.
+inline constexpr const char *KeepBelow = "window.keep-below"; ///< A flip slice.
+inline constexpr const char *ForceClose = "window.force-close"; ///< Pulled past the rim.
+inline constexpr const char *Shade = "window.shade"; ///< Unused: kept for when KWin brings shading back (docs/decisions.md 6).
+inline constexpr const char *Shortcut = "window.shortcut"; ///< Sets the window's activation shortcut.
+inline constexpr const char *Rules = "window.rules"; ///< Opens the window rules for it.
 }
 
 struct WindowDesktop {
@@ -61,6 +77,13 @@ struct WindowState {
     bool canClose = true;
     bool canMinimize = true;
     bool canOpenNewWindow = false; ///< The app has a new-window action, or can be started again.
+    bool fullscreen = false;
+    bool canFullscreen = true;
+    bool noBorder = false;
+    bool canNoBorder = true; ///< It has a server-side border to take away.
+    bool keepBelow = false;
+    bool shaded = false;
+    bool canShade = false; ///< Unused: Shade is not in the pie (KWin 6 has no shading).
 
     bool onAllDesktops = false;
     bool canChangeDesktop = true;

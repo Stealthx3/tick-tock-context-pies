@@ -17,17 +17,15 @@
 //       touchpad, pen, touch or keyboard; `state` is what the window pie
 //       model needs (WindowState).
 //   TitleBarPress(window, input, x, y, id, state), TitleBarMove(id, x, y),
-//   TitleBarRelease(id)
-//       A touch or a pen tip pressed on a server-side title bar. KWin opens no
-//       menu for these; the host applies the input matrix's press and hold
-//       (rule 2.18), so the matrix decides, not this plugin.
+//       TitleBarRelease(id)
+//       A touch pressed on a server-side title bar. KWin opens no menu for
+//       it; the host applies the input matrix's press and hold (rule 2.18),
+//       so the matrix decides, not this plugin. The pen's context trigger is
+//       its barrel button, which reaches KWin's window menu as a right button.
 //
 // With nobody on org.ticktock.WindowPie, KWin's own menu opens as always, so
 // a stopped shell never leaves a window without one.
-//
-// It also answers where the pointer is (org.kde.KWin /TickTock/Pointer,
-// org.ticktock.KWinPointer.Position, "x,y"): apps on Wayland cannot know, and
-// the context pie host opens the Qt bridge's menus there.
+
 
 #include <core/inputdevice.h>
 #include <core/output.h>
@@ -119,6 +117,11 @@ QVariantMap stateOf(Window *w)
         {u"canClose"_s, w->isCloseable()},
         {u"canMinimize"_s, w->isMinimizable()},
         {u"onAllDesktops"_s, w->isOnAllDesktops()},
+        {u"fullscreen"_s, w->isFullScreen()},
+        {u"canFullscreen"_s, w->isFullScreenable()},
+        {u"noBorder"_s, w->noBorder()},
+        {u"canNoBorder"_s, w->userCanSetNoBorder()},
+        {u"keepBelow"_s, w->keepBelow()},
     };
     QStringList desktops;
     for (VirtualDesktop *d : VirtualDesktopManager::self()->desktops()) {
@@ -139,29 +142,11 @@ QVariantMap stateOf(Window *w)
     return s;
 }
 
-/// org.kde.KWin /TickTock/Pointer: where the pointer is, for the context pie
-/// host, whose callers on Wayland cannot know (the Qt bridge's menus).
-class PointerService : public QObject
-{
-    Q_OBJECT
-    Q_CLASSINFO("D-Bus Interface", "org.ticktock.KWinPointer")
-
-public Q_SLOTS:
-    QString Position() const
-    {
-        const QPointF p = input()->globalPointer();
-        return QString::number(p.x()) + u',' + QString::number(p.y());
-    }
-};
-
 class TitleBarHook : public Plugin, public InputEventSpy
 {
 public:
     TitleBarHook()
     {
-        // The pointer position, which the context pie host also needs for the
-        // Qt bridge's menus, is answered either way.
-        QDBusConnection::sessionBus().registerObject(u"/TickTock/Pointer"_s, &m_pointer, QDBusConnection::ExportAllSlots);
         // A stopgap until KWin carries the windowMenuRequested scripting
         // signal (patches/kwin/0001): where it does, Tick-Tock's KWin script
         // takes the window menu, and this plugin stands down.
@@ -175,7 +160,6 @@ public:
     }
     ~TitleBarHook() override
     {
-        QDBusConnection::sessionBus().unregisterObject(u"/TickTock/Pointer"_s);
         if (!m_standDown && input()) {
             input()->uninstallInputEventSpy(this);
         }
@@ -194,19 +178,9 @@ public:
     {
         m_lastInput = u"pen"_s;
     }
-    void tabletToolTipEvent(TabletToolTipEvent *event) override
+    void tabletToolTipEvent(TabletToolTipEvent *) override
     {
         m_lastInput = u"pen"_s;
-        const quint32 id = penId;
-        if (event->type == TabletToolTipEvent::Press) {
-            press(id, u"pen"_s, event->position);
-        } else {
-            release(id);
-        }
-    }
-    void tabletToolAxisEvent(TabletToolAxisEvent *event) override
-    {
-        move(penId, event->position);
     }
     void touchDown(TouchDownEvent *event) override
     {
@@ -244,8 +218,6 @@ protected:
     }
 
 private:
-    static constexpr quint32 penId = 0xffff0000u;
-
     void aboutToShow(QMenu *menu)
     {
         UserActionsMenu *actions = workspace()->userActionsMenu();
@@ -279,7 +251,7 @@ private:
         });
     }
 
-    // ---- Touch and pen on a title bar: raw presses for press and hold ------
+    // ---- Touch on a title bar: raw presses for press and hold --------------
     void press(quint32 id, const QString &kind, const QPointF &pos)
     {
         Window *w = titleBarAt(pos);
@@ -302,7 +274,6 @@ private:
         }
     }
 
-    PointerService m_pointer;
     QString m_lastInput = u"mouse"_s;
     bool m_standDown = false;
     std::map<quint32, bool> m_pressed;

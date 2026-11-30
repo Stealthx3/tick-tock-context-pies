@@ -543,6 +543,39 @@ std::string verbIcon(Role role, const SourceItem &item)
     }
 }
 
+std::vector<Slice> defaultToward(Slice first, std::vector<Slice> rest, double direction)
+{
+    std::vector<Slice> all;
+    all.push_back(std::move(first));
+    for (auto &r : rest) {
+        all.push_back(std::move(r));
+    }
+    const std::size_t n = all.size();
+    if (n > 8 || n < 2) {
+        return all; // a reel is A to Z (rule 2.21); one item has no direction
+    }
+    std::size_t best = 0;
+    double bestGap = 361;
+    for (std::size_t s = 0; s < n; ++s) {
+        const double d = std::fmod(std::fabs(slotAngle(s, n) - direction), 360.0);
+        const double gap = std::min(d, 360.0 - d);
+        if (gap < bestGap - 1e-9) {
+            bestGap = gap;
+            best = s;
+        }
+    }
+    std::vector<Slice> out(n);
+    out[best] = std::move(all[0]);
+    std::size_t next = 0;
+    for (std::size_t i = 1; i < n; ++i) {
+        if (next == best) {
+            ++next;
+        }
+        out[next++] = std::move(all[i]);
+    }
+    return out;
+}
+
 double slotAngle(std::size_t index, std::size_t count)
 {
     return count ? 360.0 * double(index) / double(count) : 0.0;

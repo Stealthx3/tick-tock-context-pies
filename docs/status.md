@@ -45,14 +45,13 @@ The tests run only when the container has the render node (Lab finding below). P
   2. The pie's layer-shell surface takes pointer input while the app waits in `exec()`.
   3. A submenu filled in `aboutToShow` arrives: the reader's `AboutToShow`, then a fresh layout.
   4. Ids come from object names (`action:file-open`, `action:edit-copy`, ...), as KXMLGUI apps give them. The second opening keeps every place. `file_quit` is a pull at the bottom.
-  5. The pie opens at the pointer: a Wayland app does not know where its window is, so the host asks the KWin plugin (`org.kde.KWin /TickTock/Pointer`).
+  5. The pie opens at the pointer: a Wayland app does not know where its window is, so the host asks KWin through a short script that reads `workspace.cursorPos` and calls back (no compiled code).
 - **Not measured yet:**
   - real KDE apps (Dolphin, Kate);
   - menus that open as submenus of a menu bar while it is open;
   - keyboard-opened menus (Menu key, Shift+F10), which open at the pointer for now (PLACEHOLDER);
   - Qt Quick.
 - **Qt Quick Controls and Kirigami:** a `Menu` with `popupType: Popup.Native` (Qt 6.8 and later) calls the theme's `createPlatformMenu()` and `showPopup()`. The bridge does not supply one yet, which is next. Menus with the default popup type are not seen. Upstream route: ask qqc2-desktop-style to make its Menu native where the theme offers it (a KDE merge request, not done).
-- **Open point:** once KWin carries `windowMenuRequested` and the plugin is dropped, the pointer position needs another source, for example a KWin script answering with `workspace.cursorPos`.
 - **The session** would set `QT_QPA_PLATFORMTHEME=ticktock`. It reaches only Qt apps started in the Tick-Tock session; Flatpak apps carry their own Qt.
 
 ### The KWin title bar hook
@@ -107,35 +106,85 @@ The maintainer's words: "replace single-action slices with sub-menu categorized 
 **Draft for the artbook (atlas p. 65, File pie; p. 66 likewise):**
 > **File pie.** Opens on a file, in a file manager, a dialog or on the Table; a hollow ring around the file's icon. Eight categories, clockwise from the top: Open, Share, Organize, Mark, Remove, Info, Edit and More. Each opens its actions with the default in line, so one straight stroke runs it: Open opens the file, Share opens share targets, Organize moves it, Mark makes it a favorite, Remove moves it to the trash (pulled past the rim), Info shows its properties and Edit copies it. The app's own actions, such as service menus, join the category they belong to; More holds the rest.
 
-**Proposed for the other pies (not built; INTERPRETATION):**
-- **Text selection** (p. 67):
-  - Look up (Search, Define, Translate)
-  - Share
-  - Paste (Paste, Paste as plain text)
-  - Format (the app's own, dimmed in plain text)
-  - Cut (Cut, Delete)
-  - Select (Select all, Select word or line)
-  - Copy (Copy, Copy as…)
-  - More
-- **Link** (p. 68):
-  - Open (Open here, New tab, New window, Private window)
-  - Share
-  - Save (Save link as…, Bookmark)
-  - Copy (Copy link, Copy text)
-  - More
-  - Five categories, so the ring closes between kinds of target (rule 2.30).
-- **Image** (p. 69): Open (Open, Edit with…), Share, Set as (Wallpaper, Avatar), Mark (Favorite, Tags), Remove, Info, Edit (Copy, Rotate, Convert), More.
-- **App icon** (p. 70):
-  - Open (Open, New window, App actions)
-  - Pin (Add to Favorites, Add to Table)
-  - Remove (Uninstall, pulled)
-  - Info (Info, Permissions)
-  - More
-- **Window pie** (p. 72): rule 2.40 fixes its eight slices. The same principle would answer the open point of KWin's leftover items:
-  - Maximize gains Fullscreen and No border;
-  - Keep on top gains Keep below;
-  - More holds Shortcut… and Window rules.
-  - Not built: the window pie's format is what tick-tock-windows starts from.
+**The file pie's layout is approved** (maintainer decision 2026-11-30, `docs/decisions.md` 4). It keeps its PLACEHOLDER marks until the artbook prints it.
+
+**Proposed for the other pies** (not built; INTERPRETATION, for the integration session to take to the maintainer). The same principles apply: the default category at the top, the category holding Copy at 9, Paste's at 3, destructive at 6, and each category's default in line with it. Something a target cannot do stays dimmed in its slot.
+
+*Text selection* (atlas p. 67; hollow ring around the selection):
+
+| Slot | Category | Default | Also inside |
+|---|---|---|---|
+| 12 | Look up | Search | Define, Translate |
+| 1:30 | Share | Share… | Send to device |
+| 3 | Paste | Paste (dimmed in read-only text) | Paste as plain text |
+| 4:30 | Format | the app's first format action (dimmed in plain text) | the app's own: Bold, Italic, Link… |
+| 6 | Cut | Cut (dimmed in read-only text) | Delete |
+| 7:30 | Select | Select all | Select word, line or paragraph |
+| 9 | Copy | Copy | Copy as plain text, Copy link to text |
+| 10:30 | More | — | the app's other actions |
+
+*Link* (p. 68). Its own kind of target, so its ring closes to five slots (rule 2.30): 0°, 72°, 144°, 216°, 288°.
+
+| Slot | Category | Default | Also inside |
+|---|---|---|---|
+| 0° | Open | Open here | New tab, New window, Private window |
+| 72° | Share | Share… | Send to device |
+| 144° | Save | Save link as… | Bookmark, Read later |
+| 216° | More | — | the app's other link actions |
+| 288° | Copy | Copy link | Copy link text |
+
+**Decided (maintainer, 2026-11-30, `docs/decisions.md` 5):** the image pie's Organize leads with Set as wallpaper (Move to… inside), and the window pie as categories is approved and **built** (`src/core/windowpie.h`, `docs/window-pie.md`). Shade was dropped from Minimize, which stays a plain slice: KWin 6 has no shading (`docs/decisions.md` 6).
+
+*Image* (p. 69). An image file uses **the file pie's eight categories**, so a direction means the same on every file, with image actions inside:
+- Open: Edit, Open with…
+- Edit: Rotate, Crop, Convert
+- Mark: Rating
+- Info: camera, date and place
+- More: the app's other image actions
+
+An image on a web page has no Remove: that slot is dimmed, and Organize's default becomes Save image as….
+- Decided: Set as wallpaper leads Organize (its default), with Move to… inside; Set as avatar sits in Organize too.
+
+*App icon* (p. 70). Six slots: 0°, 60°, 120°, 180°, 240°, 300°.
+
+| Slot | Category | Default | Also inside |
+|---|---|---|---|
+| 0° | Open | Open | New window, the app's own actions (jump list) |
+| 60° | Pin | Add to Favorites (flip slice) | Add to Table |
+| 120° | Info | Info | Permissions, Version and source |
+| 180° | Remove | Uninstall (pulled past the rim) | Reset settings (pulled) |
+| 240° | Edit | Edit application… | Copy launcher |
+| 300° | More | — | — |
+
+*Game tile* (p. 71):
+
+| Slot | Category | Default | Also inside |
+|---|---|---|---|
+| 12 | Play | Play | Launch options |
+| 1:30 | Details | Details | Achievements |
+| 3 | Mark | Favorite (flip slice) | Hide, Collections |
+| 4:30 | Controls | Controller layout | Per-game input |
+| 6 | Remove | Uninstall (pulled) | Delete saves (pulled) |
+| 7:30 | Share | Share clip | Screenshots |
+| 9 | Manage | Files | Updates, Storage |
+| 10:30 | More | — | — |
+
+*Window pie* (p. 72). Rule 2.40 fixes the eight slices and their order. As categories, each keeps its name and default, and KWin's leftover window-menu items find homes (plan section 10's open point):
+
+| Slot | Category | Default | Also inside |
+|---|---|---|---|
+| 12 | Maximize | Maximize or Restore | Fullscreen, No border |
+| 1:30 | Keep on top | Keep on top (flip) | Keep below (flip) |
+| 3 | Tile right | Tile right | Top right quarter, Bottom right quarter |
+| 4:30 | Move to… | All desktops (flip) | as today: its eight items |
+| 6 | Close | Close (pulled) | Force close (pulled) |
+| 7:30 | Minimize | Minimize (a plain slice) | — (Shade dropped: KWin 6 has no shading) |
+| 9 | Tile left | Tile left | Top left quarter, Bottom left quarter |
+| 10:30 | New window | New window | Shortcut…, Window rules… |
+
+Not built: the window pie's format is what tick-tock-windows starts from (`docs/window-pie.md`). If approved, it changes there with a note to that thread.
+
+*Other threads' pies* (the Table, widget, notification, Tray and history pies) are for their projects to propose.
 - **Tray app pies and the dynamic fallback pie** keep the app's own menu structure, which already has the app's own submenus.
 
 ## The title bar hook (maintainer decision 2026-11-30): branch `m5-titlebar`, stacked on `m5-readers`
@@ -144,7 +193,7 @@ The maintainer's words: "replace single-action slices with sub-menu categorized 
 
 **Choice (maintainer decision, 2026-11-30): the upstream merge request plus a stopgap plugin.**
 - The maintainer files the KWin merge request (`patches/kwin/0001`, the `windowMenuRequested` scripting signal) under their own KDE account.
-- Until KWin carries it, a small KWin plugin, `ticktock-titlebar` (`src/kwin`, about 250 lines), does the same job without patching KWin.
+- Until KWin carries it, a small KWin plugin, `ticktock-titlebar` (`src/kwinplugin`, about 250 lines), does the same job without patching KWin.
 - The plugin is built only with `-DTICKTOCK_BUILD_KWIN_HOOK=ON` (off by default; the integration build turns it on).
 - When KWin has the signal, the host takes the scripting signal and the plugin is dropped.
 
@@ -162,13 +211,13 @@ Why a plugin rather than a shell-side way:
 
 **How it works:**
 - **Following KWin's menu:** the plugin follows every top-level QMenu KWin builds. When one is about to show for a window (`isMenuWindow`), it keeps the menu off screen (`WA_DontShowOnScreen`), closes it, and calls the window pie host with the window, the input, the position and the window's state.
-- **Which input:** an input event spy records the last event's device (mouse, touchpad, pen, touch, keyboard). Touch and pen-tip presses on a server-side title bar go to the host as raw presses, and the host applies the matrix's press and hold.
+- **Which input:** an input event spy records the last event's device (mouse, touchpad, pen, touch, keyboard). Touch presses on a server-side title bar go to the host as raw presses, and the host applies the matrix's press and hold, timed by the row's `hold` (matrix format 4). The pen's trigger is its barrel button, which reaches KWin's window menu as a right button.
 - **What it never does:** run window actions. Those are tick-tock-windows'.
 - **Interface:** `org.ticktock.WindowPie`, see `docs/window-pie.md`.
 
 **Building and loading:**
 - KWin's CMake package also asks for the Vulkan headers, which the lab images lack, so the build falls back to KWin's installed headers and library.
-- KWin's installed `useractions.h` includes headers KWin does not install, so `src/kwin/useractionsmenu.h` declares just the three members called.
+- KWin's installed `useractions.h` includes headers KWin does not install, so `src/kwinplugin/useractionsmenu.h` declares just the three members called.
 - The plugin is built per KWin release (KWin's plugin interface carries its version), and only with `-DTICKTOCK_BUILD_KWIN_HOOK=ON`. With the option on and KWin's files missing, configuring fails.
 - At run time it is off by default (`EnabledByDefault: false`); the session enables it with kwinrc `[Plugins] ticktock-titlebarEnabled=true`.
 
@@ -259,8 +308,8 @@ CMake skeleton with the layer split, the exported package `TickTockContextPies`,
   - To propose as a pull request there once the readers show what real menus need.
 - **KWin (upstream, needs the maintainer):** the `windowMenuRequested` scripting signal (above). The draft patch and the merge request text are in `patches/kwin/` (`0001-scripting-windowMenuRequested`). The patch is not built yet. The integration session is taking the filing to the maintainer, since it needs a KDE account.
 - **tick-tock-windows:** the window pie model is ready (`docs/window-pie.md`). Tell this project if the overview needs more state in `WindowState`.
+- **tick-tock-timepiece:** for the shared slots file, use `updateSlotMemory()` from `TickTock::ContextPiesHost` (`menureaders.h`, `m5-qtbridge`): lock, read, update, save.
 - **tick-tock-timepiece:** switch its tray app pie to this project's translator and DBusMenu reader (`TickTock::ContextPiesHost`, or `ShowTrayMenu` over D-Bus) for stable ids, slot memory and Quit pulled at the fan's far end (`Shape::Fan`).
-- **tick-tock-input:** the press-and-hold time and the movement that cancels it, in the matrix. The title bar's touch hold uses PLACEHOLDERS of 500 ms and 8 px.
 - **tick-tock-windows:** run the window pie's actions (`window.*`). It may take over `org.ticktock.WindowPie` (`docs/window-pie.md`).
 - **tick-tock-shell (lab and integration):**
   - the session enables the plugin (kwinrc `[Plugins] ticktock-titlebarEnabled=true`) and installs it into KWin's plugin folder;

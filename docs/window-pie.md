@@ -26,18 +26,28 @@ The host fills `WindowState` from what it knows: KWin scripting, or libtaskmanag
 
 The hub: `label` is the window's title and `description` is the app (atlas: "The app and the window's title"). A window with no title shows the app as its label.
 
-Clockwise from the top:
+Clockwise from the top, **each slice is a category** (maintainer decision 2026-11-30, `docs/decisions.md` 5). The category's own action is its default and sits in the sub-ring's slot nearest the category's direction, so one straight stroke through the category still runs it. KWin's other window-menu items sit inside. All window actions carry `args.window`.
 
-| Slot | id | Label | Kind | Action type | Args (plus `window`) | Dimmed when |
-|---|---|---|---|---|---|---|
-| 12 | `maximize` | Maximize, or Restore when maximized | leaf | `window.maximize` | | `!canMaximize` |
-| 1:30 | `keep-on-top` | Keep on top | flip slice (`checked` = `keepOnTop`) | `window.keep-on-top` | | `!canKeepOnTop` |
-| 3 | `tile-right` | Tile right | leaf | `window.tile` | `side: right` | `!canTile` |
-| 4:30 | `move-to` | Move to… | submenu (below) | | | |
-| 6 | `close` | Close | pull past the rim (`control: pull`) | `window.close` | | `!canClose` |
-| 7:30 | `minimize` | Minimize | leaf | `window.minimize` | | `!canMinimize` |
-| 9 | `tile-left` | Tile left | leaf | `window.tile` | `side: left` | `!canTile` |
-| 10:30 | `new-window` | New window | leaf | `window.new-window` | `app` (when `appId` is set) | `!canOpenNewWindow` |
+| Slot | Category id | Default (id, action) | Also inside (id, action) | Dimmed when |
+|---|---|---|---|---|
+| 12 | `maximize` (label Maximize, or Restore when maximized) | `maximize`, `window.maximize` | `fullscreen` (flip slice, `window.fullscreen`), `no-border` (flip slice, `window.no-border`) | `!canMaximize`, `!canFullscreen`, `!canNoBorder` |
+| 1:30 | `keep-on-top` | `keep-on-top`, flip slice (`checked` = `keepOnTop`), `window.keep-on-top` | `keep-below` (flip slice, `window.keep-below`) | `!canKeepOnTop` |
+| 3 | `tile-right` | `tile-right`, `window.tile` with `side: right` | `tile-top-right`, `tile-bottom-right` (`window.tile`, `side: top-right` and `bottom-right`) | `!canTile` |
+| 4:30 | `move-to` | (no default: rule 2.40 fixes its eight items, below) | | |
+| 6 | `close` | `close`, pulled past the rim, `window.close` | `force-close` (pulled, `window.force-close`) | `!canClose` |
+| 7:30 | `minimize` (a plain slice, not a category) | `minimize`, `window.minimize` | — | `!canMinimize` |
+| 9 | `tile-left` | `tile-left`, `window.tile` with `side: left` | `tile-top-left`, `tile-bottom-left` | `!canTile` |
+| 10:30 | `new-window` | `new-window`, `window.new-window` with `app` (when `appId` is set) | `shortcut` (`window.shortcut`), `rules` (`window.rules`) | `!canOpenNewWindow` |
+
+Sub-ring order, clockwise from the top: each category's default goes in its slot nearest the category's own direction, and the rest fill in order:
+- `maximize`: [`maximize`, `fullscreen`, `no-border`]
+- `keep-on-top`: [`keep-on-top`, `keep-below`]
+- `tile-right`: [`tile-top-right`, `tile-right`, `tile-bottom-right`]
+- `close`: [`force-close`, `close`]
+- `tile-left`: [`tile-top-left`, `tile-bottom-left`, `tile-left`]
+- `new-window`: [`new-window`, `shortcut`, `rules`]
+
+A category with nothing it can do dims as a whole, in its place. A chosen item's path is `[category, item]`, for example `["close", "close"]`; Minimize, a plain slice, is `["minimize"]`. `window.shade` stays in the format, unused, for a KWin that brings shading back.
 
 **Move to…**, clockwise from the top:
 
@@ -61,19 +71,19 @@ Rules the model keeps:
 
 ## Opening it from a title bar: `org.ticktock.WindowPie`
 
-The window pie is the title bar's context pie (maintainer decision, 2026-11-30): it opens on the title bar's context trigger, whatever that is for the input in use. The KWin plugin `ticktock-titlebar` (`src/kwin`) reports the trigger to whoever owns `org.ticktock.WindowPie` on the session bus, at object `/WindowPie`, interface `org.ticktock.WindowPie`. For now the owner is `tick-tock-context-pies`; tick-tock-windows can take the name over.
+The window pie is the title bar's context pie (maintainer decision, 2026-11-30): it opens on the title bar's context trigger, whatever that is for the input in use. The KWin plugin `ticktock-titlebar` (`src/kwinplugin`) reports the trigger to whoever owns `org.ticktock.WindowPie` on the session bus, at object `/WindowPie`, interface `org.ticktock.WindowPie`. For now the owner is `tick-tock-context-pies`; tick-tock-windows can take the name over.
 
 | Call (plugin → host) | When | Arguments |
 |---|---|---|
 | `ContextTrigger(s window, s input, d x, d y, a{sv} state)` | KWin's window menu was asked for: a title bar's right button, the pen's barrel button, the window operations shortcut (Alt+F3), or a client-side title bar (`xdg_toplevel.show_window_menu`). KWin's own menu is kept off screen and closed. | `window`: KWin's internal id. `input`: `mouse`, `touchpad`, `pen`, `touch` or `keyboard` (the last input event's device). `x`, `y`: the pointer, or for the keyboard the middle of the window's top edge (PLACEHOLDER). `state`: as below. |
-| `TitleBarPress(s window, s input, d x, d y, u id, a{sv} state)`, `TitleBarMove(u id, d x, d y)`, `TitleBarRelease(u id)` | A touch or a pen tip pressed on a server-side title bar. KWin opens no menu for these, so the host applies the input matrix's press and hold (rule 2.18). | `id`: the touch point, or `0xffff0000` for the pen. |
+| `TitleBarPress(s window, s input, d x, d y, u id, a{sv} state)`, `TitleBarMove(u id, d x, d y)`, `TitleBarRelease(u id)` | A touch pressed on a server-side title bar. KWin opens no menu for it, so the host applies the input matrix's press and hold (rule 2.18). The pen's context trigger is its barrel button, which arrives as `ContextTrigger`. | `id`: the touch point. |
 
-`state` has the keys `title`, `app`, `appId`, `maximized`, `canMaximize`, `keepOnTop`, `canTile`, `canClose`, `canMinimize`, `onAllDesktops`, `desktops` (strings `"<id>\t<name>"`, in order), `currentDesktop` and `otherScreens`. These are the `WindowState` fields.
+`state` has the keys `title`, `app`, `appId`, `maximized`, `canMaximize`, `keepOnTop`, `canTile`, `canClose`, `canMinimize`, `onAllDesktops`, `fullscreen`, `canFullscreen`, `noBorder`, `canNoBorder`, `keepBelow`, `desktops` (strings `"<id>\t<name>"`, in order), `currentDesktop` and `otherScreens`. These are the `WindowState` fields.
 
 The matrix decides:
 - The host opens the pie on `ContextTrigger` only when the input's row in tick-tock-input's matrix has a `summon-context` binding.
-- After a press, it opens the pie only when the row binds `hold` to `summon-context`. Today that is the touch screen; the pen uses its barrel button, which arrives as `ContextTrigger`.
-- The hold time (500 ms) and the movement that cancels it (8 px) are PLACEHOLDERS: the matrix does not carry them yet.
+- After a press, it opens the pie only when the row binds `hold` to `summon-context`. Today that is the touch screen.
+- The time and movement come from the row's `hold` (matrix format 4): 500 ms and 12 px for the touch screen, marked there as a guess.
 
 With no owner of `org.ticktock.WindowPie`, KWin's own window menu opens as always.
 
@@ -85,10 +95,11 @@ With no owner of `org.ticktock.WindowPie`, KWin's own window menu opens as alway
 - **Group with…** is a plain action; tick-tock-windows decides how the group is picked (for example, in the overview).
 - **Icons are PLACEHOLDERS:** freedesktop names chosen here, not by a design document.
 - **The XR room's distance pie** (rule 2.40) is not built; it is release 5.
-- **KWin's other window-menu items** are open (plan section 10): Fullscreen, No border, Shortcut, Window rules.
+- **KWin's other window-menu items** now sit in the categories (above). **Shade** was dropped: KWin 6 has no shading (`docs/decisions.md` 6).
 
 ## Changes
 
 | Date | Change |
 |---|---|
 | 2026-11-30 | First version (milestone M5). |
+| 2026-11-30 | Each slice is a category (maintainer decision): new state `fullscreen`, `canFullscreen`, `noBorder`, `canNoBorder`, `keepBelow`, `shaded`, `canShade`; new actions `window.fullscreen`, `window.no-border`, `window.keep-below`, `window.force-close`, `window.shortcut`, `window.rules` (and `window.shade`, unused); `window.tile` gains `top-right`, `bottom-right`, `top-left`, `bottom-left`. Paths of chosen items gain the category: `["close", "close"]`. |
