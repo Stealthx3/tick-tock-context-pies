@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "menubridge.h"
+#include "contextservice.h"
 
 #include <QAction>
 #include <QActionGroup>
@@ -413,6 +414,9 @@ MenuBridge::MenuBridge(QObject *parent)
     if (QCoreApplication *app = QCoreApplication::instance()) {
         app->installEventFilter(this);
     }
+    // The Context slice's way in (rule 1.5): the host asks this app for its
+    // context menu at a point (contextservice.h).
+    (new ContextService(this))->registerLater();
 }
 
 bool MenuBridge::eventFilter(QObject *watched, QEvent *event)

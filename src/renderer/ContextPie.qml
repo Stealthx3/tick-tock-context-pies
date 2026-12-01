@@ -36,6 +36,9 @@ Item {
     signal toggled(var path, bool checked, string actionType, var args)
     /// The pie closed, chosen or dismissed.
     signal closed()
+    /// A deliberate click on the hub: the home pie should open at (x, y)
+    /// (rules 1.4 and 1.5; the pie engine's homeRequested).
+    signal homeRequested(real x, real y)
 
     /// Opens the menu document at (x, y). PLACEHOLDER: the mouse row's node
     /// chain, as if clicked (rule 2.17), until the input layer reports how the
@@ -88,6 +91,7 @@ Item {
         onActivated: (path, actionType, args) => root.activated(path, actionType, args)
         onToggled: (path, checked, binding, actionType, args) => root.toggled(path, checked, actionType, args)
         onClosed: root.closed()
+        onHomeRequested: (x, y) => root.homeRequested(x, y)
     }
     ControlHost {
         id: controls

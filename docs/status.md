@@ -131,6 +131,19 @@ The tests run only when the container has the render node (Lab finding below). P
   - `core.linkpie`: a browser's link menu and a text view's;
   - e2e `qtbridge`: a QTextBrowser link opens the link pie; Copy opens on a click, and Copy Link Location runs on a second.
 
+## The Context slice and the hub to home (rules 1.4, 1.5): branch `m5-show-context-at`
+
+- **The call:** `ShowContextAt(i x, i y, s input) → b`, agreed with tick-tock-home-search on 2026-12-01. The home pie's Context slice calls it after the home pie closes, at the slice's point, with the input row.
+- **How:** a KWin script finds the topmost window at the point, or the active window for the keyboard. The Qt bridge in that app then posts a context menu event in its own process. There is no synthetic input, so no app sees a click it did not get.
+  - The bridge's service is `org.ticktock.QtBridge.pid<pid>`, in `src/qtbridge/contextservice.h`.
+  - Qt Widgets get the event at the widget under the point, as for a right-click. Their window ignores a pointer's context menu event of its own.
+  - The menu then comes back as any other and opens at the point, or at the focused item for the keyboard. It is a file, text, link or dynamic pie, as the menu is.
+- **Limits:**
+  - Non-Qt apps (GTK, Electron) and apps without the bridge return false.
+  - A Qt Quick window gets the event at the window. Qt Quick's own `ContextMenu` (Qt 6.9 and later) takes it; older Qt Quick menus opened from a TapHandler don't.
+- **The hub leads home:** a deliberate click on any context pie's hub (the engine's `homeRequested`) calls `org.ticktock.Home SummonAt(i x, i y)` there (rule 1.4). Home opening closes the context pie.
+- **Tests:** e2e `context` (new). With the pointer elsewhere, `ShowContextAt` at a point in the Qt test app opens its menu as a pie at that point. A click on the hub calls the stand-in Home's `SummonAt` there. For the keyboard, the pie opens at the focused field. With no window at the point, the call returns false and no pie opens.
+
 ## Remembered zoom keys (tick-tock-pie-engine#10): branch `m5-zoom-keys`
 
 - Every summon passes a zoom key (`zoomkeys` in `src/core/filepie.h`, `zoomKeyFor()`): `file`, `folder`, `image`, `context` (the dynamic pie and tray menus) and `window` (the title bar's window pie). So each pie remembers its own size per device, and `ticktockrc` never fills with `file:<path>`-style entries.
