@@ -13,6 +13,12 @@
 // (file_quit). Logs "chose <objectName>" or "chose none", and "wrap on|off".
 // Run with QT_QPA_PLATFORMTHEME=ticktock, its menus go through the Qt bridge.
 //
+// contextpies-test-trayapp <log file> quick: a Qt Quick window titled "TT
+// Quick app" whose right-click opens a Qt Quick Controls Menu with
+// popupType Popup.Native: Open, Copy and Quit. Logs "ready", "menu",
+// "chose open|copy|quit" and "closed". With QT_QPA_PLATFORMTHEME=ticktock
+// the native menu goes through the Qt bridge (src/qtbridge/platformmenu.h).
+//
 // contextpies-test-trayapp <log file> window: an ordinary window titled
 // "TT Window", for the title bar's window pie.
 //
@@ -31,6 +37,7 @@
 #include <QDBusMessage>
 #include <QFile>
 #include <QMenu>
+#include <QQmlApplicationEngine>
 #include <QWidget>
 
 #include <KStatusNotifierItem>
@@ -168,6 +175,49 @@ int main(int argc, char **argv)
         MenuWindow window(logPath);
         window.show();
         window.log("ready");
+        return app.exec();
+    }
+    if (qstrcmp(argv[2], "quick") == 0) {
+        // QML's console.log("tt: …") lines go to the log.
+        static QString quickLog = logPath;
+        qInstallMessageHandler([](QtMsgType, const QMessageLogContext &, const QString &message) {
+            if (message.startsWith(QLatin1String("tt: "))) {
+                QFile f(quickLog);
+                if (f.open(QIODevice::Append)) {
+                    f.write(message.mid(4).toUtf8() + '\n');
+                }
+            } else {
+                fprintf(stderr, "%s\n", qPrintable(message));
+            }
+        });
+        QQmlApplicationEngine engine;
+        engine.loadData(R"(
+import QtQuick
+import QtQuick.Controls
+ApplicationWindow {
+    title: "TT Quick app"
+    width: 600
+    height: 400
+    visible: true
+    Menu {
+        id: menu
+        popupType: Popup.Native
+        MenuItem { text: "Open"; onTriggered: console.log("tt: chose open") }
+        MenuItem { text: "Copy"; icon.name: "edit-copy"; onTriggered: console.log("tt: chose copy") }
+        MenuSeparator {}
+        MenuItem { text: "Quit"; icon.name: "application-exit"; onTriggered: console.log("tt: chose quit") }
+        onClosed: console.log("tt: closed")
+    }
+    TapHandler {
+        acceptedButtons: Qt.RightButton
+        onTapped: { console.log("tt: menu"); menu.popup() }
+    }
+    Component.onCompleted: console.log("tt: ready")
+}
+)");
+        if (engine.rootObjects().isEmpty()) {
+            return 1;
+        }
         return app.exec();
     }
     if (qstrcmp(argv[2], "window") == 0) {

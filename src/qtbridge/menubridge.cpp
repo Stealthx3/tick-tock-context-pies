@@ -194,6 +194,16 @@ bool hostPresent()
 }
 } // namespace
 
+QString toDBusLabel(const QString &text)
+{
+    return dbusLabel(text);
+}
+
+bool contextPieHostPresent()
+{
+    return hostPresent();
+}
+
 void registerTypes()
 {
     qDBusRegisterMetaType<LayoutItem>();

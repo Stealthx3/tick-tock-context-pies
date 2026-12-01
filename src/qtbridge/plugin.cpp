@@ -10,6 +10,7 @@
 // Qt version.
 
 #include "menubridge.h"
+#include "platformmenu.h"
 
 #include <QApplication>
 #include <QFileInfo>
@@ -57,7 +58,16 @@ public:
     }
     QPlatformMenu *createPlatformMenu() const override
     {
-        return m_base ? m_base->createPlatformMenu() : QPlatformTheme::createPlatformMenu();
+        if (QPlatformMenu *menu = m_base ? m_base->createPlatformMenu() : QPlatformTheme::createPlatformMenu()) {
+            return menu; // the base theme's own: never replaced
+        }
+        // Qt Quick's native menus (Popup.Native) as pies (platformmenu.h).
+        // Off with TICKTOCK_QTBRIDGE_QUICK=0; only with the host on the bus,
+        // so without it Qt shows its own popup as before.
+        if (m_bridge && qEnvironmentVariable("TICKTOCK_QTBRIDGE_QUICK") != u"0"_s && ticktock::qtbridge::contextPieHostPresent()) {
+            return new ticktock::qtbridge::PlatformMenu;
+        }
+        return nullptr;
     }
     QPlatformMenuBar *createPlatformMenuBar() const override
     {

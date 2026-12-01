@@ -150,6 +150,11 @@ private:
 
 void registerTypes();
 
+/// Qt's '&' mnemonic as DBusMenu's '_' ("&&" is a literal '&', '_' doubles).
+QString toDBusLabel(const QString &text);
+/// The context pie host is on the session bus.
+bool contextPieHostPresent();
+
 } // namespace ticktock::qtbridge
 
 Q_DECLARE_METATYPE(ticktock::qtbridge::LayoutItem)
