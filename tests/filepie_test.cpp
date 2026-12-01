@@ -82,19 +82,22 @@ int main()
     CHECK(open.items[0].actionType == "qmenu.trigger" && open.items[0].actionArgs.at("ref") == "Open with Kate");
     CHECK(open.items[1].id == "action:openwith-browse");
 
-    // Share at 45 degrees: Share… plus Bluetooth; Share… in the slot nearest 45.
+    // Share at 45 degrees (decision 33): one slice, Share…, opening a child
+    // pie of what the service menus offer (here Bluetooth); no placeholder.
     const Slice &share = pie.items[1];
-    CHECK(share.items.size() == 2 && share.items[0].id == "share-targets" && share.items[1].id == "action:send-via-bluetooth");
+    CHECK(share.items.size() == 1 && share.items[0].id == "share-targets" && share.items[0].actionType.empty());
+    CHECK((ids(share.items[0]) == std::vector<std::string>{"action:send-via-bluetooth"}));
 
-    // Organize at 90 degrees: Move to… (default) in the slot nearest 3 o'clock.
+    // Organize at 90 degrees: Move to… (default) in the slot nearest 3
+    // o'clock; Compress is one slice opening the app's Compress entries.
     const Slice &organize = pie.items[2];
-    CHECK(organize.items.size() == 4); // Move to…, Copy to…, Compress, the app's Compress submenu
-    CHECK(organize.items[1].id == "move-to"); // four slots: 0, 90, 180, 270
-    CHECK(find(organize, "action:compress") && find(organize, "action:compress")->items.size() == 2);
+    CHECK(organize.items.size() == 3); // Move to…, Copy to…, Compress
+    CHECK(organize.items[1].id == "move-to"); // three slots: 0, 120, 240
+    CHECK(find(organize, "compress") && find(organize, "compress")->items.size() == 2 && !find(organize, "action:compress"));
 
-    // Mark: Favorite is a flip slice, Activities joins it.
+    // Mark: nothing offers Favorite here, so there is none; Activities leads.
     const Slice &mark = pie.items[3];
-    CHECK(find(mark, "favorite") && find(mark, "favorite")->control == "flip" && find(mark, "action:activities"));
+    CHECK(!find(mark, "favorite") && mark.items.size() == 1 && mark.items[0].id == "action:activities");
 
     // Remove at 180: Move to trash nearest the bottom; every leaf is pulled.
     const Slice &remove = pie.items[4];
@@ -201,6 +204,39 @@ int main()
         const auto many = fileItemMenu(named);
         CHECK(many && many->title == "30 items" && many->description == dolphin.title);
         CHECK(target->title == dolphin.title); // nothing said: the window's title
+    }
+
+    // Decision 33 in Dolphin: Share…, Compress and Favorite each open a child
+    // pie of what Dolphin and the service menus offer.
+    {
+        SourceMenu offered = dolphin;
+        SourceItem purpose = app("Share", {}, "document-share");
+        purpose.children = {app("Email"), app("Imgur")};
+        SourceItem compress = app("Compress", {}, "ark");
+        compress.children = {app("Here (as ZIP)"), app("Compress to\xe2\x80\xa6")};
+        SourceItem extract = app("Extract", {}, "ark");
+        extract.children = {app("Extract here")};
+        offered.items.push_back(purpose);
+        offered.items.push_back(app("Send to Phone", {}, "kdeconnect"));
+        offered.items.push_back(compress);
+        offered.items.push_back(extract);
+        offered.items.push_back(app("Add to Places", "add_to_places", "bookmark-new"));
+        const auto ot = fileItemMenu(offered);
+        CHECK(ot);
+        const Slice o = filePie(*ot);
+        // Share: Share… alone, its child pie the targets of Purpose's submenu
+        // (not nested again) and KDE Connect's.
+        CHECK(o.items[1].enabled && o.items[1].items.size() == 1 && o.items[1].items[0].id == "share-targets");
+        const Slice &targets = o.items[1].items[0];
+        CHECK(targets.items.size() == 3 && find(targets, "action:send-to-phone") && find(targets, "action:email") && find(targets, "action:imgur"));
+        // Compress gathers Ark's Compress entries; Extract stays its own.
+        const Slice *c = find(o.items[2], "compress");
+        CHECK(c && c->items.size() == 2 && c->items[0].actionArgs.at("ref") == "Here (as ZIP)");
+        CHECK(find(o.items[2], "action:extract"));
+        // Favorite is Mark's default, with Add to Places its own default.
+        CHECK(o.items[3].items.size() == 1 && o.items[3].items[0].id == "favorite");
+        CHECK(o.items[3].items[0].items.size() == 1 && o.items[3].items[0].items[0].actionArgs.at("ref") == "Add to Places");
+        CHECK(engineAccepts(filePieDocument(*ot)));
     }
 
     // Dolphin's folder menu: the folder variant, Open in new window first.

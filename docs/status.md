@@ -29,16 +29,16 @@ The tests run only when the container has the render node (Lab finding below). P
 
 - Over a file's icon, the file pie (and the folder pie) opens as a hollow ring around it, from a right-click or the Menu key. The bridge sends the selected item the menu is for (the current item when it is selected, else the first selected) as the DBusMenu root's `x-ticktock-target`, in its window; the host places it with the window KWin reports and calls `ContextPie.openRing()` (the engine's `summonRingJson`).
 - Checked on the Dell with real Dolphin: a right-click on a.txt's icon and the Menu key both open the ring around it (`dolphin-right-click-hollow-ring`, `dolphin-file-hollow-ring`); as a ring, the categories keep their places near the screen's edge.
-- **PLACEHOLDERS (need a decision):**
+- **PLACEHOLDERS (kept by decision 35 of 2026-12-01; they stay marked until the artbook prints them):**
   - **Largest content for a ring: 200 by 200 px**, as the Table's widget rings (rule 2.39); larger items (a wide row in Dolphin's details view) get the full pie. Recommended default: keep 200 px; for rows, a ring around the row's icon would need the icon's own rectangle, which accessibility does not give.
   - **The hub's text on a plate below the ring** (as plate p. 123 for widgets), so the opening stays a viewport onto the icon. Recommended default: keep the plate.
-- **Seen:** a ring around an icon next to the screen's top edge runs off the screen; keeping it on screen is the engine's open edge question (its docs/zoom.md, "Limits").
+- **Seen:** a ring around an icon next to the screen's top edge runs off the screen. **Decision 36 (2026-12-01):** the ring shifts to fit on screen, even though it is then off-centre on the icon. The pie engine is building the shift; this project consumes it once it is on the engine's main branch (not yet, 2026-12-01).
 
 ## Keyboard-opened menus at the focused item (rule 2.18): branch `m5-keyboard-menus`
 
 - The Menu key and Shift+F10 open the pie on the focused item, not at the pointer. The bridge sends, as the DBusMenu root's `x-ticktock-anchor`, the text caret when the widget takes text, else the focused accessible item (an item view's current item), else the view's first selected item, else the widget, in its window's coordinates. The host asks KWin where the caller's window is (by process id, the active window first) and opens the pie on the item's middle.
 - Tests: `e2e.qtbridge` (`keyboard-at-the-focused-item`: the test app's focused field at (200, 120), 120 by 40). On the Dell, Dolphin's Menu key on a selected file opens the file pie at the file's icon (`dolphin-keyboard-at-the-item`).
-- Seen: near a screen edge the engine opens the pie as a fan, so the categories leave their usual angles there (the engine's placement, not this project's).
+- Seen: near a screen edge the engine opens the pie as a fan, so the categories leave their usual angles there. **Decision 34 (2026-12-01):** the edge fan wins (rule 1.6); the categories keep their order, which the engine's fans already do. Nothing to change here.
 
 ## The themed classic list (rule 2.41): branch `m5-list-form`
 
@@ -61,7 +61,7 @@ The tests run only when the container has the render node (Lab finding below). P
 - **Which menus `ListApps` covers:** only `ShowMenu`, whose caller names its app; the Qt bridge sends the app's desktop file id. Tray menus, the file actions and the window pie name no app, so only `Style` applies to them.
 - **Opened from the settings,** the list counts no button as held; only a Shift+right-click does.
 - **Tests:** `core.classiclist`; e2e `qtbridge`: with this app in `ListApps`, or with `Style=list`, a plain right-click opens the list; with another app listed, it stays a pie.
-- **Open (interpretation, not built):** as the list, Dolphin's item menu shows the file pie's categories as nested lists (as with Shift today), not Dolphin's own menu in its own order. For screen-reader users on `Style=list`, the app's own menu may serve better. To decide with the artbook (rule 2.41 says "readable menus can also show as a themed list").
+- **Open (interpretation, not built):** as the list, Dolphin's item menu shows the file pie's categories as nested lists (as with Shift today), not Dolphin's own menu in its own order. For screen-reader users on `Style=list`, the app's own menu may serve better. Kept as categories for now; the integration session puts it to the maintainer with the next batch (rule 2.41 says "readable menus can also show as a themed list").
 
 ## Remembered zoom keys (tick-tock-pie-engine#10): branch `m5-zoom-keys`
 
@@ -156,9 +156,9 @@ The maintainer's words: "replace single-action slices with sub-menu categorized 
 | Slot | Category | Default | Also inside |
 |---|---|---|---|
 | 12 | Open | Open (the preferred app) | Open with… (the other apps); folders: Open in new window; the app's opening actions |
-| 1:30 | Share | Share… | Send to device, mail, Bluetooth (service menus) |
-| 3 | Organize | Move to… | Copy to…, Compress; Compress and Extract service menus |
-| 4:30 | Mark | Favorite (flip slice) | Tags, Activities |
+| 1:30 | Share | Share… (a child pie of the share targets: Purpose, KDE Connect, Bluetooth) | — |
+| 3 | Organize | Move to… | Copy to…, Compress (a child pie of Ark's Compress entries); Extract and other service menus |
+| 4:30 | Mark | Favorite (a child pie; Add to Places its default) | Tags, Activities |
 | 6 | Remove | Move to trash (pulled past the rim) | Delete (pulled); Shred and the like |
 | 7:30 | Info | Properties | Checksums, metadata |
 | 9 | Edit | Copy | Cut, Rename, Duplicate; folders: Paste into |
@@ -166,7 +166,13 @@ The maintainer's words: "replace single-action slices with sub-menu categorized 
 
 - The folder pie is the same eight, so a direction means the same on files and folders.
 - **Built placeholders:**
-  - Share…, Move to…, Copy to…, Compress, Favorite, Paste into, Rename and Duplicate are only recorded by the host (they need the file manager's or the shell's UI).
+  - Move to…, Copy to…, Paste into, Rename and Duplicate are only recorded by the host (they need the file manager's or the shell's UI).
+  - **Share…, Compress and Favorite (decision 33 of 2026-12-01; branch `m5-share-compress-favorite`)** have no actions of ours. Each is one slice that opens a child pie of what the app and the service menus offer, and is left out when nothing offers it:
+    - Share… gathers every share action, with Purpose's and KDE Connect's submenus opened out, so their targets sit directly in its child pie;
+    - Compress gathers Ark's Compress entries (Extract stays its own slice);
+    - Favorite gathers Dolphin's Add to Places, its default until a favorites store exists, and anything labelled favorite.
+    - A category left with nothing stays in its slot, dimmed (rule 2.30).
+    - In the full file pie (`ShowFileActions`), KFileItemActions offers no Add to Places, so Favorite shows only when a service menu offers it.
   - Open, Copy, Cut, Move to trash, Delete and Properties run through KIO.
   - Names and icons are placeholders.
 
@@ -351,7 +357,7 @@ Items the rules already settle (no decision needed), in order:
 
 1. **The themed list** (rule 2.41): Shift held on a right-click opens a readable menu as the themed list. Built for the Qt bridge (branch `m5-list-form`, below); the per-app and screen-reader settings wait on open point 15.
 2. **Keyboard-opened menus** (rule 2.18): the Menu key and Shift+F10 open the pie at the focused item, not at the pointer.
-3. **Qt Quick Controls and Kirigami** through the bridge: `Popup.Native` menus (a `QPlatformMenu` of the bridge's own).
+3. **Qt Quick Controls and Kirigami** through the bridge: `Popup.Native` menus (a `QPlatformMenu` of the bridge's own). Built; kept as is with its kill switch (decision 37 of 2026-12-01).
 4. **The file pie as a hollow ring** over the file's icon (rule 2.32): needs the icon's rectangle on screen.
 5. **The menu-bar pie** from the appmenu protocol (Alt tapped alone, rule 2.36).
 6. **Sections and separators** in the menu format, proposed to tick-tock-pie-engine (a shared interface: through the integration session).
@@ -371,7 +377,7 @@ Items the rules already settle (no decision needed), in order:
 11. **The tray app's pie opens as a ring at the given point.** Rule 2.37's fan from the icon belongs to The Timepiece, which places it.
 12. **The pie opens as if clicked** (the mouse row's node chain), as in the Table, until the input layer reports how it was summoned (tick-tock-table open point 1).
 13. Placeholder names from M0 still stand: package `TickTockContextPies`, target `TickTock::ContextPiesCore`, QML URI `org.ticktock.contextpies`.
-14. **Share…, Favorite and Compress in Dolphin's file pie (needs a decision).** Dolphin's menu has none of them as its own action, and the host cannot run ours there: Share… and Favorite are PLACEHOLDERS with no service behind them, and the bridge sends file names, not URLs. Today they are left out, and the categories fill from Dolphin's and the service menus' actions (Share gets Purpose's or KDE Connect's share actions when installed; Organize gets Ark's Compress). **Recommended default:** keep it so, with Share's and Organize's first app actions as their defaults. For Mark, make Dolphin's **Add to Places** the default where it is offered (folders), since KDE has no file favorites store; a real Favorite waits until one is chosen (for example Baloo tags or a Tick-Tock store).
+14. *(Settled: decision 33 of 2026-12-01. Share…, Compress and Favorite each open a child pie of what the app and the service menus offer; see "Categories".)*
 15. *(Settled: decision 45/18 of 2026-12-01. The settings live in `ticktockrc` `[ContextMenus]`, `Style=pie|list` and `ListApps`, through KConfigXT; see "Per app and system-wide".)*
 
 ## Interface needs
