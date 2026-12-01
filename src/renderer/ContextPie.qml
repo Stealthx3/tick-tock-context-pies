@@ -39,6 +39,8 @@ Item {
     /// "context" or "window" (zoomkeys in filepie.h). Root ids are not stable
     /// keys here, so pass one. Left out, undefined or null, it is "": the
     /// controller's own zoomKey applies (not the string "undefined").
+    /// Untyped, so from C++ it is a QVariant: invokeMethod with
+    /// Q_ARG(QVariant, …), as the host does.
     function openMenu(json: string, x: real, y: real, zoomKey): bool {
         input.forceActiveFocus()
         const key = zoomKey === undefined || zoomKey === null ? "" : String(zoomKey)
