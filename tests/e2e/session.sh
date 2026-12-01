@@ -229,7 +229,8 @@ bridgesession)
     checkmatch off-in-kwin "*bridge: off in kwin_wayland*" "$(grep 'tick-tock Qt bridge' "$h/kwin.log" | tr '\n' ' ')"
     # Start time with and without the bridge, to "ready": the faster of two
     # runs each, alternating, so a cold first start counts for neither.
-    ms() { date +%s%3N; }
+    # A monotonic clock (uptime): the wall clock can step (NTP) mid-run.
+    ms() { awk '{ printf "%d", $1 * 1000 }' /proc/uptime; }
     start_kde=999999; start_ticktock=999999
     for round in 1 2; do
         for theme in kde ticktock; do
