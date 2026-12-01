@@ -8,9 +8,9 @@ Brief: Prompt 9 of `tick-tock-shell/docs/handoff/starting-prompts.md`, with task
 |---|---|
 | 1. Check first: the Qt platform theme bridge, the KWin title bar hook | Both built and measured in the lab: the Qt bridge prototype (`m5-qtbridge`) and the title bar plugin (`m5-titlebar`). See below. |
 | 2. Translating readable menus, with stable ids per app | Done: core (`m5-translation`), and the DBusMenu, QMenu and KFileItemActions readers with the pie host (`m5-readers`). |
-| 3. Slice count, anchored verbs, sections and states; the classic list; the hollow ring; categories | Categories (maintainer decision): the file and folder pies built behind the proposed layout (`m5-categories`). The hollow ring: in the pie engine (tick-tock-pie-engine#8, merged). Core done for slice count, anchors, states, check items, radio groups and pulls. Sections wait on the menu format (Interface needs). The themed list: not started. Opening the file pie as a hollow ring needs the caller to pass the icon's rectangle: next. |
+| 3. Slice count, anchored verbs, sections and states; the classic list; the hollow ring; categories | Categories: the file, folder and image pies (decisions 3 to 5, 7), and Dolphin's item menu opens as the file pie. The hollow ring: in the pie engine (tick-tock-pie-engine#8). Core done for slice count, anchors, states, check items, radio groups and pulls. Sections wait on the menu format (Interface needs). Not yet: the themed list (rule 2.41), the file pie as a hollow ring over the icon (rule 2.32). |
 | 4. The window pie's model; the menu-bar pie | Model done. **For tick-tock-windows:** see "The window pie model" below. |
-| 5. The dynamic fallback pie | Works for DBusMenu (`ShowMenu`, merged) and for Qt Widgets menus through the Qt bridge (`m5-qtbridge`). |
+| 5. The dynamic fallback pie | Works for DBusMenu (`ShowMenu`) and for Qt Widgets menus through the Qt bridge, session-wide (#16), checked with real Dolphin on the Dell. |
 
 **Exit check (Prompt 9): passes in the lab** (branch `m5-readers`, 2026-11-30), in a headless nested KWin, on Arch with Plasma 6.8.3 (8/8 tests) and Ubuntu 26.04 with Plasma 6.6.7 LTS (7/7):
 
@@ -308,10 +308,14 @@ CMake skeleton with the layer split, the exported package `TickTockContextPies`,
 
 ## Next
 
-1. The Qt bridge: Qt Quick's `Popup.Native` menus (a `QPlatformMenu` of the bridge's own), real KDE apps, keyboard-opened menus.
-2. The menu-bar pie from the appmenu protocol (Alt tapped alone, rule 2.36).
-3. The themed list (rule 2.41), the hollow ring (rule 2.32), the file and folder pies (atlas pp. 65 and 66).
-4. The section and separator fields for the menu format, proposed to tick-tock-pie-engine.
+Items the rules already settle (no decision needed), in order:
+
+1. **The themed list** (rule 2.41): Shift held on a right-click opens a readable menu as the themed list. The per-app and screen-reader settings come with the shell's settings list.
+2. **Keyboard-opened menus** (rule 2.18): the Menu key and Shift+F10 open the pie at the focused item, not at the pointer.
+3. **Qt Quick Controls and Kirigami** through the bridge: `Popup.Native` menus (a `QPlatformMenu` of the bridge's own).
+4. **The file pie as a hollow ring** over the file's icon (rule 2.32): needs the icon's rectangle on screen.
+5. **The menu-bar pie** from the appmenu protocol (Alt tapped alone, rule 2.36).
+6. **Sections and separators** in the menu format, proposed to tick-tock-pie-engine (a shared interface: through the integration session).
 
 ## Open points
 
@@ -322,12 +326,13 @@ CMake skeleton with the layer split, the exported package `TickTockContextPies`,
 5. **Fans do not anchor Copy and Paste**: a fan has no left and right of a hub (interpretation; rule 2.31 speaks of rings).
 6. **Verb roles from English labels** are a fallback only; names and icons come first.
 7. **Where the slot memory is stored** waits on the settings storage decision (plan section 10).
-8. **The Timepiece's tray app pie** (tick-tock-timepiece `src/host/dbusmenu.cpp`) uses ids `m<DBusMenu id>`, which change when the app restarts. It should use this translator once the DBusMenu reader lands here (Interface needs).
-9. **Where KWin's leftover window-menu items go** (Fullscreen, No border, Shortcut, Window rules): still open (plan section 10).
-10. **Where the file actions sit.** The atlas's file pie (p. 65) has eight fixed slices: Open, Open with…, Share, Rename, Move to trash, Info, Copy and Cut. It has no place for service menu actions. For now `ShowFileActions` opens KFileItemActions' own menu as a pie (the dynamic fallback). To decide: where service menus go in the atlas's file pie (for example inside Open with…, or in the themed list).
+8. **The Timepiece's tray app pie** (tick-tock-timepiece `src/host/dbusmenu.cpp`) uses ids `m<DBusMenu id>`, which change when the app restarts. It should use this translator; the DBusMenu reader is in `TickTock::ContextPiesHost` (Interface needs).
+9. *(Settled: decision 5b puts KWin's leftover window-menu items inside the window pie's categories.)*
+10. *(Settled: decisions 3, 4 and 7 put service menu actions into the file pie's categories, the rest in More.)*
 11. **The tray app's pie opens as a ring at the given point.** Rule 2.37's fan from the icon belongs to The Timepiece, which places it.
 12. **The pie opens as if clicked** (the mouse row's node chain), as in the Table, until the input layer reports how it was summoned (tick-tock-table open point 1).
 13. Placeholder names from M0 still stand: package `TickTockContextPies`, target `TickTock::ContextPiesCore`, QML URI `org.ticktock.contextpies`.
+14. **Share…, Favorite and Compress in Dolphin's file pie (needs a decision).** Dolphin's menu has none of them as its own action, and the host cannot run ours there: Share… and Favorite are PLACEHOLDERS with no service behind them, and the bridge sends file names, not URLs. Today they are left out, and the categories fill from Dolphin's and the service menus' actions (Share gets Purpose's or KDE Connect's share actions when installed; Organize gets Ark's Compress). **Recommended default:** keep it so, with Share's and Organize's first app actions as their defaults. For Mark, make Dolphin's **Add to Places** the default where it is offered (folders), since KDE has no file favorites store; a real Favorite waits until one is chosen (for example Baloo tags or a Tick-Tock store).
 
 ## Interface needs
 
