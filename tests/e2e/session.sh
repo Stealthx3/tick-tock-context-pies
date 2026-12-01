@@ -176,6 +176,14 @@ qtbridge)
     ask Dismiss >/dev/null
     waitfor "$h/qt.log" "chose none"
     check dismissed-returns-none "chose none" "$(grep chose "$h/qt.log" | tail -n 1)"
+    # From the keyboard (rule 2.18): the Menu key opens the pie at the focused
+    # item, the app's field at (200, 120), 120 x 40, not at the pointer.
+    "$TT_FAKE" move $((qx + 520)) $((qy + 360)) sleep 300 key 127 sleep 1200
+    check keyboard-opens "boolean true" "$(prop PieOpen)"
+    check keyboard-at-the-focused-item "$((qx + 260)),$((qy + 140))" "$(prop PieCenter)"
+    ask Dismiss >/dev/null
+    waitfor "$h/qt.log" "chose none"
+    sleep 0.5
     # Fallbacks: when the pie cannot open, the app's own menu opens and waits
     # in exec() as always (here until Esc). First a host that refuses, as the
     # engine refuses a menu it cannot read; then no host at all.
@@ -302,7 +310,15 @@ bridgesession)
         # pie (maintainer decision 2026-11-30), its eight categories in place.
         "$TT_FAKE" keydown 29 key 30 keyup 29 sleep 400 key 127 sleep 2000
         check dolphin-file-pie "boolean true" "$(prop PieOpen)"
-        checkmatch dolphin-file-hub "a.txt*" "$(prop Hub)" # the selection, from the view's accessibility
+        # The hub names the selection (from the view's accessibility); read
+        # from the menu, since the pointer may aim a slice and the hub show it.
+        checkmatch dolphin-file-hub '*"id":"file","label":"a.txt"*' "$(prop MenuDocument)"
+        # Opened with the Menu key: at a.txt's icon (rule 2.18), top left in
+        # the view, not at the pointer (still low on the right).
+        center=$(prop PieCenter); info "dolphin keyboard pie at $center, pointer at $((dx + dw * 2 / 3)),$((dy + dh * 4 / 5))"
+        cx=${center%,*}; cy=${center#*,}
+        if [ -n "$center" ] && [ "$cx" -lt $((dx + dw / 2)) ] && [ "$cy" -lt $((dy + dh / 2)) ]; then check dolphin-keyboard-at-the-item ok ok
+        else check dolphin-keyboard-at-the-item "top left half" "$center"; fi
         check dolphin-file-pie-categories "open|share|organize|mark|remove|info|edit|more" "$(prop SliceIds)"
         check dolphin-file-zoom-key file "$(prop ZoomKey)"
         info "dolphin file pie: $(prop Hub) / $(prop Slices) / $(prop SliceAngles)"

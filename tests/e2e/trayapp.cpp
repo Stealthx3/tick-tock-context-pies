@@ -95,6 +95,14 @@ public:
     {
         setWindowTitle(QStringLiteral("TT Qt app"));
         resize(600, 400);
+        // A focused field at a known place, for menus opened from the
+        // keyboard (rule 2.18: at the focused item). Its context menu event
+        // goes on to the window, which runs the menu.
+        auto *field = new QWidget(this);
+        field->setObjectName(QStringLiteral("field"));
+        field->setGeometry(200, 120, 120, 40);
+        field->setFocusPolicy(Qt::StrongFocus);
+        field->setFocus();
     }
     void log(const QByteArray &line) const
     {
