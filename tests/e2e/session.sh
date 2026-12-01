@@ -130,6 +130,26 @@ menu)
     click Open
     waitfor "$h/tray.log" open
     check open-reached-the-app "open" "$(grep -x open "$h/tray.log")"
+    # The shared animation speed (tick-tock-controls' AnimationSpeed, from
+    # ticktockrc): standard is 1, slower 2; ControlsSpeed wins over it.
+    # Written with --notify, as the shell's settings page writes, so it
+    # applies to the running host.
+    sleep 0.5
+    for speed in "standard 1" "slower 2" "faster 0.5"; do
+        set -- $speed
+        if [ "$1" = faster ]; then
+            kwriteconfig6 --file ticktockrc --group Controls --key ControlsSpeed --notify faster
+        else
+            kwriteconfig6 --file ticktockrc --group Animation --key AllEffects --notify "$1"
+        fi
+        sleep 0.3
+        ask ShowMenu "string:$tray" "string:$menu" string:ticktock-test-tray "string:Test element" string:element "int32:$X" "int32:$Y" >/dev/null
+        sleep 0.3
+        check "motion-scale-$1" "double $2" "$(prop MotionScale)"
+        ask Dismiss >/dev/null
+        sleep 0.5
+    done
+    rm -f "$XDG_CONFIG_HOME/ticktockrc"
     ;;
 quickbridge)
     # Qt Quick's native menus (Popup.Native) through the Qt bridge: the

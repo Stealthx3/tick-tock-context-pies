@@ -25,4 +25,18 @@ Window {
         onToggled: (path, checked, actionType, args) => win.host.run(path, actionType, args, true, checked)
         onClosed: win.host.pieClosed()
     }
+
+    // The shared animation speed ([Animation] AllEffects, or [Controls]
+    // ControlsSpeed, in ticktockrc) from tick-tock-controls' host module
+    // org.ticktock.controls.desktop, when it is installed; without it, the
+    // standard speed.
+    Component.onCompleted: {
+        try {
+            const speed = Qt.createQmlObject("import QtQml\nimport org.ticktock.controls.desktop\nQtObject { readonly property real scale: AnimationSpeed.motionScale }",
+                                             win, "AnimationSpeed")
+            cp.motionScale = Qt.binding(() => speed.scale)
+        } catch (e) {
+            console.info("tick-tock-context-pies: no org.ticktock.controls.desktop; the standard animation speed")
+        }
+    }
 }
