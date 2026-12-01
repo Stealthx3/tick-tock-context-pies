@@ -101,19 +101,35 @@ QString dbusLabel(const QString &text)
 /// the view's accessibility selection (Qt's item views, Dolphin's view), and
 /// how many there are: the focus widget's, else the widget under the
 /// pointer's. Nothing when neither is a view with a selection.
-std::pair<QStringList, int> selectionOf(QWidget *widget)
+struct Selection {
+    QStringList names;
+    int count = 0;
+    QRect item; ///< The selected item the menu is for, in the window's coordinates.
+};
+
+Selection selectionOf(QWidget *widget)
 {
     QAccessibleInterface *iface = widget ? QAccessible::queryAccessibleInterface(widget) : nullptr;
     for (int depth = 0; iface && depth < 4; ++depth) {
         if (QAccessibleSelectionInterface *selection = iface->selectionInterface()) {
-            const int count = selection->selectedItemCount();
-            QStringList names;
-            for (int i = 0; i < count && names.size() < MenuExport::maxSelectionNames; ++i) {
+            Selection out;
+            out.count = selection->selectedItemCount();
+            for (int i = 0; i < out.count && out.names.size() < MenuExport::maxSelectionNames; ++i) {
                 if (QAccessibleInterface *item = selection->selectedItem(i)) {
-                    names << item->text(QAccessible::Name);
+                    out.names << item->text(QAccessible::Name);
                 }
             }
-            return {names, count};
+            // The item the menu is for: the current one when it is selected
+            // (the one right-clicked), else the first selected.
+            QAccessibleInterface *item = iface->focusChild();
+            if (!item || item == iface || !item->state().selected) {
+                item = selection->selectedItem(0);
+            }
+            if (item && item->rect().isValid()) {
+                const QRect r = item->rect(); // global, as Qt knows it
+                out.item = QRect(widget->window()->mapFromGlobal(r.topLeft()), r.size());
+            }
+            return out;
         }
         QAccessibleInterface *next = iface->focusChild();
         if (!next || next == iface) {
@@ -124,10 +140,10 @@ std::pair<QStringList, int> selectionOf(QWidget *widget)
     return {};
 }
 
-std::pair<QStringList, int> menuSelection()
+Selection menuSelection()
 {
     auto selection = selectionOf(QApplication::focusWidget());
-    if (selection.second == 0) {
+    if (selection.count == 0) {
         selection = selectionOf(QApplication::widgetAt(QCursor::pos()));
     }
     return selection;
@@ -252,6 +268,9 @@ LayoutItem MenuExport::layoutOf(QMenu *menu, int id, int depth)
         item.properties = propertiesOf(m_actions.value(id));
     } else {
         item.properties[u"children-display"_s] = u"submenu"_s;
+        if (!m_item.isNull()) {
+            item.properties[u"x-ticktock-target"_s] = u"%1,%2,%3,%4"_s.arg(m_item.x()).arg(m_item.y()).arg(m_item.width()).arg(m_item.height());
+        }
         if (!m_anchor.isNull()) {
             // "x,y,width,height": a string, which D-Bus carries as is.
             item.properties[u"x-ticktock-anchor"_s] = u"%1,%2,%3,%4"_s.arg(m_anchor.x()).arg(m_anchor.y()).arg(m_anchor.width()).arg(m_anchor.height());
@@ -397,8 +416,8 @@ void MenuBridge::aboutToShow(QMenu *menu)
     }
 
     auto *exported = new MenuExport(menu, this);
-    const auto [names, count] = menuSelection();
-    exported->setSelection(names, count);
+    const Selection selection = menuSelection();
+    exported->setSelection(selection.names, selection.count, selection.item);
     if (m_keyboardTarget) {
         exported->setAnchor(keyboardAnchor(m_keyboardTarget));
         qCInfo(lcBridge, "tick-tock Qt bridge: opened from the keyboard, at the focused item");

@@ -46,6 +46,16 @@ Item {
         const key = zoomKey === undefined || zoomKey === null ? "" : String(zoomKey)
         return pie.summonJson(json, x, y, PieController.NodeChain, false, false, key)
     }
+    /// Opens the menu document as a hollow ring (rule 2.32) around content
+    /// that stays in view, the rectangle (x, y, width, height): a file's
+    /// icon. The hub's text goes on a plate below the ring, so the opening
+    /// stays a viewport onto the content (PLACEHOLDER, docs/status.md).
+    /// Untyped parameters: from C++ they are QVariants.
+    function openRing(json: string, x, y, width, height, zoomKey): bool {
+        input.forceActiveFocus()
+        const key = zoomKey === undefined || zoomKey === null ? "" : String(zoomKey)
+        return pie.summonRingJson(json, Number(x), Number(y), Number(width), Number(height), true, PieController.NodeChain, false, false, key)
+    }
     function dismiss() {
         pie.dismiss()
     }

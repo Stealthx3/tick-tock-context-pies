@@ -80,6 +80,7 @@ class ContextPieHost : public QObject, protected QDBusContext
     Q_PROPERTY(QString LastAction READ lastAction)
     Q_PROPERTY(QString MenuDocument READ menuDocument)
     Q_PROPERTY(QString PieCenter READ pieCenter)
+    Q_PROPERTY(bool PieHollow READ pieHollow) ///< The first level is a hollow ring (rule 2.32; tests).
     Q_PROPERTY(QString ZoomKey READ zoomKey) ///< The open pie's remembered-zoom key (tests).
 
 public:
@@ -160,16 +161,20 @@ public Q_SLOTS:
             // item's rectangle in its window (x-ticktock-anchor); KWin tells
             // where the caller's window is, and the pie opens on the item.
             setDelayedReply(true);
-            Pending pending{m, o, service, path, message(), ++m_pendingSerial, std::nullopt, 0};
-            const QStringList anchor = node->properties.value(u"x-ticktock-anchor"_s).toString().split(u',');
-            if (anchor.size() == 4) {
-                pending.anchor = QRect(anchor.at(0).toInt(), anchor.at(1).toInt(), anchor.at(2).toInt(), anchor.at(3).toInt());
+            //
+            // The selected item the menu is for (x-ticktock-target), placed
+            // the same way, is what a file pie's hollow ring goes around
+            // (rule 2.32).
+            Pending pending{m, o, service, path, message(), ++m_pendingSerial, std::nullopt, std::nullopt, 0};
+            pending.anchor = rectProperty(node->properties, u"x-ticktock-anchor"_s);
+            pending.target = rectProperty(node->properties, u"x-ticktock-target"_s);
+            if (pending.anchor || pending.target) {
                 if (QDBusConnectionInterface *bus = QDBusConnection::sessionBus().interface()) {
                     pending.pid = bus->servicePid(service).value();
                 }
             }
             m_pending = pending;
-            askPointer(pending.anchor ? pending.pid : 0);
+            askPointer(pending.pid);
             return false; // not sent: the delayed reply is
         }
         if (x < 0 || y < 0) {
@@ -429,7 +434,11 @@ private:
             at = *window + QPoint(p.anchor->x() + p.anchor->width() / 2, p.anchor->y() + p.anchor->height() / 2);
             qInfo("tick-tock-context-pies: opened from the keyboard: at the focused item (%d, %d)", at.x(), at.y());
         }
+        if (p.target && window) {
+            m_content = p.target->translated(*window);
+        }
         const bool ok = openMenu(p.menu, p.options, p.service, p.path, at.x(), at.y());
+        m_content.reset();
         QDBusConnection::sessionBus().send(p.call.createReply(ok));
     }
 
@@ -440,8 +449,25 @@ private:
         QDBusMessage call;
         quint64 serial = 0;
         std::optional<QRect> anchor; ///< Opened from the keyboard: the focused item, in the caller's window.
+        std::optional<QRect> target; ///< The selected item the menu is for, in the caller's window.
         quint32 pid = 0; ///< The caller's process, to find its window.
     };
+    /// While a pending menu opens: its target item on screen.
+    std::optional<QRect> m_content;
+    /// Largest content a hollow ring goes around, as the Table's widget
+    /// rings (rule 2.39). PLACEHOLDER: the documents set no limit for icons
+    /// (docs/status.md, "The file pie as a hollow ring").
+    static constexpr int maxRingContent = 200;
+
+    static std::optional<QRect> rectProperty(const QVariantMap &properties, const QString &name)
+    {
+        const QStringList parts = properties.value(name).toString().split(u',');
+        if (parts.size() != 4) {
+            return std::nullopt;
+        }
+        const QRect r(parts.at(0).toInt(), parts.at(1).toInt(), parts.at(2).toInt(), parts.at(3).toInt());
+        return r.isValid() ? std::optional<QRect>(r) : std::nullopt;
+    }
     std::optional<Pending> m_pending;
     quint64 m_pendingSerial = 0;
     static inline const QString pointerScriptName = u"ticktock-context-pies-pointer"_s;
@@ -462,7 +488,13 @@ private:
         // decision 2026-11-30); everything else as the dynamic pie.
         if (const auto files = fileItemMenu(menu)) {
             qInfo("tick-tock-context-pies: a file menu: the %s pie", files->folder ? "folder" : "file");
-            return openDocument(QString::fromStdString(filePieDocument(*files)), x, y, QLatin1String(zoomKeyFor(*files)));
+            // Over the file's icon, a hollow ring around it (rule 2.32) when
+            // it is small enough; else the full pie.
+            std::optional<QRect> ring;
+            if (m_content && m_content->width() <= maxRingContent && m_content->height() <= maxRingContent) {
+                ring = m_content;
+            }
+            return openDocument(QString::fromStdString(filePieDocument(*files)), x, y, QLatin1String(zoomKeyFor(*files)), ring);
         }
         // Slot memory (rule 2.30), shared with other processes under a lock.
         QString document;
@@ -482,7 +514,7 @@ public:
     /// Opens a finished menu document at (x, y): the window pie and other
     /// case-specific pies that need no translation. `zoomKey`: the pie whose
     /// remembered zoom it opens at (zoomkeys in filepie.h).
-    bool openDocument(const QString &document, int x, int y, const QString &zoomKey)
+    bool openDocument(const QString &document, int x, int y, const QString &zoomKey, std::optional<QRect> ring = std::nullopt)
     {
         m_document = document;
         m_chose = false;
@@ -515,8 +547,15 @@ public:
         QObject *pie = m_window->property("contextPie").value<QObject *>();
         // openMenu's zoomKey is untyped in QML (so a left-out key is not
         // "undefined"), which makes it a QVariant here.
-        if (!QMetaObject::invokeMethod(pie, "openMenu", Q_RETURN_ARG(bool, ok), Q_ARG(QString, m_document), Q_ARG(qreal, x), Q_ARG(qreal, y),
-                                       Q_ARG(QVariant, QVariant(zoomKey)))) {
+        const bool called = ring ? QMetaObject::invokeMethod(pie, "openRing", Q_RETURN_ARG(bool, ok), Q_ARG(QString, m_document), Q_ARG(QVariant, ring->x()),
+                                                             Q_ARG(QVariant, ring->y()), Q_ARG(QVariant, ring->width()), Q_ARG(QVariant, ring->height()),
+                                                             Q_ARG(QVariant, QVariant(zoomKey)))
+                                 : QMetaObject::invokeMethod(pie, "openMenu", Q_RETURN_ARG(bool, ok), Q_ARG(QString, m_document), Q_ARG(qreal, x),
+                                                             Q_ARG(qreal, y), Q_ARG(QVariant, QVariant(zoomKey)));
+        if (ring) {
+            qInfo("tick-tock-context-pies: a hollow ring around (%d, %d, %d x %d)", ring->x(), ring->y(), ring->width(), ring->height());
+        }
+        if (!called) {
             qWarning("tick-tock-context-pies: ContextPie.openMenu could not be called");
         }
         // Test only (e2e qtbridge): refuse every pie, as the engine refuses a
@@ -588,6 +627,12 @@ private:
                        .arg(m.value(u"enabled"_s).toBool() ? QString() : u" dim"_s);
         }
         return out.join(u'|');
+    }
+    bool pieHollow() const
+    {
+        QObject *pie = pieController();
+        const QVariantList levels = pie ? pie->property("levels").toList() : QVariantList();
+        return !levels.isEmpty() && levels.first().toMap().value(u"hollow"_s).toBool();
     }
     QString zoomKey() const
     {

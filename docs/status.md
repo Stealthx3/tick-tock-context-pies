@@ -25,6 +25,15 @@ Brief: Prompt 9 of `tick-tock-shell/docs/handoff/starting-prompts.md`, with task
 
 The tests run only when the container has the render node (Lab finding below). Plasma-free build: 3/3.
 
+## The file pie as a hollow ring (rule 2.32): branch `m5-file-ring`
+
+- Over a file's icon, the file pie (and the folder pie) opens as a hollow ring around it, from a right-click or the Menu key. The bridge sends the selected item the menu is for (the current item when it is selected, else the first selected) as the DBusMenu root's `x-ticktock-target`, in its window; the host places it with the window KWin reports and calls `ContextPie.openRing()` (the engine's `summonRingJson`).
+- Checked on the Dell with real Dolphin: a right-click on a.txt's icon and the Menu key both open the ring around it (`dolphin-right-click-hollow-ring`, `dolphin-file-hollow-ring`); as a ring, the categories keep their places near the screen's edge.
+- **PLACEHOLDERS (need a decision):**
+  - **Largest content for a ring: 200 by 200 px**, as the Table's widget rings (rule 2.39); larger items (a wide row in Dolphin's details view) get the full pie. Recommended default: keep 200 px; for rows, a ring around the row's icon would need the icon's own rectangle, which accessibility does not give.
+  - **The hub's text on a plate below the ring** (as plate p. 123 for widgets), so the opening stays a viewport onto the icon. Recommended default: keep the plate.
+- **Seen:** a ring around an icon next to the screen's top edge runs off the screen; keeping it on screen is the engine's open edge question (its docs/zoom.md, "Limits").
+
 ## Keyboard-opened menus at the focused item (rule 2.18): branch `m5-keyboard-menus`
 
 - The Menu key and Shift+F10 open the pie on the focused item, not at the pointer. The bridge sends, as the DBusMenu root's `x-ticktock-anchor`, the text caret when the widget takes text, else the focused accessible item (an item view's current item), else the view's first selected item, else the widget, in its window's coordinates. The host asks KWin where the caller's window is (by process id, the active window first) and opens the pie on the item's middle.

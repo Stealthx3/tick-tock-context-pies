@@ -78,11 +78,15 @@ public:
     }
     /// What the menu was opened on: the selected items' names (at most
     /// maxSelectionNames) and how many are selected. The root carries them
-    /// as x-ticktock-selection and x-ticktock-selection-count.
-    void setSelection(const QStringList &names, int count)
+    /// as x-ticktock-selection and x-ticktock-selection-count. `item`: the
+    /// selected item the menu is for (the current one, else the first), in
+    /// the window's coordinates, sent as x-ticktock-target
+    /// ("x,y,width,height"), for a hollow ring around it (rule 2.32).
+    void setSelection(const QStringList &names, int count, const QRect &item)
     {
         m_selection = names;
         m_selectionCount = count;
+        m_item = item;
     }
     static constexpr int maxSelectionNames = 20;
     /// Opened from the keyboard (rule 2.18): the focused item or text caret
@@ -114,6 +118,7 @@ private:
     QPointer<QMenu> m_menu;
     QStringList m_selection;
     QRect m_anchor;
+    QRect m_item;
     int m_selectionCount = 0;
     QHash<int, QPointer<QAction>> m_actions;
     QHash<QAction *, int> m_ids;
