@@ -172,8 +172,9 @@ double slotAngle(std::size_t index, std::size_t count);
 
 /// A category's items (maintainer decision 2026-11-30, docs/decisions.md 3):
 /// its default action `first` in the slot nearest `direction` (the category
-/// slice's own direction), so a straight stroke through the category reaches
-/// it, and the others in order clockwise in the rest. Past eight, or with one
+/// slice's own direction), so after the click or release that opens the
+/// category, aiming straight on reaches it; the others in order clockwise in
+/// the rest. Past eight, or with one
 /// item, the order is left as it is.
 std::vector<Slice> defaultToward(Slice first, std::vector<Slice> rest, double direction);
 

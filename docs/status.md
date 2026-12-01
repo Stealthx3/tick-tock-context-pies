@@ -90,11 +90,11 @@ The tests run only when the container has the render node (Lab finding below). P
   - A pie closed by another one hides its surface, which releases the layer surface's exclusive keyboard. Nothing reopens.
 - **Tests:** e2e `qtbridge`, checks `one-pie-*`: with the app's menu open, the file pie opens over it, the app's `exec()` returns none, and the file pie stays open. 18 of 18 pass against the engine's main (ac3e412). Against tick-tock-pie-engine#35's branch, every check passes, the `one-pie-*` ones included, except a flake in e2e `menu` (Known flake below).
 
-### Known flake: e2e `menu`, `motion-scale-faster`
+### Former flake: e2e `menu`, `motion-scale-faster` (fixed by tick-tock-controls#27)
 
-- **What fails:** in about one run in three to five, the running host doesn't pick up `kwriteconfig6 --notify --group Controls --key ControlsSpeed faster`, written a second after `[Animation] AllEffects=slower`. After 3 s it still reads 2.
-- **Where it happened:** against tick-tock-pie-engine#35's branch. Against the engine's main it was seen once, before the test waited for the value.
-- **Likely cause:** an update the controls' `AnimationSpeed` misses or gets late (KConfigWatcher), not this host. It was reported to the integration session for tick-tock-controls. The check stays as it is, so the flake stays visible.
+- **What it was:** in about one run in three, the running host missed `[Controls] ControlsSpeed=faster` written with notify.
+- **The fix:** tick-tock-controls#27 hardened `AnimationSpeed`. It reloads on any change and has a file watcher as backup.
+- **Since then:** 5 of 5 runs pass (lab, controls 77e81e7, engine f31d5bb).
 
 ## Remembered zoom keys (tick-tock-pie-engine#10): branch `m5-zoom-keys`
 
@@ -181,10 +181,10 @@ The maintainer's words: "replace single-action slices with sub-menu categorized 
 **Shared principles**
 - Slices keep fixed places (rules 2.28, 2.30). A category no target of that kind can use stays in its slot, dimmed.
 - The anchored verbs keep their directions at category level (rule 2.31): the default category at the top, destructive at the bottom, and the category holding Copy on the left.
-- **A category's default action stays one quick stroke:** inside each category, its default action sits in the same direction as the category slice. A straight stroke through the category reaches it: in a node chain the category opens where the stroke is and the stroke goes on the same way; in child rings the default is the slice in line with the category.
+- **A category's default action stays in line:** inside each category, its default action sits in the same direction as the category slice. Under the maintainer's navigation rule (tick-tock-pie-engine#39), movement alone never activates a slice, except controls and pull slices. So a category opens with a click or a release on it, as a new pie where that happened, and its default is one aim straight on and one more click or release away. This replaces decision 3's "one straight stroke".
 - The app's own actions go into the category they belong to. This uses the action's name (KIO's `openwith`), then the words of its submenu or label and its icon: Compress or Extract → Organize, Send or Share → Share, Tags or Activities → Mark, Delete or Shred → Remove, Checksum or Properties → Info, Rotate or Convert → Edit. A submenu that fits nowhere as a whole has its items sorted one by one. What fits no category goes into More. PLACEHOLDER: English words, for service menus that carry nothing better.
 
-**The file pie and the folder pie (built, `src/core/filepie.h`):** eight categories, clockwise from the top. **Default** is the action a straight stroke reaches.
+**The file pie and the folder pie (built, `src/core/filepie.h`):** eight categories, clockwise from the top. **Default** is the action in line with its category, one aim and one click or release after the category opens.
 
 | Slot | Category | Default | Also inside |
 |---|---|---|---|
@@ -210,7 +210,7 @@ The maintainer's words: "replace single-action slices with sub-menu categorized 
   - Names and icons are placeholders.
 
 **Draft for the artbook (atlas p. 65, File pie; p. 66 likewise):**
-> **File pie.** Opens on a file, in a file manager, a dialog or on the Table; a hollow ring around the file's icon. Eight categories, clockwise from the top: Open, Share, Organize, Mark, Remove, Info, Edit and More. Each opens its actions with the default in line, so one straight stroke runs it: Open opens the file, Share opens share targets, Organize moves it, Mark makes it a favorite, Remove moves it to the trash (pulled past the rim), Info shows its properties and Edit copies it. The app's own actions, such as service menus, join the category they belong to; More holds the rest.
+> **File pie.** Opens on a file, in a file manager, a dialog or on the Table; a hollow ring around the file's icon. Eight categories, clockwise from the top: Open, Share, Organize, Mark, Remove, Info, Edit and More. Each opens its actions with the default in line, so after the category opens, aiming straight on and one click runs it: Open opens the file, Share opens share targets, Organize moves it, Mark makes it a favorite, Remove moves it to the trash (pulled past the rim), Info shows its properties and Edit copies it. The app's own actions, such as service menus, join the category they belong to; More holds the rest.
 
 **The file pie's layout is approved** (maintainer decision 2026-11-30, `docs/decisions.md` 4). It keeps its PLACEHOLDER marks until the artbook prints it.
 

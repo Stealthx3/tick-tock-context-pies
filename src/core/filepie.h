@@ -11,8 +11,10 @@
 // Organize, Mark, Remove, Info, Edit, More. The default category (Open) is at
 // the top, destructive (Remove) at the bottom, Edit (which holds Copy) on the
 // left (rule 2.31). Inside a category, its default action sits in the same
-// direction as the category slice, so one straight stroke through the
-// category reaches it (the default stays one quick stroke). What a target
+// direction as the category slice, so once the category opens (a click or
+// a release on it: movement alone activates nothing, tick-tock-pie-engine
+// #39) the default is one aim straight on and one more click or release
+// away. What a target
 // cannot do stays dimmed in its place (rules 2.28, 2.30); a category with
 // nothing it can do is dimmed as a whole. The app's own actions
 // (KFileItemActions: Open with… and service menus) go into the category they
