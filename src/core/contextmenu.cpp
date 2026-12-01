@@ -377,6 +377,14 @@ std::vector<Slice> place(std::vector<Entry> entries, const TranslateOptions &o, 
 
 std::vector<Slice> translateLevel(const std::vector<SourceItem> &items, const SourceMenu &menu, const TranslateOptions &o, const std::string &path, bool anchor)
 {
+    if (o.appOrder) {
+        // The classic list: what the app shows, as it orders it.
+        std::vector<SourceItem> shown;
+        std::copy_if(items.begin(), items.end(), std::back_inserter(shown), [](const SourceItem &i) {
+            return i.visible;
+        });
+        return place(entriesOf(shown, menu, o, path), o, false);
+    }
     return place(withMemory(entriesOf(items, menu, o, path), o, path), o, anchor);
 }
 

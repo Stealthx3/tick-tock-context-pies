@@ -278,6 +278,37 @@ void menuBar()
 }
 } // namespace
 
+// The themed classic list (rule 2.41; decision 2026-12-01, docs/decisions.md
+// 16): the app's own menu, every level in its order, nothing anchored,
+// nothing remembered, hidden items left out.
+void classicList()
+{
+    SourceMenu m;
+    m.actionType = "test";
+    SourceItem open = item("Open");
+    open.role = Role::Default;
+    SourceItem trash = item("Move to Trash");
+    trash.icon = "user-trash";
+    SourceItem hidden = item("Hidden");
+    hidden.visible = false;
+    SourceItem sub = item("More");
+    sub.children = {item("Paste", {}, "edit_paste"), item("Zed"), item("Copy")};
+    m.items = {item("Copy"), item("Rename"), hidden, trash, open, sub};
+    SlotMemory memory;
+    TranslateOptions o;
+    o.app = "org.example.files";
+    o.memory = &memory;
+    o.appOrder = true;
+    const Slice list = translate(m, o);
+    CHECK((ids(list) == std::vector<std::string>{"action:copy", "action:rename", "action:move-to-trash", "action:open", "action:more"}));
+    CHECK((ids(list.items[4]) == std::vector<std::string>{"action:edit-paste", "action:zed", "action:copy"}));
+    CHECK(memory.level("org.example.files||").empty()); // nothing remembered
+    CHECK(engineAccepts(toMenuDocument(list)));
+    // The same menu as a pie anchors and remembers.
+    o.appOrder = false;
+    CHECK(ids(translate(m, o)) != ids(list));
+}
+
 int main()
 {
     mnemonicsAndKeys();
@@ -287,6 +318,7 @@ int main()
     slicesKeepTheirPlaces();
     unlabelledItems();
     menuBar();
+    classicList();
     if (failures) {
         std::fprintf(stderr, "%d check(s) failed\n", failures);
         return 1;

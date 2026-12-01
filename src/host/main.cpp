@@ -622,6 +622,15 @@ private:
         if (menu.items.empty()) {
             return false;
         }
+        // The themed classic list (rule 2.41): the app's own menu, its items
+        // in its own order, never the file pie's categories (maintainer
+        // decision 2026-12-01, docs/decisions.md 16); nothing anchored or
+        // remembered, so the slot memory is not touched.
+        if (m_listForm || classicListSettings().systemWide) {
+            options.appOrder = true;
+            return openDocument(QString::fromStdString(toMenuDocument(translate(menu, options))), x, y, QLatin1String(zoomkeys::Context), std::nullopt,
+                                true, m_listHeld);
+        }
         // A file manager's item menu (Dolphin's, over the Qt bridge) opens as
         // the file pie, filled with the app's own actions (maintainer
         // decision 2026-11-30); everything else as the dynamic pie.
@@ -629,12 +638,11 @@ private:
             qInfo("tick-tock-context-pies: a file menu: the %s pie", files->folder ? "folder" : "file");
             // Over the file's icon, a hollow ring around it (rule 2.32) when
             // it is small enough; else the full pie.
-            // As the list, beside the pointer instead (the List form has no ring).
             std::optional<QRect> ring;
-            if (!m_listForm && m_content && m_content->width() <= maxRingContent && m_content->height() <= maxRingContent) {
+            if (m_content && m_content->width() <= maxRingContent && m_content->height() <= maxRingContent) {
                 ring = m_content;
             }
-            return openDocument(QString::fromStdString(filePieDocument(*files)), x, y, QLatin1String(zoomKeyFor(*files)), ring, m_listForm, m_listHeld);
+            return openDocument(QString::fromStdString(filePieDocument(*files)), x, y, QLatin1String(zoomKeyFor(*files)), ring);
         }
         // Slot memory (rule 2.30), shared with other processes under a lock.
         QString document;
@@ -647,7 +655,7 @@ private:
             options.memory = nullptr;
             document = QString::fromStdString(toMenuDocument(translate(menu, options)));
         }
-        return openDocument(document, x, y, QLatin1String(zoomkeys::Context), std::nullopt, m_listForm, m_listHeld);
+        return openDocument(document, x, y, QLatin1String(zoomkeys::Context));
     }
 
 public:

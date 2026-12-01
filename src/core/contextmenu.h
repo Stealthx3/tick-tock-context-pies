@@ -132,6 +132,10 @@ struct TranslateOptions {
     /// false for a menu bar's first level: one slice per menu in the app's
     /// order, no anchored verbs (rule 2.36).
     bool anchorFirstLevel = true;
+    /// The themed classic list (rule 2.41): the app's own menu, every level
+    /// in the app's order, nothing anchored or remembered, hidden items left
+    /// out (maintainer decision 2026-12-01, docs/decisions.md 16).
+    bool appOrder = false;
     /// Where positions are remembered across uses; null: this opening only.
     SlotMemory *memory = nullptr;
 };
