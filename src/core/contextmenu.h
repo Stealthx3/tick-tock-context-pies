@@ -82,6 +82,13 @@ struct SourceItem {
 struct SourceMenu {
     std::string title; ///< What the pie was opened on: the hub's label (rule 2.19).
     std::string description; ///< The hub's metadata line, such as the tray app's status.
+    /// What the menu was opened on, when the app says: the names of the
+    /// selected items (the Qt bridge reads them from the focused view's
+    /// accessibility selection; DBusMenu's root property x-ticktock-selection).
+    std::vector<std::string> selection;
+    /// How many items are selected (x-ticktock-selection-count); `selection`
+    /// may hold only the first of them. 0: selection.size().
+    std::size_t selectionCount = 0;
     std::string actionType; ///< Every leaf's action type, e.g. "dbusmenu.event".
     std::map<std::string, std::string> actionArgs; ///< Given to every leaf, with "action" (the key) and "ref" added.
     std::vector<SourceItem> items;

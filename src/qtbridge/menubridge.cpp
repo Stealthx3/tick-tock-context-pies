@@ -5,7 +5,9 @@
 
 #include <QAction>
 #include <QActionGroup>
+#include <QAccessible>
 #include <QApplication>
+#include <QCursor>
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
 #include <QDBusMetaType>
@@ -93,6 +95,42 @@ QString dbusLabel(const QString &text)
     return out;
 }
 
+/// The names of the items selected in the view the menu is for, read from
+/// the view's accessibility selection (Qt's item views, Dolphin's view), and
+/// how many there are: the focus widget's, else the widget under the
+/// pointer's. Nothing when neither is a view with a selection.
+std::pair<QStringList, int> selectionOf(QWidget *widget)
+{
+    QAccessibleInterface *iface = widget ? QAccessible::queryAccessibleInterface(widget) : nullptr;
+    for (int depth = 0; iface && depth < 4; ++depth) {
+        if (QAccessibleSelectionInterface *selection = iface->selectionInterface()) {
+            const int count = selection->selectedItemCount();
+            QStringList names;
+            for (int i = 0; i < count && names.size() < MenuExport::maxSelectionNames; ++i) {
+                if (QAccessibleInterface *item = selection->selectedItem(i)) {
+                    names << item->text(QAccessible::Name);
+                }
+            }
+            return {names, count};
+        }
+        QAccessibleInterface *next = iface->focusChild();
+        if (!next || next == iface) {
+            break;
+        }
+        iface = next;
+    }
+    return {};
+}
+
+std::pair<QStringList, int> menuSelection()
+{
+    auto selection = selectionOf(QApplication::focusWidget());
+    if (selection.second == 0) {
+        selection = selectionOf(QApplication::widgetAt(QCursor::pos()));
+    }
+    return selection;
+}
+
 bool hostPresent()
 {
     QDBusConnectionInterface *bus = QDBusConnection::sessionBus().interface();
@@ -174,6 +212,10 @@ LayoutItem MenuExport::layoutOf(QMenu *menu, int id, int depth)
         item.properties = propertiesOf(m_actions.value(id));
     } else {
         item.properties[u"children-display"_s] = u"submenu"_s;
+        if (m_selectionCount > 0) {
+            item.properties[u"x-ticktock-selection"_s] = m_selection;
+            item.properties[u"x-ticktock-selection-count"_s] = m_selectionCount;
+        }
     }
     if (!menu || depth == 0) {
         return item;
@@ -297,6 +339,8 @@ void MenuBridge::aboutToShow(QMenu *menu)
     }
 
     auto *exported = new MenuExport(menu, this);
+    const auto [names, count] = menuSelection();
+    exported->setSelection(names, count);
     const QString path = u"/org/ticktock/qtbridge/menu%1"_s.arg(++m_count);
     QDBusConnection bus = QDBusConnection::sessionBus();
     bus.registerObject(path, exported, QDBusConnection::ExportAllSlots | QDBusConnection::ExportAllProperties | QDBusConnection::ExportScriptableSignals);

@@ -220,8 +220,20 @@ std::optional<FileTarget> fileItemMenu(const SourceMenu &menu)
         return std::nullopt;
     }
     FileTarget t;
-    t.title = menu.title;
-    t.description = menu.description;
+    // The hub names the files when the app says which they are (rule 2.19),
+    // with the window (Dolphin's: the folder) as its metadata line.
+    // PLACEHOLDER wording for several: "N items".
+    const std::size_t count = std::max(menu.selectionCount, menu.selection.size());
+    if (count == 1 && !menu.selection.empty()) {
+        t.title = menu.selection.front();
+        t.description = menu.title;
+    } else if (count > 1) {
+        t.title = std::to_string(count) + " items";
+        t.description = menu.title;
+    } else {
+        t.title = menu.title;
+        t.description = menu.description;
+    }
     t.folder = folder;
     // Plasma offers Set as Wallpaper only for images.
     t.image = !folder && std::any_of(menu.items.begin(), menu.items.end(), [](const SourceItem &i) {

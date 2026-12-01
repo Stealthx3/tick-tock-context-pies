@@ -74,6 +74,15 @@ public:
     {
         return m_menu;
     }
+    /// What the menu was opened on: the selected items' names (at most
+    /// maxSelectionNames) and how many are selected. The root carries them
+    /// as x-ticktock-selection and x-ticktock-selection-count.
+    void setSelection(const QStringList &names, int count)
+    {
+        m_selection = names;
+        m_selectionCount = count;
+    }
+    static constexpr int maxSelectionNames = 20;
 
 public Q_SLOTS:
     uint GetLayout(int parentId, int recursionDepth, const QStringList &propertyNames, ticktock::qtbridge::LayoutItem &layout);
@@ -94,6 +103,8 @@ private:
     int idFor(QAction *action);
 
     QPointer<QMenu> m_menu;
+    QStringList m_selection;
+    int m_selectionCount = 0;
     QHash<int, QPointer<QAction>> m_actions;
     QHash<QAction *, int> m_ids;
     int m_nextId = 1;

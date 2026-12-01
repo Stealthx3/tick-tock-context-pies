@@ -41,7 +41,7 @@ The tests run only when the container has the render node (Lab finding below). P
 - **Folders:** the folder variant: Open in new window is Open's default (Dolphin has no plain Open on a folder), Open in new tab beside it; Paste into in Edit.
 - **Checked on the Dell** (Ubuntu, Plasma 6.7, real Dolphin, `e2e.bridgesession`): the view's background still opens the dynamic pie; a file (selected, then the Menu key) opens the file pie with `open@0 share@45 organize@90 mark@135 remove@180 info@225 edit@270 more@315`. Core tests cover an image menu, a folder menu and the background menu.
 - **Open points:**
-  - **The hub** shows Dolphin's window title (the folder), not the file's name: the bridge does not know which files the menu is for. PLACEHOLDER until the bridge can pass them (for example a Dolphin merge request that names them on the menu).
+  - **The hub** names the file (branch `m5-file-hub`): the Qt bridge reads the selected items' names from the focused view's accessibility selection (`QAccessibleSelectionInterface`, which Dolphin's view and Qt's item views have; else the widget under the pointer) and sends them on the DBusMenu root as `x-ticktock-selection` (at most 20 names) and `x-ticktock-selection-count`. The hub is the name, or "N items" for several (PLACEHOLDER wording), with the window's title (Dolphin's folder) as its metadata line. With no selection the window's title stays the hub. Checked on the Dell with real Dolphin: hub `a.txt · files`. The dynamic pie keeps the window's title.
   - **Icons** fall back to Breeze until the artbook's glyphs exist (expected).
   - **Other file managers and file dialogs** are recognized only when they use the same action names (KStandardAction's `edit_copy`, `renamefile`, `movetotrash`, `deletefile`).
 
