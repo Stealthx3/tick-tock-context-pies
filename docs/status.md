@@ -88,7 +88,13 @@ The tests run only when the container has the render node (Lab finding below). P
   - `ContextPieSurface` tells the host which surface closed (`pieClosed(surface)`). A surface the host already put away for a newer pie closes late and changes nothing, so it can no longer hide the new pie.
   - Opening a new pie over one still open closes the old one as a dismissal (`closeSurface()`). Its app hears "closed", so a `QMenu::exec()` waiting on it returns none. Before this, it waited.
   - A pie closed by another one hides its surface, which releases the layer surface's exclusive keyboard. Nothing reopens.
-- **Tests:** e2e `qtbridge`, checks `one-pie-*`: with the app's menu open, the file pie opens over it, the app's `exec()` returns none, and the file pie stays open. 18 of 18 pass against the engine's main, and the same with tick-tock-pie-engine#35's branch.
+- **Tests:** e2e `qtbridge`, checks `one-pie-*`: with the app's menu open, the file pie opens over it, the app's `exec()` returns none, and the file pie stays open. 18 of 18 pass against the engine's main (ac3e412). Against tick-tock-pie-engine#35's branch, every check passes, the `one-pie-*` ones included, except a flake in e2e `menu` (Known flake below).
+
+### Known flake: e2e `menu`, `motion-scale-faster`
+
+- **What fails:** in about one run in three to five, the running host doesn't pick up `kwriteconfig6 --notify --group Controls --key ControlsSpeed faster`, written a second after `[Animation] AllEffects=slower`. After 3 s it still reads 2.
+- **Where it happened:** against tick-tock-pie-engine#35's branch. Against the engine's main it was seen once, before the test waited for the value.
+- **Likely cause:** an update the controls' `AnimationSpeed` misses or gets late (KConfigWatcher), not this host. It was reported to the integration session for tick-tock-controls. The check stays as it is, so the flake stays visible.
 
 ## Remembered zoom keys (tick-tock-pie-engine#10): branch `m5-zoom-keys`
 
