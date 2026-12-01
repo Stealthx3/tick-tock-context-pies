@@ -103,3 +103,23 @@ elseif(TICKTOCK_BUILD_HOST)
     message(STATUS "tick-tock-context-pies: the end-to-end tests need kwin_wayland, KF6StatusNotifierItem, plasma-wayland-protocols, "
         "the org.ticktock.pieengine, org.ticktock.controls, org.ticktock.input and org.ticktock.themes QML modules and the input matrix; skipped")
 endif()
+
+# ContextPie in QML (tests/qml), offscreen: it needs the same QML modules.
+find_package(Qt6 ${QT_MIN_VERSION} QUIET COMPONENTS QuickTest)
+if(TARGET Qt6::QuickTest AND TARGET TickTockContextPiesQml
+   AND (TARGET TickTockPieEngineQml OR TICKTOCK_PIEENGINE_QML_DIR) AND (TARGET TickTockControlsQml OR TICKTOCK_CONTROLS_QML_DIR)
+   AND (TARGET TickTockInputQml OR TICKTOCK_INPUT_QML_DIR) AND (TARGET TickTockThemesQml OR TICKTOCK_THEMES_QML_DIR))
+    add_executable(contextpies_qml_test contextpie_qmltest.cpp)
+    target_link_libraries(contextpies_qml_test PRIVATE Qt6::QuickTest Qt6::Quick)
+    set(_imports "")
+    string(REPLACE ":" ";" _qml_dirs "${_qml_path}")
+    foreach(_d ${_qml_dirs})
+        list(APPEND _imports -import "${_d}")
+    endforeach()
+    add_test(NAME tick-tock-context-pies.renderer.contextpie
+        COMMAND contextpies_qml_test -input "${CMAKE_CURRENT_SOURCE_DIR}/qml" ${_imports})
+    # Offscreen, with its own config folder: the remembered zoom never
+    # touches a real ticktockrc.
+    set_tests_properties(tick-tock-context-pies.renderer.contextpie PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;XDG_CONFIG_HOME=${CMAKE_CURRENT_BINARY_DIR}/qmltest-config")
+endif()
