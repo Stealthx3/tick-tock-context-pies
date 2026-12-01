@@ -24,6 +24,7 @@
 #include <classiclist.h>
 #include <slotmemory.h>
 #include <filepie.h>
+#include <linkpie.h>
 #include <textpie.h>
 #include <windowpie.h>
 
@@ -659,6 +660,14 @@ private:
                 ring = m_content;
             }
             return openDocument(QString::fromStdString(filePieDocument(*files)), x, y, QLatin1String(zoomKeyFor(*files)), ring);
+        }
+        // A menu for a link opens as the link pie (atlas p. 68, approved
+        // 2026-12-01): its own kind of target, five categories. It comes
+        // before the text pie, since a text view's menu on a link has the
+        // text actions too.
+        if (const auto link = linkItemMenu(menu)) {
+            qInfo("tick-tock-context-pies: a link menu: the link pie");
+            return openDocument(QString::fromStdString(linkPieDocument(*link)), x, y, QLatin1String(zoomkeys::Link));
         }
         // A text widget's menu opens as the text-selection pie (atlas p. 67,
         // approved 2026-12-01), filled with the app's own actions; around

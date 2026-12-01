@@ -299,6 +299,20 @@ qtbridge)
     checkmatch text-pie-copy-ran "dbusmenu.event *edit-copy*" "$(prop LastAction)"
     ask Dismiss >/dev/null
     sleep 0.8
+    # A link (atlas p. 68): the app's text browser at (300, 290) shows "a
+    # link" at 24 pt; a right-click on it opens QTextBrowser's own menu as the
+    # link pie, five categories. Copy opens on a click, Copy Link Location
+    # runs on a second.
+    "$TT_FAKE" move $((qx + 325)) $((qy + 318)) sleep 200 click right sleep 1500
+    check link-pie-opens "boolean true" "$(prop PieOpen)"
+    check link-pie-categories "Open|Share|Save|More|Copy" "$(prop Slices)"
+    check link-pie-zoom-key link "$(prop ZoomKey)"
+    click Copy
+    info "link copy level: $(prop Slices)"
+    click "Copy Link Location"
+    checkmatch link-pie-copy-ran "dbusmenu.event *link*" "$(prop LastAction)"
+    ask Dismiss >/dev/null
+    sleep 0.8
     # The settings (ticktockrc [ContextMenus], decision 45/18): this app in
     # ListApps (its desktop file id, with or without ".desktop"), or
     # Style=list, open a plain right-click as the list; another app listed
