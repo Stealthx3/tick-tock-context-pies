@@ -15,6 +15,8 @@
 #          the service menu runs it; a second opening keeps the places.
 #   menu   the dynamic fallback pie (task 5): any element's own DBusMenu,
 #          here the same tray app's menu through ShowMenu.
+#   ungroup  the window pie's Ungroup follows tick-tock-windows' Grouped(s) → b
+#          (a stand-in service): enabled for a grouped window, else dimmed.
 #   qtbridge  the Qt platform theme bridge (prototype): a Qt Widgets app's
 #          QMenu::exec() context menu opens as a pie at the pointer, with ids
 #          from object names and a late submenu; choosing returns the action

@@ -57,7 +57,7 @@ A category with nothing it can do dims as a whole, in its place. A chosen item's
 | 1:30 | `other-screen` | Other screen | leaf with one other screen; a submenu `screen:<name>` with several | `window.to-screen` | `screen` | no other screen |
 | 3 | `next-desktop` | Next desktop | leaf | `window.to-desktop` | `desktop`: the next desktop's id | last desktop, on all desktops, or `!canChangeDesktop` |
 | 4:30 | `new-desktop` | New desktop | leaf | `window.to-new-desktop` | | `!canCreateDesktop`, or as above |
-| 6 | `ungroup` | Ungroup | leaf | `window.ungroup` | | `!grouped` |
+| 6 | `ungroup` | Ungroup | leaf | `window.ungroup` | | `!grouped` (the title bar's pie asks tick-tock-windows' `Grouped(s) → b`) |
 | 7:30 | `group-with` | Group with… | leaf | `window.group-with` | | `!canGroup` |
 | 9 | `previous-desktop` | Previous desktop | leaf | `window.to-desktop` | `desktop`: the previous desktop's id | first desktop, or as Next |
 | 10:30 | `choose-desktop` | Choose desktop… | submenu: `desktop:<id>` per desktop, in the window manager's order (a reel past eight); the current one dimmed | `window.to-desktop` | `desktop` | no desktops |
