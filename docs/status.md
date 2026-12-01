@@ -32,7 +32,7 @@ The tests run only when the container has the render node (Lab finding below). P
 - **PLACEHOLDERS (kept by decision 35 of 2026-12-01; they stay marked until the artbook prints them):**
   - **Largest content for a ring: 200 by 200 px**, as the Table's widget rings (rule 2.39); larger items (a wide row in Dolphin's details view) get the full pie. Recommended default: keep 200 px; for rows, a ring around the row's icon would need the icon's own rectangle, which accessibility does not give.
   - **The hub's text on a plate below the ring** (as plate p. 123 for widgets), so the opening stays a viewport onto the icon. Recommended default: keep the plate.
-- **Seen:** a ring around an icon next to the screen's top edge runs off the screen. **Decision 36 (2026-12-01):** the ring shifts to fit on screen, even though it is then off-centre on the icon. The pie engine is building the shift; this project consumes it once it is on the engine's main branch (not yet, 2026-12-01).
+- **Near an edge (decision 36 of 2026-12-01):** a ring around an icon next to a screen edge shifts until it fits on screen, even though it is then no longer centred on the icon; child rings follow it. The pie engine does this (tick-tock-pie-engine#27, every edge alike), so nothing changes in this project's calls. Test: `host.pieinvoke`, where an icon at the top edge gets a ring whose top is on screen, level with the icon left to right.
 
 ## Keyboard-opened menus at the focused item (rule 2.18): branch `m5-keyboard-menus`
 
