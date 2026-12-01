@@ -25,4 +25,13 @@ qt_add_resources(tick-tock-context-pies contextpieshost_qml
     FILES ContextPieSurface.qml)
 target_link_libraries(tick-tock-context-pies PRIVATE
     TickTock::ContextPiesHost Qt6::Quick Qt6::Qml LayerShellQt::Interface KF6::KIOWidgets KF6::KIOCore KF6::KIOGui KF6::ConfigGui)
+# The menu-bar pie (ShowMenuBar) reads the windows' app menus through
+# Plasma's task manager library (the appmenu protocol); without it, no window
+# has a menu bar.
+if(TARGET PW::LibTaskManager)
+    target_link_libraries(tick-tock-context-pies PRIVATE PW::LibTaskManager)
+    target_compile_definitions(tick-tock-context-pies PRIVATE TICKTOCK_HAVE_TASKMANAGER=1)
+else()
+    message(STATUS "tick-tock-context-pies: no LibTaskManager; ShowMenuBar finds no menu bars")
+endif()
 install(TARGETS tick-tock-context-pies ${KDE_INSTALL_TARGETS_DEFAULT_ARGS})
