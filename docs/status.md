@@ -29,6 +29,7 @@ The tests run only when the container has the render node (Lab finding below). P
 
 - Every summon passes a zoom key (`zoomkeys` in `src/core/filepie.h`, `zoomKeyFor()`): `file`, `folder`, `image`, `context` (the dynamic pie and tray menus) and `window` (the title bar's window pie). So each pie remembers its own size per device, and `ticktockrc` never fills with `file:<path>`-style entries.
 - `ContextPie.openMenu(json, x, y, zoomKey)`; the host's test property `ZoomKey` reads the controller's `activeZoomKey`.
+- **Fixed (branch `m5-zoomkey-default`):** `openMenu(json, x, y)` with no key, or with `undefined` or `null`, passes "", so the controller's own `zoomKey` applies. Before, the key arrived as the string "undefined" and the pie lost its stored zoom. Test: `renderer.contextpie` (`tests/qml`, Qt Quick Test, offscreen, its own config folder), which fails without the fix.
 - Tests: `core.filepie` (the keys for file, folder and image targets, Dolphin's image and folder menus); the e2e cases `menu`, `files`, `titlebar`, `titlebarscript` and `bridgesession` check the open pie's key.
 
 ## Dolphin's file menu opens as the file pie (maintainer decision 2026-11-30): branch `m5-dolphin-file-pie`

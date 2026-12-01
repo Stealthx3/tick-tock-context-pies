@@ -37,10 +37,12 @@ Item {
     /// `zoomKey` names the pie whose remembered zoom it opens at and keeps
     /// (tick-tock-pie-engine docs/zoom.md): "file", "folder", "image",
     /// "context" or "window" (zoomkeys in filepie.h). Root ids are not stable
-    /// keys here, so pass one.
-    function openMenu(json: string, x: real, y: real, zoomKey: string): bool {
+    /// keys here, so pass one. Left out, undefined or null, it is "": the
+    /// controller's own zoomKey applies (not the string "undefined").
+    function openMenu(json: string, x: real, y: real, zoomKey): bool {
         input.forceActiveFocus()
-        return pie.summonJson(json, x, y, PieController.NodeChain, false, false, zoomKey)
+        const key = zoomKey === undefined || zoomKey === null ? "" : String(zoomKey)
+        return pie.summonJson(json, x, y, PieController.NodeChain, false, false, key)
     }
     function dismiss() {
         pie.dismiss()
