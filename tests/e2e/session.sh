@@ -631,6 +631,48 @@ ungroup)
     checkmatch ungrouped-ungroup-dim '*"enabled"' "$(ungroupSlice)"
     ask Dismiss >/dev/null
     ;;
+context)
+    # The Context slice (rule 1.5): ShowContextAt opens the context pie of
+    # what is at a point, through KWin (which window) and the Qt bridge in
+    # that app (a context menu event there, no synthetic input); its hub
+    # leads home (rule 1.4: org.ticktock.Home SummonAt, here a stand-in).
+    start_host
+    : >"$h/qt.log"; : >"$h/home.log"
+    "$TT_TRAYAPP" "$h/home.log" home >>"$h/app.log" 2>&1 &
+    waitfor "$h/home.log" ready
+    QT_QPA_PLATFORMTHEME=ticktock QT_PLUGIN_PATH="$TT_QTPLUGINS" "$TT_TRAYAPP" "$h/qt.log" qmenu >>"$h/app.log" 2>&1 &
+    waitfor "$h/qt.log" ready
+    sleep 1
+    printf 'for (const w of workspace.windowList()) { if (w.caption === "TT Qt app") { workspace.activeWindow = w; print("tt-ctx client " + JSON.stringify(w.clientGeometry)); } }\n' >"$h/findc.js"
+    id=$(dbus-send --session --print-reply=literal --dest=org.kde.KWin /Scripting org.kde.kwin.Scripting.loadScript "string:$h/findc.js" string:tt-findc 2>/dev/null | awk '{print $2}')
+    dbus-send --session --print-reply --dest=org.kde.KWin "/Scripting/Script$id" org.kde.kwin.Script.run >/dev/null 2>&1
+    sleep 0.5
+    geo=$(grep -o 'tt-ctx client .*' "$h/kwin.log" | tail -n 1)
+    info "$geo"
+    qx=$(echo "$geo" | sed 's/.*{"x":\([0-9]*\),"y":\([0-9]*\).*/\1/'); qy=$(echo "$geo" | sed 's/.*{"x":[0-9]*,"y":\([0-9]*\).*/\1/')
+    px=$((qx + 300)); py=$((qy + 200))
+    # The pointer is elsewhere: the pie opens at the asked point anyway.
+    "$TT_FAKE" move 20 20 sleep 100
+    check mouse-opens true "$(ask ShowContextAt "int32:$px" "int32:$py" string:mouse)"
+    check mouse-pie-open "boolean true" "$(prop PieOpen)"
+    checkmatch mouse-the-apps-menu "*action:file-open*" "$(prop SliceIds)"
+    check mouse-at-the-point "$px,$py" "$(prop PieCenter)"
+    # The hub leads home: a click on it asks org.ticktock.Home to SummonAt there.
+    "$TT_FAKE" move "$px" "$py" sleep 200 click left sleep 800
+    waitfor "$h/home.log" "summon $px $py"
+    check hub-leads-home "summon $px $py" "$(grep summon "$h/home.log" | tail -n 1)"
+    ask Dismiss >/dev/null
+    sleep 0.8
+    # From the keyboard: the focused item (the app's field at (200, 120),
+    # 120 x 40), not the point.
+    check keyboard-opens true "$(ask ShowContextAt "int32:$px" "int32:$py" string:keyboard)"
+    check keyboard-at-the-focused-item "$((qx + 260)),$((qy + 140))" "$(prop PieCenter)"
+    ask Dismiss >/dev/null
+    sleep 0.8
+    # Nothing there: no window at the screen's top left corner.
+    check nothing-there false "$(ask ShowContextAt int32:2 int32:2 string:mouse)"
+    check nothing-there-no-pie "boolean false" "$(prop PieOpen)"
+    ;;
 menubar)
     # The menu-bar pie (rule 2.36): in an app that exports its menu bar (the
     # appmenu protocol; Qt does while a global menu registrar is on the bus,
