@@ -18,6 +18,7 @@
 // end-to-end tests.
 
 #include "menureaders.h"
+#include "pieinvoke.h"
 
 #include <slotmemory.h>
 #include <filepie.h>
@@ -543,20 +544,14 @@ public:
         layer->setScope(u"tick-tock-context-pie"_s);
         m_window->show();
 
-        bool ok = false;
         QObject *pie = m_window->property("contextPie").value<QObject *>();
-        // openMenu's zoomKey is untyped in QML (so a left-out key is not
-        // "undefined"), which makes it a QVariant here.
-        const bool called = ring ? QMetaObject::invokeMethod(pie, "openRing", Q_RETURN_ARG(bool, ok), Q_ARG(QString, m_document), Q_ARG(QVariant, ring->x()),
-                                                             Q_ARG(QVariant, ring->y()), Q_ARG(QVariant, ring->width()), Q_ARG(QVariant, ring->height()),
-                                                             Q_ARG(QVariant, QVariant(zoomKey)))
-                                 : QMetaObject::invokeMethod(pie, "openMenu", Q_RETURN_ARG(bool, ok), Q_ARG(QString, m_document), Q_ARG(qreal, x),
-                                                             Q_ARG(qreal, y), Q_ARG(QVariant, QVariant(zoomKey)));
+        const ticktock::contextpies::PieOpenResult opened = ticktock::contextpies::openContextPie(pie, m_document, x, y, zoomKey, ring);
+        bool ok = opened.opened;
         if (ring) {
             qInfo("tick-tock-context-pies: a hollow ring around (%d, %d, %d x %d)", ring->x(), ring->y(), ring->width(), ring->height());
         }
-        if (!called) {
-            qWarning("tick-tock-context-pies: ContextPie.openMenu could not be called");
+        if (!opened.called) {
+            qWarning("tick-tock-context-pies: ContextPie.%s could not be called", ring ? "openRing" : "openMenu");
         }
         // Test only (e2e qtbridge): refuse every pie, as the engine refuses a
         // menu it cannot read, so the callers' fallbacks can be checked.

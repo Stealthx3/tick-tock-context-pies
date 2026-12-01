@@ -17,7 +17,7 @@ target_link_libraries(tick_tock_contextpies_host
 # tick-tock-context-pies: org.ticktock.ContextPies on the session bus (main.cpp).
 # It loads org.ticktock.contextpies, org.ticktock.pieengine,
 # org.ticktock.controls and org.ticktock.input at run time.
-add_executable(tick-tock-context-pies main.cpp)
+add_executable(tick-tock-context-pies main.cpp pieinvoke.h)
 qt_add_resources(tick-tock-context-pies contextpieshost_qml
     PREFIX "/qt/qml/org/ticktock/contextpieshost"
     FILES ContextPieSurface.qml)
