@@ -9,8 +9,8 @@
 // Previous desktop and Choose desktop…. The hub names the window and its app.
 //
 // Each slice is a category (maintainer decision 2026-11-30, docs/decisions.md
-// 5): its own action is the default, in line with it, so a straight stroke
-// still runs it, and KWin's other window-menu items sit inside: Maximize holds
+// 5): its own action is the default, in line with it, so once the category
+// opens, aiming straight on and a click or release run it, and KWin's other window-menu items sit inside: Maximize holds
 // Fullscreen and No border, Keep on top holds Keep below, Close holds Force
 // close, Tile left and right hold the quarter tiles, New window holds Shortcut…
 // and Window rules…. Minimize stays a plain slice (KWin 6 has no shading).

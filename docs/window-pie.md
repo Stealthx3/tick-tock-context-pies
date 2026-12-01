@@ -26,7 +26,7 @@ The host fills `WindowState` from what it knows: KWin scripting, or libtaskmanag
 
 The hub: `label` is the window's title and `description` is the app (atlas: "The app and the window's title"). A window with no title shows the app as its label.
 
-Clockwise from the top, **each slice is a category** (maintainer decision 2026-11-30, `docs/decisions.md` 5). The category's own action is its default and sits in the sub-ring's slot nearest the category's direction, so one straight stroke through the category still runs it. KWin's other window-menu items sit inside. All window actions carry `args.window`.
+Clockwise from the top, **each slice is a category** (maintainer decision 2026-11-30, `docs/decisions.md` 5). The category's own action is its default and sits in the sub-ring's slot nearest the category's direction, so once the category opens (a click or a release on it; movement alone activates nothing, tick-tock-pie-engine#39), aiming straight on and one more click or release run it. KWin's other window-menu items sit inside. All window actions carry `args.window`.
 
 | Slot | Category id | Default (id, action) | Also inside (id, action) | Dimmed when |
 |---|---|---|---|---|
