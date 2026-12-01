@@ -275,6 +275,21 @@ qtbridge)
     checkmatch one-pie-second-is-the-file-pie "Open|Share|*" "$(prop Slices)"
     ask Dismiss >/dev/null
     sleep 0.5
+    # A text selection (rule 2.32): the app's text field at (40, 300), 200 x
+    # 30, all its text selected (Ctrl+A); a right-click on it opens the pie
+    # (QLineEdit's own menu) as a hollow ring around the selection.
+    "$TT_FAKE" move $((qx + 60)) $((qy + 315)) sleep 200 click left sleep 300 keydown 29 key 30 keyup 29 sleep 300 click right sleep 1500
+    check selection-opens "boolean true" "$(prop PieOpen)"
+    check selection-hollow-ring "boolean true" "$(prop PieHollow)"
+    center=$(prop PieCenter); info "selection ring at $center"
+    cx=${center%,*}; cy=${center#*,}
+    if [ -n "$center" ] && [ "$cx" -gt $((qx + 40)) ] && [ "$cx" -lt $((qx + 240)) ] && [ "$cy" -ge $((qy + 300)) ] && [ "$cy" -le $((qy + 330)) ]; then
+        check selection-ring-in-the-field ok ok
+    else
+        check selection-ring-in-the-field "inside ($((qx + 40)),$((qy + 300)) 200x30)" "$center"
+    fi
+    ask Dismiss >/dev/null
+    sleep 0.8
     # The settings (ticktockrc [ContextMenus], decision 45/18): this app in
     # ListApps (its desktop file id, with or without ".desktop"), or
     # Style=list, open a plain right-click as the list; another app listed

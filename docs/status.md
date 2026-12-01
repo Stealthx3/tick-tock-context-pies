@@ -96,6 +96,12 @@ The tests run only when the container has the render node (Lab finding below). P
 - **The fix:** tick-tock-controls#27 hardened `AnimationSpeed`. It reloads on any change and has a file watcher as backup.
 - **Since then:** 5 of 5 runs pass (lab, controls 77e81e7, engine f31d5bb).
 
+## A hollow ring around a selection (rule 2.32): branch `m5-selection-ring`
+
+- **What it does:** rule 2.32 puts the hollow ring "over thumbnails, file icons and selections", and the plan's scope names selections too. Now any pie from an app's menu, not only the file pie, opens as a hollow ring around what the menu is for: a selected item or a text selection. This applies when it is at most 200 px each way (decision 35); else it opens as the full pie at the pointer.
+- **The bridge:** with no item-view selection, it reads the focus widget's (or the widget under the pointer's) text selection through its accessibility text interface. The rectangle runs from the first selected character to the last, in the window's coordinates, and goes out as `x-ticktock-target`.
+- **Tests:** e2e `qtbridge` (`selection-*`). The test app's text field has all its text selected with Ctrl+A; a right-click opens QLineEdit's own menu as a hollow ring inside the field.
+
 ## Remembered zoom keys (tick-tock-pie-engine#10): branch `m5-zoom-keys`
 
 - Every summon passes a zoom key (`zoomkeys` in `src/core/filepie.h`, `zoomKeyFor()`): `file`, `folder`, `image`, `context` (the dynamic pie and tray menus) and `window` (the title bar's window pie). So each pie remembers its own size per device, and `ticktockrc` never fills with `file:<path>`-style entries.
@@ -388,12 +394,10 @@ CMake skeleton with the layer split, the exported package `TickTockContextPies`,
 
 Items the rules already settle (no decision needed), in order:
 
-1. **The themed list** (rule 2.41): Shift held on a right-click opens a readable menu as the themed list. Built for the Qt bridge (branch `m5-list-form`, below); the per-app and screen-reader settings wait on open point 15.
-2. **Keyboard-opened menus** (rule 2.18): the Menu key and Shift+F10 open the pie at the focused item, not at the pointer.
-3. **Qt Quick Controls and Kirigami** through the bridge: `Popup.Native` menus (a `QPlatformMenu` of the bridge's own). Built; kept as is with its kill switch (decision 37 of 2026-12-01).
-4. **The file pie as a hollow ring** over the file's icon (rule 2.32): needs the icon's rectangle on screen.
-5. **The menu-bar pie** from the appmenu protocol (Alt tapped alone, rule 2.36): built (`m5-menubar-pie`).
-6. **Sections and separators** in the menu format, proposed to tick-tock-pie-engine (a shared interface: through the integration session).
+1. **Shift on the title bar's window pie** (rule 2.41): the KWin plugin could report Shift held on the right-click, so the window pie opens as the list.
+2. **Sections and separators** in the menu format, proposed to tick-tock-pie-engine (a shared interface: through the integration session). Waits (decision 38).
+
+Built from the earlier list: the themed list and its settings, keyboard-opened menus, Qt Quick native menus, the file pie as a hollow ring, the menu-bar pie, and the hollow ring around a selection (below).
 
 ## Open points
 

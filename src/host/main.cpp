@@ -670,7 +670,14 @@ private:
             options.memory = nullptr;
             document = QString::fromStdString(toMenuDocument(translate(menu, options)));
         }
-        return openDocument(document, x, y, QLatin1String(zoomkeys::Context));
+        // Over a selection the menu is for (a text selection, a selected
+        // item), a hollow ring around it when it is small enough (rule 2.32;
+        // decision 35's 200 px); else the full pie.
+        std::optional<QRect> ring;
+        if (m_content && m_content->width() <= maxRingContent && m_content->height() <= maxRingContent) {
+            ring = m_content;
+        }
+        return openDocument(document, x, y, QLatin1String(zoomkeys::Context), ring);
     }
 
 public:

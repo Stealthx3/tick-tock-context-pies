@@ -140,11 +140,44 @@ Selection selectionOf(QWidget *widget)
     return {};
 }
 
+/// The selected text of `widget` (a line edit, a text view), from its
+/// accessibility text interface, in its window's coordinates: from the first
+/// selected character to the last. Null when nothing is selected.
+QRect textSelectionOf(QWidget *widget)
+{
+    QAccessibleInterface *iface = widget ? QAccessible::queryAccessibleInterface(widget) : nullptr;
+    QAccessibleTextInterface *text = iface ? iface->textInterface() : nullptr;
+    if (!text || text->selectionCount() < 1) {
+        return {};
+    }
+    int start = 0, end = 0;
+    text->selection(0, &start, &end);
+    if (end <= start) {
+        return {};
+    }
+    const QRect r = text->characterRect(start).united(text->characterRect(end - 1)); // global, as Qt knows it
+    if (!r.isValid()) {
+        return {};
+    }
+    return QRect(widget->window()->mapFromGlobal(r.topLeft()), r.size());
+}
+
 Selection menuSelection()
 {
     auto selection = selectionOf(QApplication::focusWidget());
     if (selection.count == 0) {
         selection = selectionOf(QApplication::widgetAt(QCursor::pos()));
+    }
+    // A text selection is what the menu is for too: the pie opens as a
+    // hollow ring around it (rule 2.32, "over selections").
+    if (selection.count == 0 && selection.item.isNull()) {
+        for (QWidget *w : {QApplication::focusWidget(), QApplication::widgetAt(QCursor::pos())}) {
+            const QRect text = textSelectionOf(w);
+            if (!text.isNull()) {
+                selection.item = text;
+                break;
+            }
+        }
     }
     return selection;
 }
