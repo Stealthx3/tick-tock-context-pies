@@ -8,6 +8,8 @@
 #include <cctype>
 #include <cmath>
 #include <functional>
+#include <map>
+#include <optional>
 
 namespace ticktock::contextpies
 {
@@ -119,8 +121,17 @@ Slice appSlice(const SourceItem &item, const std::string &key, const FileTarget 
 FileCategory categoryFor(const SourceItem &item)
 {
     const std::string name = lower(item.name);
-    if (name == "openwith" || name == "openwith_browse" || name == "openwith_submenu") {
+    if (name == "openwith" || name == "openwith_browse" || name == "openwith_submenu" || name == "show_target") {
         return FileCategory::Open;
+    }
+    if (name == "copy_location") {
+        return FileCategory::Edit;
+    }
+    if (name == "add_to_places") {
+        return FileCategory::Mark;
+    }
+    if (isWallpaperAction(item)) {
+        return FileCategory::Organize;
     }
     const std::string text = lower(item.label + " " + item.description + " " + item.icon);
     // Destructive first, so "Delete permanently" never lands in Edit.
@@ -139,7 +150,7 @@ FileCategory categoryFor(const SourceItem &item)
     if (hasWord(text, {"checksum", "hash", "propert", "info", "detail", "metadata"})) {
         return FileCategory::Info;
     }
-    if (hasWord(text, {"rotate", "convert", "resize", "edit", "rename", "duplicate", "crop", "scale"})) {
+    if (hasWord(text, {"rotate", "convert", "resize", "edit", "rename", "duplicate", "crop", "scale", "create new"})) {
         return FileCategory::Edit;
     }
     if (hasWord(text, {"open", "terminal", "launch"})) {
@@ -148,10 +159,79 @@ FileCategory categoryFor(const SourceItem &item)
     return FileCategory::More;
 }
 
+std::string builtinFor(const SourceItem &item)
+{
+    static const std::map<std::string, std::string> byName{
+        {"openwith", "open"},
+        {"open_in_new_window", "open-new-window"},
+        {"moveto_submenu", "move-to"}, // KIO's moveTo_submenu, compared in lower case
+        {"copyto_submenu", "copy-to"},
+        {"movetotrash", "trash"},
+        {"deletefile", "delete"},
+        {"properties", "properties"},
+        {"edit_copy", "copy"},
+        {"edit_cut", "cut"},
+        {"edit_paste", "paste"},
+        {"renamefile", "rename"},
+        {"duplicate", "duplicate"},
+    };
+    const auto it = byName.find(lower(item.name));
+    if (it != byName.end()) {
+        return it->second;
+    }
+    if (!item.name.empty() || !item.children.empty()) {
+        return {};
+    }
+    // Unnamed: Dolphin's remove action (Move to trash or Delete, as the
+    // Shift key decides) and its Paste into folder.
+    if (item.icon == "user-trash") {
+        return "trash";
+    }
+    if (item.icon == "edit-delete") {
+        return "delete";
+    }
+    if (item.icon == "edit-paste") {
+        return "paste";
+    }
+    return {};
+}
+
+bool isWallpaperAction(const SourceItem &item)
+{
+    return lower(item.label).find("wallpaper") != std::string::npos;
+}
+
+std::optional<FileTarget> fileItemMenu(const SourceMenu &menu)
+{
+    bool copy = false, change = false, folder = false;
+    for (const auto &i : menu.items) {
+        const std::string name = lower(i.name);
+        copy = copy || name == "edit_copy";
+        change = change || name == "renamefile" || name == "movetotrash" || name == "deletefile";
+        folder = folder || name == "open_in_new_tab" || name == "open_in_new_window" || name == "open_in_split_view"
+            || (i.icon == "list-add" && !i.children.empty() && i.name.empty());
+    }
+    if (!copy || !change) {
+        return std::nullopt;
+    }
+    FileTarget t;
+    t.title = menu.title;
+    t.description = menu.description;
+    t.folder = folder;
+    t.appOnly = true;
+    t.appActions = menu.items;
+    t.appActionType = menu.actionType;
+    t.appActionArgs = menu.actionArgs;
+    return t;
+}
+
 Slice filePie(const FileTarget &t)
 {
-    // The app's own actions, by category, keyed as in docs/translation.md.
+    // The app's own actions, by category, keyed as in docs/translation.md;
+    // those that stand for a built-in slice fill it (builtinFor()).
     std::array<std::vector<Slice>, categoryCount> app;
+    std::map<std::string, Slice> own;
+    std::optional<Slice> wallpaper;
     {
         // A submenu that fits no category as a whole (KIO's generic
         // "Actions") has its items sorted one by one.
@@ -161,7 +241,7 @@ Slice filePie(const FileTarget &t)
                 if (i.kind != SourceItem::Kind::Action) {
                     continue;
                 }
-                if (!i.children.empty() && categoryFor(i) == FileCategory::More) {
+                if (!i.children.empty() && categoryFor(i) == FileCategory::More && builtinFor(i).empty()) {
                     collect(i.children);
                 } else {
                     flat.push_back(&i);
@@ -175,76 +255,127 @@ Slice filePie(const FileTarget &t)
         }
         const auto keys = actionKeys(names);
         for (std::size_t i = 0; i < flat.size(); ++i) {
-            app[std::size_t(categoryFor(*flat[i]))].push_back(appSlice(*flat[i], keys[i], t));
+            Slice s = appSlice(*flat[i], keys[i], t);
+            const std::string builtin = builtinFor(*flat[i]);
+            if (!builtin.empty() && !own.count(builtin)) {
+                s.id = builtin;
+                own.emplace(builtin, std::move(s));
+            } else if (!wallpaper && isWallpaperAction(*flat[i])) {
+                wallpaper = std::move(s);
+            } else {
+                app[std::size_t(categoryFor(*flat[i]))].push_back(std::move(s));
+            }
         }
     }
     const auto take = [&](FileCategory c) {
         return std::move(app[std::size_t(c)]);
     };
+    // A built-in slice: the app's own action where it has one, else ours,
+    // or none when only the app's actions can run (appOnly).
+    const auto builtin = [&](const std::string &id, const char *label, const char *icon, const char *type, bool enabled) -> std::optional<Slice> {
+        const auto it = own.find(id);
+        if (it != own.end()) {
+            Slice s = std::move(it->second);
+            own.erase(it);
+            return s;
+        }
+        if (t.appOnly) {
+            return std::nullopt;
+        }
+        return leaf(id, label, icon, type, t, enabled);
+    };
+    const auto add = [](std::vector<Slice> &to, std::optional<Slice> s) {
+        if (s) {
+            to.push_back(std::move(*s));
+        }
+    };
 
     const bool w = t.canWrite;
     std::array<std::vector<Slice>, categoryCount> items;
-    std::array<Slice, categoryCount> defaults;
+    std::array<std::optional<Slice>, categoryCount> defaults;
 
     // Open: Open (default), then the open-with apps and the app's other
     // opening actions. The preferred "Open with …" of KFileItemActions is the
-    // same as Open, so Open runs it when it is there.
+    // same as Open, so Open runs it when it is there. Folders: Open in new
+    // window, which is the default when the app has no plain Open.
     {
         std::vector<Slice> apps = take(FileCategory::Open);
-        defaults[0] = leaf("open", "Open", "document-open", fileactions::Open, t, true);
-        if (!apps.empty() && apps.front().id == "action:openwith") {
-            Slice preferred = std::move(apps.front());
-            apps.erase(apps.begin());
-            preferred.id = "open";
-            preferred.label = "Open";
-            defaults[0] = std::move(preferred);
+        defaults[0] = builtin("open", "Open", "document-open", fileactions::Open, true);
+        if (defaults[0]) { // the app's preferred app ("Open with …") is Open
+            defaults[0]->label = "Open";
         }
         if (t.folder) {
-            apps.insert(apps.begin(), leaf("open-new-window", "Open in new window", "window-new", fileactions::OpenInNewWindow, t, true));
+            std::optional<Slice> newWindow = builtin("open-new-window", "Open in new window", "window-new", fileactions::OpenInNewWindow, true);
+            if (newWindow) {
+                apps.insert(apps.begin(), std::move(*newWindow));
+            }
         }
         items[0] = std::move(apps);
     }
     // Share: Share… (default), then the app's sending actions.
-    defaults[1] = leaf("share-targets", "Share\xe2\x80\xa6", "document-share", fileactions::Share, t, true);
+    if (!t.appOnly) {
+        defaults[1] = leaf("share-targets", "Share\xe2\x80\xa6", "document-share", fileactions::Share, t, true);
+    }
     items[1] = take(FileCategory::Share);
-    // Organize: Move to… (default), Copy to…, Compress, then archive actions.
-    defaults[2] = leaf("move-to", "Move to\xe2\x80\xa6", "folder-move", fileactions::MoveTo, t, w);
-    items[2] = {leaf("copy-to", "Copy to\xe2\x80\xa6", "edit-copy", fileactions::CopyTo, t, true),
-                leaf("compress", "Compress", "archive-insert", fileactions::Compress, t, true)};
+    // Organize: Move to… (default; on images Set as wallpaper, with Move
+    // to… next), Copy to…, Compress, then archive actions.
+    defaults[2] = builtin("move-to", "Move to\xe2\x80\xa6", "folder-move", fileactions::MoveTo, w);
+    if (wallpaper) {
+        add(items[2], std::move(defaults[2]));
+        defaults[2] = std::move(wallpaper);
+    }
+    add(items[2], builtin("copy-to", "Copy to\xe2\x80\xa6", "edit-copy", fileactions::CopyTo, true));
+    if (!t.appOnly) {
+        items[2].push_back(leaf("compress", "Compress", "archive-insert", fileactions::Compress, t, true));
+    }
     for (auto &s : take(FileCategory::Organize)) {
         items[2].push_back(std::move(s));
     }
     // Mark: Favorite (default, a flip slice), then tags and activities.
-    defaults[3] = leaf("favorite", "Favorite", "starred-symbolic", fileactions::Favorite, t, true);
-    defaults[3].control = "flip";
-    defaults[3].checked = t.favorite;
+    if (!t.appOnly) {
+        defaults[3] = leaf("favorite", "Favorite", "starred-symbolic", fileactions::Favorite, t, true);
+        defaults[3]->control = "flip";
+        defaults[3]->checked = t.favorite;
+    }
     items[3] = take(FileCategory::Mark);
-    // Remove: Move to trash (default), Delete; both pulled past the rim.
-    defaults[4] = pulled(leaf("trash", "Move to trash", "user-trash", fileactions::Trash, t, w && t.canTrash));
-    items[4] = {pulled(leaf("delete", "Delete", "edit-delete", fileactions::Delete, t, w))};
+    // Remove: Move to trash (default), Delete; all pulled past the rim.
+    defaults[4] = builtin("trash", "Move to trash", "user-trash", fileactions::Trash, w && t.canTrash);
+    add(items[4], builtin("delete", "Delete", "edit-delete", fileactions::Delete, w));
     for (auto &s : take(FileCategory::Remove)) {
+        items[4].push_back(std::move(s));
+    }
+    if (defaults[4]) {
+        *defaults[4] = pulled(std::move(*defaults[4]));
+    }
+    for (auto &s : items[4]) {
         if (!s.actionType.empty() && s.items.empty()) {
             s.control = "pull";
         }
-        items[4].push_back(std::move(s));
     }
     // Info: Properties (default), then checksums and the like.
-    defaults[5] = leaf("properties", "Properties", "document-properties", fileactions::Properties, t, true);
+    defaults[5] = builtin("properties", "Properties", "document-properties", fileactions::Properties, true);
     items[5] = take(FileCategory::Info);
     // Edit: Copy (default, on the left as rule 2.31 anchors it), Cut, Paste
     // (folders), Rename, Duplicate, then the app's editing actions.
-    defaults[6] = leaf("copy", "Copy", "edit-copy", fileactions::Copy, t, true);
-    items[6] = {leaf("cut", "Cut", "edit-cut", fileactions::Cut, t, w)};
-    if (t.folder) {
-        items[6].push_back(leaf("paste", "Paste into", "edit-paste", fileactions::Paste, t, w && t.canPaste));
+    defaults[6] = builtin("copy", "Copy", "edit-copy", fileactions::Copy, true);
+    add(items[6], builtin("cut", "Cut", "edit-cut", fileactions::Cut, w));
+    if (t.folder || own.count("paste")) {
+        add(items[6], builtin("paste", "Paste into", "edit-paste", fileactions::Paste, w && t.canPaste));
     }
-    items[6].push_back(leaf("rename", "Rename", "edit-rename", fileactions::Rename, t, w));
-    items[6].push_back(leaf("duplicate", "Duplicate", "edit-duplicate", fileactions::Duplicate, t, w));
+    add(items[6], builtin("rename", "Rename", "edit-rename", fileactions::Rename, w));
+    add(items[6], builtin("duplicate", "Duplicate", "edit-duplicate", fileactions::Duplicate, w));
     for (auto &s : take(FileCategory::Edit)) {
         items[6].push_back(std::move(s));
     }
-    // More: what fits nowhere else; no default of its own.
+    // More: what fits nowhere else, A to Z; no default of its own. A second
+    // copy of a built-in (it should not happen) goes here too.
     std::vector<Slice> more = take(FileCategory::More);
+    for (auto &[id, s] : own) {
+        more.push_back(std::move(s));
+    }
+    std::stable_sort(more.begin(), more.end(), [](const Slice &a, const Slice &b) {
+        return lower(a.label) < lower(b.label);
+    });
 
     Slice root;
     root.id = t.folder ? "folder" : "file";
@@ -258,8 +389,13 @@ Slice filePie(const FileTarget &t)
         const double direction = slotAngle(c, categoryCount);
         if (categories[c].category == FileCategory::More) {
             cat.items = std::move(more);
-        } else {
-            cat.items = defaultToward(std::move(defaults[c]), std::move(items[c]), direction);
+        } else if (defaults[c]) {
+            cat.items = defaultToward(std::move(*defaults[c]), std::move(items[c]), direction);
+        } else if (!items[c].empty()) {
+            // No default of its own (the app lacks it): its first action is.
+            Slice first = std::move(items[c].front());
+            items[c].erase(items[c].begin());
+            cat.items = defaultToward(std::move(first), std::move(items[c]), direction);
         }
         const bool any = std::any_of(cat.items.begin(), cat.items.end(), [](const Slice &s) {
             return s.enabled;

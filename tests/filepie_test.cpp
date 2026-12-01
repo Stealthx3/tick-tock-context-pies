@@ -134,6 +134,71 @@ int main()
     CHECK(!f.items[7].enabled && f.items[7].items.empty()); // More, empty: dimmed in its slot
     CHECK(engineAccepts(filePieDocument(folder)));
 
+    // Dolphin's own item menu on an image, as the Qt bridge exports it: the
+    // file pie opens in its place, filled with Dolphin's actions.
+    SourceMenu dolphin;
+    dolphin.title = "Pictures â Dolphin";
+    dolphin.actionType = "dbusmenu.event";
+    dolphin.actionArgs = {{"service", ":1.42"}, {"path", "/org/ticktock/qtbridge/menu1"}};
+    {
+        SourceItem openWith = app("Open with Gwenview", "openwith", "gwenview");
+        SourceItem openWithMenu = app("Open With", "openWith_submenu");
+        openWithMenu.children = {app("Okular", "openwith", "okular"), app("Other Applicationâ¦", "openwith_browse")};
+        SourceItem wallpaper = app("Set as Wallpaper", {}, "viewimage");
+        wallpaper.children = {app("Desktop"), app("Lockscreen"), app("Both")};
+        SourceItem copyTo = app("Copy To", "copyTo_submenu");
+        copyTo.children = {app("Home Folder", "home")};
+        SourceItem moveTo = app("Move To", "moveTo_submenu");
+        moveTo.children = {app("Home Folder", "home")};
+        SourceItem sep;
+        sep.kind = SourceItem::Kind::Separator;
+        dolphin.items = {openWith, openWithMenu, app("Cut", "edit_cut", "edit-cut"), app("Copy", "edit_copy", "edit-copy"),
+                         app("Copy Location", "copy_location", "edit-copy-path"), app("Duplicate Here", "duplicate", "edit-duplicate"),
+                         app("Renameâ¦", "renamefile", "edit-rename"), sep, app("Move to Trash", {}, "user-trash"),
+                         wallpaper, app("Zeta Tool"), app("Alpha Tool"), copyTo, moveTo, sep, app("Properties", "properties", "document-properties")};
+    }
+    {
+        SourceMenu notFiles; // Dolphin's menu on the view's background
+        notFiles.items = {app("Paste", "edit_paste"), app("Properties", "properties")};
+        CHECK(!fileItemMenu(notFiles));
+    }
+    const auto target = fileItemMenu(dolphin);
+    CHECK(target && target->appOnly && !target->folder);
+    const Slice d = filePie(*target);
+    CHECK(d.id == "file" && d.label == "Pictures â Dolphin" && ids(d) == ids(pie));
+    // Open: Dolphin's preferred app, then its Open With menu.
+    CHECK(d.items[0].items[0].id == "open" && d.items[0].items[0].label == "Open" && d.items[0].items[0].actionType == "dbusmenu.event");
+    CHECK(d.items[0].items[0].actionArgs.at("ref") == "Open with Gwenview" && d.items[0].items[0].actionArgs.at("service") == ":1.42");
+    CHECK(find(d.items[0], "action:openwith-submenu"));
+    // No built-ins the app does not have: no Share…, no Favorite.
+    CHECK(d.items[1].items.empty() && !d.items[1].enabled && d.items[3].items.empty());
+    // Organize on an image: Set as wallpaper is the default, toward 3 o'clock.
+    const Slice &org = d.items[2];
+    CHECK(org.items.size() == 3 && org.items[1].id == "action:set-as-wallpaper" && org.items[1].items.size() == 3);
+    CHECK(find(org, "move-to") && find(org, "copy-to") && find(org, "move-to")->actionType.empty()); // KIO's submenus
+    // Remove: Dolphin's Move to Trash, pulled; no Delete of ours.
+    CHECK(d.items[4].items.size() == 1 && d.items[4].items[0].id == "trash" && d.items[4].items[0].control == "pull");
+    CHECK(d.items[5].items.size() == 1 && d.items[5].items[0].id == "properties");
+    // Edit: Copy in the slot nearest 9 o'clock (288 of five); Copy Location joins.
+    const Slice &ed = d.items[6];
+    CHECK(ed.items.size() == 5 && ed.items[4].id == "copy" && find(ed, "action:copy-location") && find(ed, "rename") && find(ed, "duplicate"));
+    // More: the rest, A to Z.
+    CHECK((ids(d.items[7]) == std::vector<std::string>{"action:alpha-tool", "action:zeta-tool"}));
+    CHECK(engineAccepts(filePieDocument(*target)));
+
+    // Dolphin's folder menu: the folder variant, Open in new window first.
+    SourceMenu dolphinFolder = dolphin;
+    dolphinFolder.items = {app("Open in New Tab", "open_in_new_tab", "tab-new"), app("Open in New Window", "open_in_new_window", "window-new"),
+                           app("Cut", "edit_cut"), app("Copy", "edit_copy"), app("Paste Into Folder", {}, "edit-paste"),
+                           app("Renameâ¦", "renamefile"), app("Move to Trash", "movetotrash"), app("Properties", "properties")};
+    const auto ft = fileItemMenu(dolphinFolder);
+    CHECK(ft && ft->folder);
+    const Slice df = filePie(*ft);
+    CHECK(df.id == "folder" && df.items[0].items.size() == 2 && find(df.items[0], "open-new-window") && find(df.items[0], "action:open-in-new-tab"));
+    CHECK(df.items[0].items[0].id == "open-new-window"); // the default, toward the top
+    CHECK(find(df.items[6], "paste") && find(df.items[6], "paste")->actionArgs.at("ref") == "Paste Into Folder");
+    CHECK(engineAccepts(filePieDocument(*ft)));
+
     if (failures) {
         std::fprintf(stderr, "%d check(s) failed\n", failures);
         return 1;

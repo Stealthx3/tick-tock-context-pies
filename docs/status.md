@@ -25,6 +25,19 @@ Brief: Prompt 9 of `tick-tock-shell/docs/handoff/starting-prompts.md`, with task
 
 The tests run only when the container has the render node (Lab finding below). Plasma-free build: 3/3.
 
+## Dolphin's file menu opens as the file pie (maintainer decision 2026-11-30): branch `m5-dolphin-file-pie`
+
+- **What changed:** a right-click on a file or folder in Dolphin opens the **file pie** (or the folder pie) with its eight categories, in place of the dynamic pie. The Qt bridge still exports Dolphin's menu over `ShowMenu`; the host recognizes a file manager's item menu (`fileItemMenu()` in `src/core/filepie.h`: it has `edit_copy` and one of `renamefile`, `movetotrash`, `deletefile`) and builds the file pie from it. Every other menu (Dolphin's view background, other apps) still opens as the dynamic pie.
+- **Filled with Dolphin's own actions** (`builtinFor()`): Copy, Cut, Paste into folder, Rename, Duplicate, Move to trash, Delete, Properties, Open in new window, the preferred Open with app, and KIO's Copy To and Move To menus take the built-in slices, so they run in Dolphin (with its undo and inline rename). Built-ins Dolphin does not have (Share…, Favorite, Compress) are left out, since the host cannot run them without the files. A category left empty stays in its slot, dimmed; one without its own default takes its first action as the default, in line.
+- **The other actions** (Open With, service menus, Activities, tags, Copy Location, Add to Places, Create New) are sorted into the categories where they fit (`categoryFor()`). **More** holds what fits nowhere, **A to Z** (the engine makes it a reel past eight). This applies to `ShowFileActions` too.
+- **Images:** Plasma's "Set as Wallpaper" is Organize's default, with Move to… beside it (decision 5a).
+- **Folders:** the folder variant: Open in new window is Open's default (Dolphin has no plain Open on a folder), Open in new tab beside it; Paste into in Edit.
+- **Checked on the Dell** (Ubuntu, Plasma 6.7, real Dolphin, `e2e.bridgesession`): the view's background still opens the dynamic pie; a file (selected, then the Menu key) opens the file pie with `open@0 share@45 organize@90 mark@135 remove@180 info@225 edit@270 more@315`. Core tests cover an image menu, a folder menu and the background menu.
+- **Open points:**
+  - **The hub** shows Dolphin's window title (the folder), not the file's name: the bridge does not know which files the menu is for. PLACEHOLDER until the bridge can pass them (for example a Dolphin merge request that names them on the menu).
+  - **Icons** fall back to Breeze until the artbook's glyphs exist (expected).
+  - **Other file managers and file dialogs** are recognized only when they use the same action names (KStandardAction's `edit_copy`, `renamefile`, `movetotrash`, `deletefile`).
+
 ## Check first (task 1), from the sources (2026-11-30)
 
 ### The Qt platform theme bridge: prototype built and measured (branch `m5-qtbridge`, 2026-11-30)
