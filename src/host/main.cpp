@@ -390,6 +390,13 @@ private:
         if (menu.items.empty()) {
             return false;
         }
+        // A file manager's item menu (Dolphin's, over the Qt bridge) opens as
+        // the file pie, filled with the app's own actions (maintainer
+        // decision 2026-11-30); everything else as the dynamic pie.
+        if (const auto files = fileItemMenu(menu)) {
+            qInfo("tick-tock-context-pies: a file menu: the %s pie", files->folder ? "folder" : "file");
+            return openDocument(QString::fromStdString(filePieDocument(*files)), x, y);
+        }
         // Slot memory (rule 2.30), shared with other processes under a lock.
         QString document;
         const bool remembered = updateSlotMemory(memoryPath(), [&](SlotMemory &memory) {

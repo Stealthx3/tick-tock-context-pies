@@ -293,6 +293,16 @@ bridgesession)
         info "dolphin pie: $(prop Hub) / $(prop Slices)"
         ask Snapshot "string:$h/dolphin.png" >/dev/null
         ask Dismiss >/dev/null
+        sleep 1
+        # A file: select it (Ctrl+A; a.txt is the folder's only file) and open
+        # its menu with the Menu key. Dolphin's item menu opens as the file
+        # pie (maintainer decision 2026-11-30), its eight categories in place.
+        "$TT_FAKE" keydown 29 key 30 keyup 29 sleep 400 key 127 sleep 2000
+        check dolphin-file-pie "boolean true" "$(prop PieOpen)"
+        check dolphin-file-pie-categories "open|share|organize|mark|remove|info|edit|more" "$(prop SliceIds)"
+        info "dolphin file pie: $(prop Hub) / $(prop Slices) / $(prop SliceAngles)"
+        ask Snapshot "string:$h/dolphin-file.png" >/dev/null
+        ask Dismiss >/dev/null
     else
         info "no dolphin here: the Dolphin check is left out"
     fi

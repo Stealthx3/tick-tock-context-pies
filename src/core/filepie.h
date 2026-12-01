@@ -16,7 +16,14 @@
 // cannot do stays dimmed in its place (rules 2.28, 2.30); a category with
 // nothing it can do is dimmed as a whole. The app's own actions
 // (KFileItemActions: Open with… and service menus) go into the category they
-// belong to (categoryFor()); what fits none goes into More.
+// belong to (categoryFor()); what fits none goes into More, A to Z (past
+// eight the engine makes it a reel, rule 2.21). On images, Plasma's Set as
+// Wallpaper is Organize's default.
+//
+// A file manager's own item menu (Dolphin's, over the Qt bridge) opens as
+// this pie too (fileItemMenu(), maintainer decision 2026-11-30): its Copy,
+// Rename, Move to trash and the like fill the built-in slices, and run in the
+// app.
 //
 // C++ standard library only; the host fills FileTarget and runs the actions.
 
@@ -25,6 +32,7 @@
 #include "contextmenu.h"
 
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -80,7 +88,31 @@ struct FileTarget {
     std::vector<SourceItem> appActions;
     std::string appActionType; ///< Their action type (e.g. "qmenu.trigger").
     std::map<std::string, std::string> appActionArgs; ///< Given to every app action, with "action" and "ref" added.
+    /// The whole menu is the app's own (a file manager's item menu over the
+    /// Qt bridge, fileItemMenu()): the built-in slices are the app's own
+    /// actions where it has them (builtinFor()), and a built-in it does not
+    /// have is left out, since the host cannot run it without the files.
+    bool appOnly = false;
 };
+
+/// The built-in slice one of the app's own actions stands for, by its name
+/// (KStandardAction's and Dolphin's action names, KIO's Copy To and Move To
+/// menus), else its icon; "" when none. The ids are filePie()'s: "open",
+/// "open-new-window", "move-to", "copy-to", "trash", "delete", "properties",
+/// "copy", "cut", "paste", "rename", "duplicate".
+std::string builtinFor(const SourceItem &item);
+
+/// Plasma's "Set as Wallpaper" (offered for images): on images it is the
+/// Organize category's default (maintainer decision 2026-11-30).
+bool isWallpaperAction(const SourceItem &item);
+
+/// A file manager's context menu on files or a folder, read from the app (the
+/// Qt bridge exports Dolphin's): it has Copy and one of Rename, Move to trash
+/// and Delete. Then the file pie opens in its place (maintainer decision
+/// 2026-11-30), with appOnly set and the menu's items as the app's actions;
+/// `folder` when it has Dolphin's folder actions (Open in new tab or window,
+/// Create New). Empty when the menu is anything else: the dynamic pie stays.
+std::optional<FileTarget> fileItemMenu(const SourceMenu &menu);
 
 /// Which category one of the app's own actions belongs to: by its name (KIO's
 /// "openwith", "openwith_browse", "openwith_submenu"), then its submenu or
