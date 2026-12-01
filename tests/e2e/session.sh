@@ -131,6 +131,45 @@ menu)
     waitfor "$h/tray.log" open
     check open-reached-the-app "open" "$(grep -x open "$h/tray.log")"
     ;;
+quickbridge)
+    # Qt Quick's native menus (Popup.Native) through the Qt bridge: the
+    # bridge gives Qt a platform menu, and its showPopup() opens the pie.
+    start_host
+    : >"$h/quick.log"
+    QT_QPA_PLATFORMTHEME=ticktock QT_PLUGIN_PATH="$TT_QTPLUGINS" QT_LOGGING_RULES="ticktock.qtbridge.info=true" \
+        "$TT_TRAYAPP" "$h/quick.log" quick >>"$h/app.log" 2>&1 &
+    waitfor "$h/quick.log" ready
+    sleep 1
+    printf 'for (const w of workspace.windowList()) { if (w.caption === "TT Quick app") { workspace.activeWindow = w; print("tt-quick client " + JSON.stringify(w.clientGeometry)); } }\n' >"$h/findq.js"
+    id=$(dbus-send --session --print-reply=literal --dest=org.kde.KWin /Scripting org.kde.kwin.Scripting.loadScript "string:$h/findq.js" string:tt-findq 2>/dev/null | awk '{print $2}')
+    dbus-send --session --print-reply --dest=org.kde.KWin "/Scripting/Script$id" org.kde.kwin.Script.run >/dev/null 2>&1
+    sleep 0.5
+    geo=$(grep -o 'tt-quick client .*' "$h/kwin.log" | tail -n 1)
+    info "$geo"
+    qx=$(echo "$geo" | sed 's/.*{"x":\([0-9]*\),"y":\([0-9]*\).*/\1/'); qy=$(echo "$geo" | sed 's/.*{"x":[0-9]*,"y":\([0-9]*\).*/\1/')
+    px=$((qx + 300)); py=$((qy + 200))
+    "$TT_FAKE" move "$px" "$py" sleep 200 click right sleep 1500
+    check quick-menu-asked "menu" "$(grep -x menu "$h/quick.log" | tail -n 1)"
+    check quick-opens "boolean true" "$(prop PieOpen)"
+    checkmatch quick-hub "TT Quick app*" "$(prop Hub)"
+    checkmatch quick-slices "*action:open*" "$(prop SliceIds)"
+    checkmatch quick-quit-is-pulled '*"id":"action:quit"*"control":{"type":"pull"}*' "$(prop MenuDocument)"
+    check quick-at-the-pointer "$px,$py" "$(prop PieCenter)"
+    # Choosing triggers the MenuItem, and the Menu closes.
+    click Open
+    waitfor "$h/quick.log" "chose open"
+    check quick-chose "chose open" "$(grep chose "$h/quick.log" | tail -n 1)"
+    waitfor "$h/quick.log" closed
+    check quick-menu-closed closed "$(tail -n 1 "$h/quick.log")"
+    check quick-pie-closed "boolean false" "$(prop PieOpen)"
+    # Dismissed: the Menu closes with no choice, and opens again.
+    "$TT_FAKE" move "$px" "$py" sleep 200 click right sleep 1500
+    check quick-opens-again "boolean true" "$(prop PieOpen)"
+    ask Dismiss >/dev/null
+    sleep 0.8
+    check quick-dismissed "closed" "$(tail -n 1 "$h/quick.log")"
+    check quick-no-choice 1 "$(grep -c chose "$h/quick.log")"
+    ;;
 qtbridge)
     start_host
     : >"$h/qt.log"
