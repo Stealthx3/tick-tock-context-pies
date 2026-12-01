@@ -14,7 +14,7 @@ add_test(NAME tick-tock-context-pies.core.version COMMAND contextpies_core_versi
 if(NOT TARGET TickTock::PieEngineCore)
     find_package(TickTockPieEngine 0.1 QUIET)
 endif()
-foreach(_t translation windowpie filepie classiclist)
+foreach(_t translation windowpie filepie classiclist textpie)
     add_executable(contextpies_${_t}_test ${_t}_test.cpp)
     target_link_libraries(contextpies_${_t}_test PRIVATE TickTock::ContextPiesCore)
     if(TARGET TickTock::PieEngineCore)

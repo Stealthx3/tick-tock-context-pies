@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "filepie.h"
+#include "categoryparts.h"
 
 #include <algorithm>
 #include <array>
@@ -13,6 +14,8 @@
 
 namespace ticktock::contextpies
 {
+
+using namespace detail;
 
 namespace
 {
@@ -37,24 +40,6 @@ constexpr std::array<CategoryInfo, categoryCount> categories{{
     {FileCategory::More, "more", "More", "view-more-symbolic"},
 }};
 
-std::string lower(std::string s)
-{
-    for (auto &c : s) {
-        c = char(std::tolower(static_cast<unsigned char>(c)));
-    }
-    return s;
-}
-
-bool hasWord(const std::string &text, std::initializer_list<const char *> words)
-{
-    for (const char *w : words) {
-        if (text.find(w) != std::string::npos) {
-            return true;
-        }
-    }
-    return false;
-}
-
 std::string joinUrls(const FileTarget &t)
 {
     return t.urls;
@@ -78,44 +63,6 @@ Slice pulled(Slice s)
     return s;
 }
 
-/// The app's own action as a slice, with an id from its name or label
-/// (docs/translation.md) and the source's action.
-Slice appSlice(const SourceItem &item, const std::string &key, const FileTarget &t)
-{
-    Slice s;
-    s.id = "action:" + slug(key);
-    s.label = item.label.empty() ? key : item.label;
-    s.icon = item.icon;
-    s.enabled = item.enabled && item.visible;
-    if (!item.children.empty()) {
-        std::vector<std::pair<std::string, std::string>> names;
-        for (const auto &c : item.children) {
-            names.emplace_back(c.name, c.label);
-        }
-        const auto keys = actionKeys(names);
-        for (std::size_t i = 0; i < item.children.size(); ++i) {
-            if (item.children[i].kind == SourceItem::Kind::Action) {
-                s.items.push_back(appSlice(item.children[i], keys[i], t));
-            }
-        }
-        if (s.items.empty()) {
-            s.enabled = false;
-        }
-        return s;
-    }
-    s.actionType = t.appActionType;
-    s.actionArgs = t.appActionArgs;
-    s.actionArgs["action"] = key;
-    if (!item.ref.empty()) {
-        s.actionArgs["ref"] = item.ref;
-    }
-    if (item.toggle != Toggle::None) {
-        s.control = "flip";
-        s.checked = item.checked;
-    }
-    return s;
-}
-
 // Decision 33 (2026-12-01): Compress gathers the archiving actions that
 // make an archive (Ark's Compress submenu), not Extract.
 bool isCompressAction(const SourceItem &item)
@@ -128,43 +75,6 @@ bool isCompressAction(const SourceItem &item)
 bool isFavoriteAction(const SourceItem &item)
 {
     return lower(item.name) == "add_to_places" || hasWord(lower(item.label + " " + item.description), {"favorite", "favourite"});
-}
-
-// One slice that opens a child pie of `targets` (decision 33: Share…,
-// Compress, Favorite), or none when nothing offers one. A submenu among them
-// gives its own items, so Purpose's or Ark's submenu does not nest again.
-// The first target is the child pie's default, in the slot nearest
-// `direction` when the group itself is its category's default.
-std::optional<Slice> group(const char *id, const char *label, const char *icon, std::vector<Slice> targets, std::optional<double> direction)
-{
-    std::vector<Slice> flat;
-    for (auto &t : targets) {
-        if (t.actionType.empty() && !t.items.empty()) {
-            for (auto &c : t.items) {
-                flat.push_back(std::move(c));
-            }
-        } else {
-            flat.push_back(std::move(t));
-        }
-    }
-    if (flat.empty()) {
-        return std::nullopt;
-    }
-    Slice g;
-    g.id = id;
-    g.label = label;
-    g.icon = icon;
-    g.enabled = std::any_of(flat.begin(), flat.end(), [](const Slice &s) {
-        return s.enabled;
-    });
-    if (direction) {
-        Slice first = std::move(flat.front());
-        flat.erase(flat.begin());
-        g.items = defaultToward(std::move(first), std::move(flat), *direction);
-    } else {
-        g.items = std::move(flat);
-    }
-    return g;
 }
 
 } // namespace
@@ -329,7 +239,7 @@ Slice filePie(const FileTarget &t)
         }
         const auto keys = actionKeys(names);
         for (std::size_t i = 0; i < flat.size(); ++i) {
-            Slice s = appSlice(*flat[i], keys[i], t);
+            Slice s = appSlice(*flat[i], keys[i], t.appActionType, t.appActionArgs);
             const std::string builtin = builtinFor(*flat[i]);
             if (!builtin.empty() && !own.count(builtin)) {
                 s.id = builtin;

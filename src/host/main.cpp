@@ -24,6 +24,7 @@
 #include <classiclist.h>
 #include <slotmemory.h>
 #include <filepie.h>
+#include <textpie.h>
 #include <windowpie.h>
 
 #include <QAction>
@@ -658,6 +659,17 @@ private:
                 ring = m_content;
             }
             return openDocument(QString::fromStdString(filePieDocument(*files)), x, y, QLatin1String(zoomKeyFor(*files)), ring);
+        }
+        // A text widget's menu opens as the text-selection pie (atlas p. 67,
+        // approved 2026-12-01), filled with the app's own actions; around
+        // the selection as a hollow ring when there is one (rule 2.32).
+        if (const auto text = textItemMenu(menu)) {
+            qInfo("tick-tock-context-pies: a text menu: the text-selection pie");
+            std::optional<QRect> ring;
+            if (m_content && m_content->width() <= maxRingContent && m_content->height() <= maxRingContent) {
+                ring = m_content;
+            }
+            return openDocument(QString::fromStdString(textPieDocument(*text)), x, y, QLatin1String(zoomkeys::Text), ring);
         }
         // Slot memory (rule 2.30), shared with other processes under a lock.
         QString document;

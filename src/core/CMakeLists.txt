@@ -6,7 +6,9 @@ add_library(tick_tock_contextpies_core STATIC
     contextmenu.cpp contextmenu.h
     slotmemory.cpp slotmemory.h
     windowpie.cpp windowpie.h
+    categoryparts.cpp categoryparts.h
     filepie.cpp filepie.h
+    textpie.cpp textpie.h
     classiclist.cpp classiclist.h
 )
 add_library(TickTock::ContextPiesCore ALIAS tick_tock_contextpies_core)
@@ -28,6 +30,7 @@ install(FILES
     slotmemory.h
     windowpie.h
     filepie.h
+    textpie.h
     classiclist.h
     "${CMAKE_CURRENT_BINARY_DIR}/ticktock_contextpies_version.h"
     DESTINATION "${KDE_INSTALL_INCLUDEDIR}/TickTock/ContextPies"

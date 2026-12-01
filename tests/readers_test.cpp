@@ -137,11 +137,25 @@ void sharedSlotMemory()
 }
 } // namespace
 
+// Qt's own text menus write the shortcut into the text after a tab: the
+// label stops there and the rest is the shortcut.
+void tabShortcut()
+{
+    QMenu menu;
+    menu.addAction(u"&Paste\tCtrl+V"_s)->setObjectName(u"edit-paste"_s);
+    QAction *own = menu.addAction(u"Copy\tCtrl+C"_s);
+    own->setShortcut(QKeySequence(u"Ctrl+Insert"_s));
+    const SourceMenu m = qmenuSource(&menu);
+    CHECK(m.items[0].label == "Paste" && m.items[0].shortcut == "Ctrl+V");
+    CHECK(m.items[1].label == "Copy" && m.items[1].shortcut == "Ctrl+Ins"); // its own shortcut wins
+}
+
 int main(int argc, char **argv)
 {
     QApplication app(argc, argv);
     dbusMenu();
     qmenu();
+    tabShortcut();
     sharedSlotMemory();
     if (failures) {
         std::fprintf(stderr, "%d check(s) failed\n", failures);
