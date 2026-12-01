@@ -13,6 +13,8 @@
 #include <QDBusMetaType>
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
+#include <QContextMenuEvent>
+#include <QInputMethodQueryEvent>
 #include <QKeyEvent>
 #include <QLoggingCategory>
 #include <QMenu>
@@ -131,6 +133,44 @@ std::pair<QStringList, int> menuSelection()
     return selection;
 }
 
+/// Where a menu opened from the keyboard belongs (rule 2.18: at the focused
+/// item or text caret), in `widget`'s window's coordinates: the text caret
+/// when the widget takes text, else the focused accessible item (an item
+/// view's current item), else, when the focus ends at a view with no current
+/// item, its first selected item, else the widget itself.
+QRect keyboardAnchor(QWidget *widget)
+{
+    QWidget *top = widget->window();
+    if (widget->testAttribute(Qt::WA_InputMethodEnabled)) {
+        QInputMethodQueryEvent query(Qt::ImCursorRectangle);
+        QCoreApplication::sendEvent(widget, &query);
+        const QRect caret = query.value(Qt::ImCursorRectangle).toRect();
+        if (caret.height() > 0) {
+            return QRect(widget->mapTo(top, caret.topLeft()), caret.size().expandedTo(QSize(1, 1)));
+        }
+    }
+    QAccessibleInterface *iface = QAccessible::queryAccessibleInterface(widget);
+    QAccessibleInterface *deepest = nullptr;
+    for (int depth = 0; iface && depth < 6; ++depth) {
+        QAccessibleInterface *next = iface->focusChild();
+        if (!next || next == iface) {
+            break;
+        }
+        deepest = iface = next;
+    }
+    if (deepest) {
+        QAccessibleSelectionInterface *selection = deepest->selectionInterface();
+        if (QAccessibleInterface *first = selection ? selection->selectedItem(0) : nullptr) {
+            deepest = first; // a view with a selection but no current item
+        }
+    }
+    if (deepest && deepest->rect().isValid()) {
+        const QRect r = deepest->rect(); // global, as Qt knows it
+        return QRect(top->mapFromGlobal(r.topLeft()), r.size());
+    }
+    return QRect(widget->mapTo(top, QPoint(0, 0)), widget->size());
+}
+
 bool hostPresent()
 {
     QDBusConnectionInterface *bus = QDBusConnection::sessionBus().interface();
@@ -212,6 +252,10 @@ LayoutItem MenuExport::layoutOf(QMenu *menu, int id, int depth)
         item.properties = propertiesOf(m_actions.value(id));
     } else {
         item.properties[u"children-display"_s] = u"submenu"_s;
+        if (!m_anchor.isNull()) {
+            // "x,y,width,height": a string, which D-Bus carries as is.
+            item.properties[u"x-ticktock-anchor"_s] = u"%1,%2,%3,%4"_s.arg(m_anchor.x()).arg(m_anchor.y()).arg(m_anchor.width()).arg(m_anchor.height());
+        }
         if (m_selectionCount > 0) {
             item.properties[u"x-ticktock-selection"_s] = m_selection;
             item.properties[u"x-ticktock-selection-count"_s] = m_selectionCount;
@@ -304,6 +348,17 @@ MenuBridge::MenuBridge(QObject *parent)
 bool MenuBridge::eventFilter(QObject *watched, QEvent *event)
 {
     // Every QMenu is polished before its first showing; follow its openings.
+    if (event->type() == QEvent::ContextMenu) {
+        auto *e = static_cast<QContextMenuEvent *>(event);
+        auto *w = qobject_cast<QWidget *>(watched);
+        // From the keyboard, the event goes to the focused widget first, then
+        // (as copies) to its parents, which must not replace it.
+        if (e->reason() != QContextMenuEvent::Keyboard) {
+            m_keyboardTarget.clear();
+        } else if (w && (w == QApplication::focusWidget() || !QApplication::focusWidget())) {
+            m_keyboardTarget = w;
+        }
+    }
     if (event->type() == QEvent::Polish) {
         if (auto *menu = qobject_cast<QMenu *>(watched)) {
             connect(menu, &QMenu::aboutToShow, this, [this, guard = QPointer<QMenu>(menu)] {
@@ -335,12 +390,20 @@ void MenuBridge::aboutToShow(QMenu *menu)
     menu->setAttribute(Qt::WA_DontShowOnScreen, false);
     if (!isContextMenu(menu) || !hostPresent()) {
         qCInfo(lcBridge, "tick-tock Qt bridge: %s: the app's own menu", isContextMenu(menu) ? "no host" : "not a context menu");
+        if (isContextMenu(menu)) {
+            m_keyboardTarget.clear();
+        }
         return; // the app's own list, as always
     }
 
     auto *exported = new MenuExport(menu, this);
     const auto [names, count] = menuSelection();
     exported->setSelection(names, count);
+    if (m_keyboardTarget) {
+        exported->setAnchor(keyboardAnchor(m_keyboardTarget));
+        qCInfo(lcBridge, "tick-tock Qt bridge: opened from the keyboard, at the focused item");
+    }
+    m_keyboardTarget.clear();
     const QString path = u"/org/ticktock/qtbridge/menu%1"_s.arg(++m_count);
     QDBusConnection bus = QDBusConnection::sessionBus();
     bus.registerObject(path, exported, QDBusConnection::ExportAllSlots | QDBusConnection::ExportAllProperties | QDBusConnection::ExportScriptableSignals);

@@ -27,6 +27,8 @@
 #include <QList>
 #include <QObject>
 #include <QPointer>
+#include <QRect>
+#include <QWidget>
 #include <QVariantMap>
 
 #include <QAction>
@@ -83,6 +85,13 @@ public:
         m_selectionCount = count;
     }
     static constexpr int maxSelectionNames = 20;
+    /// Opened from the keyboard (rule 2.18): the focused item or text caret
+    /// in the window's coordinates, sent on the root as x-ticktock-anchor
+    /// ("x,y,width,height"). Null: opened at the pointer.
+    void setAnchor(const QRect &anchor)
+    {
+        m_anchor = anchor;
+    }
 
 public Q_SLOTS:
     uint GetLayout(int parentId, int recursionDepth, const QStringList &propertyNames, ticktock::qtbridge::LayoutItem &layout);
@@ -104,6 +113,7 @@ private:
 
     QPointer<QMenu> m_menu;
     QStringList m_selection;
+    QRect m_anchor;
     int m_selectionCount = 0;
     QHash<int, QPointer<QAction>> m_actions;
     QHash<QAction *, int> m_ids;
@@ -125,6 +135,10 @@ protected:
 private:
     void aboutToShow(QMenu *menu);
     static bool isContextMenu(QMenu *menu);
+
+    /// The widget a keyboard context menu event (the Menu key, Shift+F10)
+    /// went to last; cleared by a mouse one and once a menu shows.
+    QPointer<QWidget> m_keyboardTarget;
 
     int m_count = 0;
 };

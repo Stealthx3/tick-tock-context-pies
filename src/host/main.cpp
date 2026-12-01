@@ -154,9 +154,22 @@ public Q_SLOTS:
             // for it (a delayed D-Bus reply), so it says whether the pie
             // really opened, and the caller (the Qt bridge) shows the app's
             // own menu when it did not.
+            //
+            // Opened from the keyboard (rule 2.18: the Menu key or Shift+F10
+            // at the focused item or text caret), the bridge sends that
+            // item's rectangle in its window (x-ticktock-anchor); KWin tells
+            // where the caller's window is, and the pie opens on the item.
             setDelayedReply(true);
-            m_pending = Pending{m, o, service, path, message(), ++m_pendingSerial};
-            askPointer();
+            Pending pending{m, o, service, path, message(), ++m_pendingSerial, std::nullopt, 0};
+            const QStringList anchor = node->properties.value(u"x-ticktock-anchor"_s).toString().split(u',');
+            if (anchor.size() == 4) {
+                pending.anchor = QRect(anchor.at(0).toInt(), anchor.at(1).toInt(), anchor.at(2).toInt(), anchor.at(3).toInt());
+                if (QDBusConnectionInterface *bus = QDBusConnection::sessionBus().interface()) {
+                    pending.pid = bus->servicePid(service).value();
+                }
+            }
+            m_pending = pending;
+            askPointer(pending.anchor ? pending.pid : 0);
             return false; // not sent: the delayed reply is
         }
         if (x < 0 || y < 0) {
@@ -170,7 +183,17 @@ public Q_SLOTS:
     /// The pointer, from the script askPointer() loads into KWin.
     void PointerIs(const QString &x, const QString &y)
     {
-        openPending(QPoint(qRound(x.toDouble()), qRound(y.toDouble())));
+        openPending(QPoint(qRound(x.toDouble()), qRound(y.toDouble())), std::nullopt);
+    }
+    /// The pointer and where the caller's window's client area is ("" when
+    /// KWin found no window of the caller's process), from the same script.
+    void PlaceIs(const QString &x, const QString &y, const QString &windowX, const QString &windowY)
+    {
+        std::optional<QPoint> window;
+        if (!windowX.isEmpty() && !windowY.isEmpty()) {
+            window = QPoint(qRound(windowX.toDouble()), qRound(windowY.toDouble()));
+        }
+        openPending(QPoint(qRound(x.toDouble()), qRound(y.toDouble())), window);
     }
 
     bool ShowTrayMenu(const QString &service, const QString &path, int x, int y)
@@ -348,18 +371,27 @@ private:
     }
 
     /// Asks KWin where the pointer is: a KWin script reads workspace.cursorPos
-    /// and calls PointerIs() back (as tick-tock-input's first-test script
-    /// passes Meta's position). Without an answer in 500 ms, the middle of
-    /// the screen.
-    void askPointer()
+    /// and calls PlaceIs() back (as tick-tock-input's first-test script
+    /// passes Meta's position), with the client area's position of the
+    /// window of process `pid` (the active one first) when `pid` is not 0.
+    /// Without an answer in 500 ms, the middle of the screen.
+    void askPointer(quint32 pid)
     {
         const QString dir = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation) + u"/tick-tock"_s;
         QDir().mkpath(dir);
         const QString script = dir + u"/context-pies-pointer.js"_s;
         QFile f(script);
         if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-            f.write("callDBus(\"org.ticktock.ContextPies\", \"/ContextPies\", \"org.ticktock.ContextPies\", \"PointerIs\",\n"
-                    "         String(workspace.cursorPos.x), String(workspace.cursorPos.y));\n");
+            f.write("var pid = " + QByteArray::number(pid) + ", wx = \"\", wy = \"\";\n"
+                    "if (pid > 0) {\n"
+                    "    var found = null;\n"
+                    "    for (const w of workspace.windowList()) {\n"
+                    "        if (w.pid === pid && !w.deleted && (!found || w.active)) { found = w; }\n"
+                    "    }\n"
+                    "    if (found) { wx = String(found.clientGeometry.x); wy = String(found.clientGeometry.y); }\n"
+                    "}\n"
+                    "callDBus(\"org.ticktock.ContextPies\", \"/ContextPies\", \"org.ticktock.ContextPies\", \"PlaceIs\",\n"
+                    "         String(workspace.cursorPos.x), String(workspace.cursorPos.y), wx, wy);\n");
         }
         unloadPointerScript();
         QDBusMessage load = QDBusMessage::createMethodCall(u"org.kde.KWin"_s, u"/Scripting"_s, u"org.kde.kwin.Scripting"_s, u"loadScript"_s);
@@ -372,7 +404,7 @@ private:
         }
         QTimer::singleShot(500, this, [this, serial = m_pendingSerial] {
             if (m_pending && m_pending->serial == serial) {
-                openPending(QGuiApplication::primaryScreen()->geometry().center());
+                openPending(QGuiApplication::primaryScreen()->geometry().center(), std::nullopt);
             }
         });
     }
@@ -382,8 +414,10 @@ private:
         unload << pointerScriptName;
         QDBusConnection::sessionBus().asyncCall(unload);
     }
-    /// Opens the menu waiting for the pointer, and answers its ShowMenu call.
-    void openPending(QPoint at)
+    /// Opens the menu waiting for the pointer, and answers its ShowMenu call:
+    /// at the pointer, or, opened from the keyboard, on the focused item's
+    /// middle when the caller's window was found (rule 2.18).
+    void openPending(QPoint at, std::optional<QPoint> window)
     {
         if (!m_pending) {
             return;
@@ -391,6 +425,10 @@ private:
         const Pending p = *m_pending;
         m_pending.reset();
         unloadPointerScript();
+        if (p.anchor && window) {
+            at = *window + QPoint(p.anchor->x() + p.anchor->width() / 2, p.anchor->y() + p.anchor->height() / 2);
+            qInfo("tick-tock-context-pies: opened from the keyboard: at the focused item (%d, %d)", at.x(), at.y());
+        }
         const bool ok = openMenu(p.menu, p.options, p.service, p.path, at.x(), at.y());
         QDBusConnection::sessionBus().send(p.call.createReply(ok));
     }
@@ -401,6 +439,8 @@ private:
         QString service, path;
         QDBusMessage call;
         quint64 serial = 0;
+        std::optional<QRect> anchor; ///< Opened from the keyboard: the focused item, in the caller's window.
+        quint32 pid = 0; ///< The caller's process, to find its window.
     };
     std::optional<Pending> m_pending;
     quint64 m_pendingSerial = 0;

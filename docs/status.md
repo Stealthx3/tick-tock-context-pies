@@ -25,6 +25,12 @@ Brief: Prompt 9 of `tick-tock-shell/docs/handoff/starting-prompts.md`, with task
 
 The tests run only when the container has the render node (Lab finding below). Plasma-free build: 3/3.
 
+## Keyboard-opened menus at the focused item (rule 2.18): branch `m5-keyboard-menus`
+
+- The Menu key and Shift+F10 open the pie on the focused item, not at the pointer. The bridge sends, as the DBusMenu root's `x-ticktock-anchor`, the text caret when the widget takes text, else the focused accessible item (an item view's current item), else the view's first selected item, else the widget, in its window's coordinates. The host asks KWin where the caller's window is (by process id, the active window first) and opens the pie on the item's middle.
+- Tests: `e2e.qtbridge` (`keyboard-at-the-focused-item`: the test app's focused field at (200, 120), 120 by 40). On the Dell, Dolphin's Menu key on a selected file opens the file pie at the file's icon (`dolphin-keyboard-at-the-item`).
+- Seen: near a screen edge the engine opens the pie as a fan, so the categories leave their usual angles there (the engine's placement, not this project's).
+
 ## Remembered zoom keys (tick-tock-pie-engine#10): branch `m5-zoom-keys`
 
 - Every summon passes a zoom key (`zoomkeys` in `src/core/filepie.h`, `zoomKeyFor()`): `file`, `folder`, `image`, `context` (the dynamic pie and tray menus) and `window` (the title bar's window pie). So each pie remembers its own size per device, and `ticktockrc` never fills with `file:<path>`-style entries.
@@ -69,7 +75,6 @@ The tests run only when the container has the render node (Lab finding below). P
 - **Not measured yet:**
   - real KDE apps (Dolphin, Kate);
   - menus that open as submenus of a menu bar while it is open;
-  - keyboard-opened menus (Menu key, Shift+F10), which open at the pointer for now (PLACEHOLDER);
   - Qt Quick.
 - **Qt Quick Controls and Kirigami:** a `Menu` with `popupType: Popup.Native` (Qt 6.8 and later) calls the theme's `createPlatformMenu()` and `showPopup()`. The bridge does not supply one yet, which is next. Menus with the default popup type are not seen. Upstream route: ask qqc2-desktop-style to make its Menu native where the theme offers it (a KDE merge request, not done).
 - **The session** would set `QT_QPA_PLATFORMTHEME=ticktock`. It reaches only Qt apps started in the Tick-Tock session; Flatpak apps carry their own Qt.
