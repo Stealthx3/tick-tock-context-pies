@@ -517,10 +517,10 @@ files)
     check same-places "$first" "$(prop SliceAngles)"
     click Organize
     info "organize: $(prop SliceAngles)"
-    # The engine adds a Back slice in the back direction (decision 32,
-    # tick-tock-pie-engine#26): four sectors, so Move to… stays at 90.
-    check default-in-its-direction "copy-to@0|move-to@90|compress@180" "$(prop SliceAngles)"
-    check back-opposite "note.txt@270" "$(prop BackSlice)"
+    # Three slots of 120: Move to… in the one nearest 3 o'clock. No Back
+    # slice (open point 16: the maintainer removed it for now).
+    check default-in-its-direction "copy-to@0|move-to@120|compress@240" "$(prop SliceAngles)"
+    check no-back-slice "" "$(prop BackSlice)"
     ask Snapshot "string:$h/organize.png" >/dev/null
     click Compress
     check compress-opens-its-targets "Compress with TT" "$(prop Slices)"
@@ -532,14 +532,7 @@ files)
     # Open: the preferred app is Open, at the top.
     ask ShowFileActions "array:string:$url" "int32:$X" "int32:$Y" >/dev/null
     click Open
-    # Two items and Back make three sectors (180 Back, 300, 60): no sector
-    # points at the top, so Open takes the nearest, 60 degrees off (open
-    # point 16).
-    open_angles=$(prop SliceAngles)
-    case "$open_angles" in
-    open@300*|open@60*) check open-nearest-the-top ok ok ;;
-    *) check open-nearest-the-top "open@300 or open@60" "$open_angles" ;;
-    esac
+    checkmatch open-on-top "open@0*" "$(prop SliceAngles)"
     click Open
     waitfor "$h/files.log" "viewer note.txt"
     check viewer-ran "viewer note.txt" "$(grep viewer "$h/files.log")"
