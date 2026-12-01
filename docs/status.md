@@ -276,6 +276,7 @@ Why a plugin rather than a shell-side way:
 - **Where:** `src/core/windowpie.h` in this project's core, `TickTock::ContextPiesCore` (C++ standard library only). Use `find_package(TickTockContextPies 0.1)` and `windowPieDocument(WindowState)`.
 - **Format:** a menu document in tick-tock-pie-engine's format version 2. The ids, labels, action types (`window.maximize`, `window.keep-on-top`, `window.tile` with `side`, `window.close`, `window.minimize`, `window.new-window`, `window.all-desktops`, `window.to-screen`, `window.to-desktop`, `window.to-new-desktop`, `window.ungroup`, `window.group-with`), args and dimming rules are documented in **`docs/window-pie.md`**.
 - Eight slices clockwise from the top, as rule 2.40 orders them. Keep on top and All desktops are flip slices; Close is pulled past the rim. Nothing ever moves or disappears.
+- **Ungroup in the title bar's pie (branch `m5-ungroup`):** before the pie opens, the host asks tick-tock-windows' `org.ticktock.Windows.Grouped(s window) → b` (tick-tock-windows#18). That call answers from the program's copy of the overview's custom groups, so it never calls into KWin. The ask does not block, and waits at most 250 ms. Ungroup is enabled when the answer is true. With no such service, no answer or an error, the window counts as not grouped and Ungroup stays dimmed in its slot. The e2e case `ungroup` uses a stand-in service (trayapp `windows`) and checks three things: Ungroup is dimmed with no service, enabled for a grouped window, and dimmed for one that is not grouped.
 
 ## Readers and the pie host (tasks 2 and 5): `m5-readers`, stacked on `m5-translation`
 
@@ -360,6 +361,7 @@ Items the rules already settle (no decision needed), in order:
 - **tick-tock-timepiece:** for the shared slots file, use `updateSlotMemory()` from `TickTock::ContextPiesHost` (`menureaders.h`, `m5-qtbridge`): lock, read, update, save.
 - **tick-tock-timepiece:** switch its tray app pie to this project's translator and DBusMenu reader (`TickTock::ContextPiesHost`, or `ShowTrayMenu` over D-Bus) for stable ids, slot memory and Quit pulled at the fan's far end (`Shape::Fan`).
 - **tick-tock-windows:** run the window pie's actions (`window.*`). It may take over `org.ticktock.WindowPie` (`docs/window-pie.md`).
+- **tick-tock-windows:** `Grouped(s) → b` on `org.ticktock.Windows` (tick-tock-windows#18) for Ungroup; until it is merged, Ungroup stays dimmed.
 - **tick-tock-shell (lab and integration):**
   - the session enables the plugin (kwinrc `[Plugins] ticktock-titlebarEnabled=true`) and installs it into KWin's plugin folder;
   - the images lack the Vulkan headers that KWin's CMake package asks for (`vulkan-headers` on Arch, `libvulkan-dev` on Ubuntu); worked around here.

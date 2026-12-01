@@ -33,6 +33,8 @@
 #include <QDBusError>
 #include <QDBusMessage>
 #include <QDBusPendingCall>
+#include <QDBusPendingCallWatcher>
+#include <QDBusPendingReply>
 #include <QDBusVariant>
 #include <QDateTime>
 #include <QDir>
@@ -830,8 +832,24 @@ private:
         for (const QString &o : state.value(u"otherScreens"_s).toStringList()) {
             w.otherScreens.push_back(o.toStdString());
         }
-        m_host->openDocument(QString::fromStdString(windowPieDocument(w)), qRound(x), qRound(y), QLatin1String(zoomkeys::Window));
+        // Ungroup is enabled only for a window in one of tick-tock-windows'
+        // custom groups: its Grouped(s) → b, which answers from the program's
+        // own copy, without a call into KWin. Asked without blocking; with no
+        // such service, or no answer in time, the window is not grouped.
+        const QString service = u"org.ticktock.Windows"_s;
+        QDBusMessage m = QDBusMessage::createMethodCall(service, u"/Windows"_s, service, u"Grouped"_s);
+        m << window;
+        auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(m, groupedTimeoutMs), this);
+        connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, w, x, y](QDBusPendingCallWatcher *call) mutable {
+            const QDBusPendingReply<bool> reply = *call;
+            w.grouped = reply.isValid() && reply.value();
+            call->deleteLater();
+            m_host->openDocument(QString::fromStdString(windowPieDocument(w)), qRound(x), qRound(y), QLatin1String(zoomkeys::Window));
+        });
     }
+
+    /// How long the window pie waits for Grouped before it opens without it.
+    static constexpr int groupedTimeoutMs = 250;
 
     ContextPieHost *m_host;
     QJsonArray m_rows;

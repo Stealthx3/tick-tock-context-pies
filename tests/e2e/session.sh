@@ -477,5 +477,33 @@ files)
     waitfor "$h/files.log" "viewer note.txt"
     check viewer-ran "viewer note.txt" "$(grep viewer "$h/files.log")"
     ;;
+ungroup)
+    # The window pie's Ungroup asks tick-tock-windows' Grouped(s) → b (here a
+    # stand-in, trayapp "windows"): enabled for a window in a custom group,
+    # dimmed for one that is not, and dimmed with no such service at all.
+    start_host
+    trigger() { # window: the title bar's context trigger, as KWin's hook sends it
+        gdbus call --session --dest org.ticktock.WindowPie --object-path /WindowPie --method org.ticktock.WindowPie.ContextTrigger \
+            "$1" mouse "$X" "$Y" "{'title': <'TT Window'>}" >/dev/null 2>&1
+        i=0
+        while [ "$i" -lt 30 ] && [ "$(prop PieOpen)" != "boolean true" ]; do sleep 0.1; i=$((i + 1)); done
+    }
+    ungroupSlice() { prop MenuDocument | grep -o '"id":"ungroup","label":"Ungroup","icon":"object-ungroup","[a-z]*"'; }
+    trigger "{tt-grouped}"
+    check no-service-pie-opens "boolean true" "$(prop PieOpen)"
+    checkmatch no-service-ungroup-dim '*"enabled"' "$(ungroupSlice)"
+    ask Dismiss >/dev/null
+    : >"$h/windows.log"
+    "$TT_TRAYAPP" "$h/windows.log" windows >>"$h/app.log" 2>&1 &
+    waitfor "$h/windows.log" ready
+    trigger "{tt-grouped}"
+    check grouped-asked "grouped {tt-grouped}" "$(grep '^grouped' "$h/windows.log" | tail -n 1)"
+    checkmatch grouped-ungroup-enabled '*"action"' "$(ungroupSlice)"
+    check grouped-zoom-key window "$(prop ZoomKey)"
+    ask Dismiss >/dev/null
+    trigger "{tt-other}"
+    checkmatch ungrouped-ungroup-dim '*"enabled"' "$(ungroupSlice)"
+    ask Dismiss >/dev/null
+    ;;
 esac
 echo done >>"$r"

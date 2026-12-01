@@ -22,6 +22,9 @@
 // contextpies-test-trayapp <log file> window: an ordinary window titled
 // "TT Window", for the title bar's window pie.
 //
+// contextpies-test-trayapp <log file> windows: a stand-in for
+// tick-tock-windows' org.ticktock.Windows (FakeWindows below). Logs "ready".
+//
 // contextpies-test-trayapp <log file> first|second: a tray app made the way
 // real KDE apps make one (KStatusNotifierItem, whose menu goes out over
 // DBusMenu), for the end-to-end test. Its first run has Open, a checkable Mute
@@ -155,6 +158,44 @@ private:
     bool m_wrap = false;
 };
 
+// A stand-in for tick-tock-windows' org.ticktock.Windows: Grouped(s) → b
+// (its docs/dbus-api.md) says only "{tt-grouped}" (braces optional) is in a
+// custom group; RunAction logs the action's type. Logs "grouped <window>".
+class FakeWindows : public QObject
+{
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.ticktock.Windows")
+
+public:
+    explicit FakeWindows(QString logPath)
+        : m_log(std::move(logPath))
+    {
+    }
+
+public Q_SLOTS:
+    bool Grouped(const QString &window)
+    {
+        log("grouped " + window.toUtf8());
+        QString id = window;
+        id.remove(QLatin1Char('{')).remove(QLatin1Char('}'));
+        return id == QLatin1String("tt-grouped");
+    }
+    void RunAction(const QString &json)
+    {
+        log("action " + json.toUtf8());
+    }
+
+private:
+    void log(const QByteArray &line)
+    {
+        QFile f(m_log);
+        if (f.open(QIODevice::Append)) {
+            f.write(line + '\n');
+        }
+    }
+    QString m_log;
+};
+
 int main(int argc, char **argv)
 {
     QApplication app(argc, argv);
@@ -168,6 +209,19 @@ int main(int argc, char **argv)
         if (!bus.registerObject(QStringLiteral("/StatusNotifierWatcher"), &watcher, QDBusConnection::ExportAllContents)
             || !bus.registerService(QStringLiteral("org.kde.StatusNotifierWatcher"))) {
             return 1;
+        }
+        return app.exec();
+    }
+    if (qstrcmp(argv[2], "windows") == 0) {
+        FakeWindows windows(logPath);
+        QDBusConnection bus = QDBusConnection::sessionBus();
+        if (!bus.registerObject(QStringLiteral("/Windows"), &windows, QDBusConnection::ExportAllSlots)
+            || !bus.registerService(QStringLiteral("org.ticktock.Windows"))) {
+            return 1;
+        }
+        QFile f(logPath);
+        if (f.open(QIODevice::Append)) {
+            f.write("ready\n");
         }
         return app.exec();
     }
