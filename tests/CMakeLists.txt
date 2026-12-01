@@ -122,4 +122,14 @@ if(TARGET Qt6::QuickTest AND TARGET TickTockContextPiesQml
     # touches a real ticktockrc.
     set_tests_properties(tick-tock-context-pies.renderer.contextpie PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;XDG_CONFIG_HOME=${CMAKE_CURRENT_BINARY_DIR}/qmltest-config")
+
+    # The host's QMetaObject calls into ContextPie (src/host/pieinvoke.h, Qt
+    # Core only, so it runs in the Plasma-free build too): openMenu and
+    # openRing resolve and carry the zoom key.
+    add_executable(contextpies_pieinvoke_test pieinvoke_test.cpp)
+    target_include_directories(contextpies_pieinvoke_test PRIVATE "${PROJECT_SOURCE_DIR}/src/host")
+    target_link_libraries(contextpies_pieinvoke_test PRIVATE Qt6::Quick Qt6::Qml Qt6::Test)
+    add_test(NAME tick-tock-context-pies.host.pieinvoke COMMAND contextpies_pieinvoke_test ${_qml_dirs})
+    set_tests_properties(tick-tock-context-pies.host.pieinvoke PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;XDG_CONFIG_HOME=${CMAKE_CURRENT_BINARY_DIR}/pieinvoke-config")
 endif()
