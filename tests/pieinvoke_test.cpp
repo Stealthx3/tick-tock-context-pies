@@ -88,6 +88,22 @@ int main(int argc, char **argv)
     CHECK(controllerOf(pie)->property("activeZoomKey").toString() == QStringLiteral("image"));
     dismiss(pie);
 
+    // An icon against the top edge (decision 36, tick-tock-pie-engine#27):
+    // the ring shifts down until it fits on screen, still level with the
+    // icon left to right, no longer centred on it.
+    r = openContextPie(pie, menu, 0, 0, QStringLiteral("file"), QRect(300, 0, 96, 96));
+    CHECK(r.opened && hollow(pie));
+    {
+        const QVariantMap ring = controllerOf(pie)->property("levels").toList().value(0).toMap();
+        const double y = ring.value(QStringLiteral("y")).toDouble();
+        const double radius = ring.value(QStringLiteral("radius")).toDouble();
+        CHECK(radius > 48);
+        CHECK(y - radius >= -0.5); // its top on screen
+        CHECK(y > 48.5); // below the icon's centre
+        CHECK(qAbs(ring.value(QStringLiteral("x")).toDouble() - 348) < 0.5);
+    }
+    dismiss(pie);
+
     // openList: the themed classic list (rule 2.41). With a pie engine that
     // has no List form yet, ContextPie opens the pie instead.
     r = ticktock::contextpies::openContextList(pie, menu, 400, 300, QStringLiteral("context"), true);
