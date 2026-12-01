@@ -18,7 +18,11 @@ for repo in tick-tock-pie-engine tick-tock-controls tick-tock-input tick-tock-th
     else
         git clone -q --depth 1 "https://github.com/Stealthx3/$repo" "$deps/src/$repo"
     fi
-    cmake -S "$deps/src/$repo" -B "$deps/$image/$repo" -G Ninja -DBUILD_TESTING=OFF -DTICKTOCK_BUILD_HOST=OFF >/dev/null
+    # tick-tock-controls with its host layer: the host binds the pie's
+    # animation speed to its AnimationSpeed (org.ticktock.controls.desktop).
+    host=OFF
+    [ "$repo" = tick-tock-controls ] && host=ON
+    cmake -S "$deps/src/$repo" -B "$deps/$image/$repo" -G Ninja -DBUILD_TESTING=OFF -DTICKTOCK_BUILD_HOST=$host >/dev/null
     cmake --build "$deps/$image/$repo" >/dev/null
     echo "built $repo $(git -C "$deps/src/$repo" rev-parse --short HEAD) for $image"
 done

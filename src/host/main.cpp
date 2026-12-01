@@ -92,6 +92,7 @@ class ContextPieHost : public QObject, protected QDBusContext
     Q_PROPERTY(bool PieHollow READ pieHollow) ///< The first level is a hollow ring (rule 2.32; tests).
     Q_PROPERTY(QString ZoomKey READ zoomKey) ///< The open pie's remembered-zoom key (tests).
     Q_PROPERTY(bool ListForm READ listForm) ///< The open menu shows as the themed classic list (rule 2.41; tests).
+    Q_PROPERTY(double MotionScale READ motionScale) ///< The open pie's animation speed (AnimationSpeed; tests).
 
 public:
     ContextPieHost(QQmlEngine *engine, QObject *parent = nullptr)
@@ -787,6 +788,11 @@ private:
         QObject *pie = pieController();
         const QVariantList levels = pie ? pie->property("levels").toList() : QVariantList();
         return !levels.isEmpty() && levels.first().toMap().value(u"hollow"_s).toBool();
+    }
+    double motionScale() const
+    {
+        QObject *pie = m_window ? m_window->property("contextPie").value<QObject *>() : nullptr;
+        return pie ? pie->property("motionScale").toDouble() : 0.0;
     }
     bool listForm() const
     {

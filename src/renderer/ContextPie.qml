@@ -23,6 +23,12 @@ Item {
     readonly property alias controller: pie
     readonly property alias controls: controls
     readonly property bool open: pie.open
+    /// How fast the controls animate: 1 the standard speed (the half-speed
+    /// look), 0 instant, 2 twice as slow (tick-tock-controls'
+    /// ControlLayer.motionScale). The host binds it to the shared animation
+    /// speed setting (AnimationSpeed in org.ticktock.controls.desktop, a host
+    /// module, so not imported here).
+    property real motionScale: 1
 
     /// A leaf was chosen, or a pull confirmed: run its action.
     signal activated(var path, string actionType, var args)
@@ -95,6 +101,7 @@ Item {
     ControlLayer {
         anchors.fill: parent
         host: controls
+        motionScale: root.motionScale
     }
     PieInputArea {
         id: input

@@ -75,6 +75,12 @@ The tests run only when the container has the render node (Lab finding below). P
 - **Lab finding (also for the session):** Qt exports menu bars only while `com.canonical.AppMenu.Registrar` is on the bus. KWin reports a window's app menu only while `org.kde.kappmenu` is on the bus. Both belong to Plasma's kded `appmenu` module, which the Tick-Tock session must keep loaded (Interface needs). The test stands in for both (trayapp `registrar`).
 - **Open (from tick-tock-input, its open point 18):** the app still sees the Alt press and release, so apps that show mnemonics on Alt do so too. To check on the Dell.
 
+## The shared animation speed (tick-tock-controls#24): branch `m5-animation-speed`
+
+- **Renderer:** `ContextPie` has a plain `motionScale` property (1 is the standard speed, 0 instant) and passes it to its `ControlLayer`. The renderer doesn't import `org.ticktock.controls.desktop`, which is controls' host layer, so the build without Plasma keeps working (layering agreed with the integration session).
+- **Host:** `ContextPieSurface.qml` binds the property to `AnimationSpeed.motionScale`, which comes from ticktockrc: `[Animation] AllEffects`, or `[Controls] ControlsSpeed` when that is set. Changes written with notify, as the shell's settings page writes them, apply live. Without that module installed, the host logs that and keeps the standard speed.
+- **Tests:** e2e `menu` checks standard (1), slower (2) and `ControlsSpeed=faster` over slower (0.5), each written with `kwriteconfig6 --notify` to the running host. Test property: `MotionScale`. `tests/e2e/lab-deps.sh` now builds tick-tock-controls with its host layer.
+
 ## Remembered zoom keys (tick-tock-pie-engine#10): branch `m5-zoom-keys`
 
 - Every summon passes a zoom key (`zoomkeys` in `src/core/filepie.h`, `zoomKeyFor()`): `file`, `folder`, `image`, `context` (the dynamic pie and tray menus) and `window` (the title bar's window pie). So each pie remembers its own size per device, and `ticktockrc` never fills with `file:<path>`-style entries.
@@ -405,6 +411,7 @@ Items the rules already settle (no decision needed), in order:
 - **tick-tock-windows:** run the window pie's actions (`window.*`). It may take over `org.ticktock.WindowPie` (`docs/window-pie.md`).
 - **tick-tock-windows:** `Grouped(s) → b` on `org.ticktock.Windows` (tick-tock-windows#18) for Ungroup; until it is merged, Ungroup stays dimmed.
 - **tick-tock-shell (session):** keep Plasma's kded `appmenu` module loaded. It owns `com.canonical.AppMenu.Registrar`, which makes Qt export menu bars, and `org.kde.kappmenu`, without which KWin reports no app menu. Enable tick-tock-input's `tick-tock-menubar-alt` script. The integration build needs plasma-workspace's LibTaskManager for the menu-bar pie (`libtaskmanager` headers on Ubuntu).
+- **tick-tock-shell (integration):** install tick-tock-controls' host QML module `org.ticktock.controls.desktop` beside this host, so the pies follow the shared animation speed.
 - **tick-tock-shell (lab and integration):**
   - the session enables the plugin (kwinrc `[Plugins] ticktock-titlebarEnabled=true`) and installs it into KWin's plugin folder;
   - the images lack the Vulkan headers that KWin's CMake package asks for (`vulkan-headers` on Arch, `libvulkan-dev` on Ubuntu); worked around here.
