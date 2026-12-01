@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+SPDX-FileCopyrightText: Tick-Tock contributors
+SPDX-License-Identifier: GPL-2.0-or-later
+
+The context menu settings in ~/.config/ticktockrc (maintainer decision 45/18
+of 2026-12-01: KConfigXT classes, one shared ticktockrc). The shell settings
+list's "Context menu style", "Classic list scope" and "Screen readers:
+classic list system-wide" (rules 2.41 to 2.43) write these keys.
+-->
+<kcfg xmlns="http://www.kde.org/standards/kcfg/1.0"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.kde.org/standards/kcfg/1.0 http://www.kde.org/standards/kcfg/1.0/kcfg.xsd">
+  <kcfgfile name="ticktockrc"/>
+  <group name="ContextMenus">
+    <entry name="Style" type="Enum">
+      <label>How readable menus open: as pies, or as the themed classic list everywhere.</label>
+      <choices>
+        <choice name="pie"/>
+        <choice name="list"/>
+      </choices>
+      <default>pie</default>
+    </entry>
+    <entry name="ListApps" type="StringList">
+      <label>Desktop file ids of the apps whose menus open as the themed classic list.</label>
+    </entry>
+  </group>
+</kcfg>

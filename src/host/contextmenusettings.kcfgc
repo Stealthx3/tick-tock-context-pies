@@ -1,0 +1,7 @@
+# SPDX-FileCopyrightText: Tick-Tock contributors
+# SPDX-License-Identifier: GPL-2.0-or-later
+File=contextmenusettings.kcfg
+ClassName=ContextMenuSettings
+NameSpace=ticktock::contextpies
+Singleton=true
+Mutators=true

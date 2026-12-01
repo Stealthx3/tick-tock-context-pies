@@ -235,6 +235,25 @@ qtbridge)
     i=0; while [ "$i" -lt 30 ] && [ "$(grep -c chose "$h/qt.log")" = "$before" ]; do sleep 0.1; i=$((i + 1)); done
     check list-dismissed-returns-none "chose none" "$(grep chose "$h/qt.log" | tail -n 1)"
     sleep 0.5
+    # The settings (ticktockrc [ContextMenus], decision 45/18): this app in
+    # ListApps (its desktop file id, with or without ".desktop"), or
+    # Style=list, open a plain right-click as the list; another app listed
+    # leaves this one a pie.
+    app=$(basename "$TT_TRAYAPP")
+    for setting in "ListApps=org.example.other,$app.desktop" "Style=list" "ListApps=org.example.other"; do
+        printf '[ContextMenus]\n%s\n' "$setting" >"$XDG_CONFIG_HOME/ticktockrc"
+        before=$(grep -c chose "$h/qt.log")
+        "$TT_FAKE" move "$px" "$py" sleep 200 click right sleep 1200
+        case "$setting" in
+        *other) check "setting-$setting-a-pie" "boolean false" "$(prop ListForm)" ;;
+        *) check "setting-$setting-the-list" "boolean true" "$(prop ListForm)" ;;
+        esac
+        check "setting-$setting-opens" "boolean true" "$(prop PieOpen)"
+        ask Dismiss >/dev/null
+        i=0; while [ "$i" -lt 30 ] && [ "$(grep -c chose "$h/qt.log")" = "$before" ]; do sleep 0.1; i=$((i + 1)); done
+        sleep 0.5
+    done
+    rm -f "$XDG_CONFIG_HOME/ticktockrc"
     # Fallbacks: when the pie cannot open, the app's own menu opens and waits
     # in exec() as always (here until Esc). First a host that refuses, as the
     # engine refuses a menu it cannot read; then no host at all.

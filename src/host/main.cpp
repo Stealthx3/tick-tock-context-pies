@@ -18,8 +18,10 @@
 // end-to-end tests.
 
 #include "menureaders.h"
+#include "contextmenusettings.h"
 #include "pieinvoke.h"
 
+#include <classiclist.h>
 #include <slotmemory.h>
 #include <filepie.h>
 #include <windowpie.h>
@@ -155,8 +157,10 @@ public Q_SLOTS:
         }
         // The themed classic list instead of the pie (rule 2.41): the caller
         // asks for it on the root, x-ticktock-form "list" (the Qt bridge, for
-        // a right-click with Shift held).
-        const bool list = node->properties.value(u"x-ticktock-form"_s).toString() == u"list"_s;
+        // a right-click with Shift held), or the settings name this app or
+        // ask for it everywhere (ticktockrc [ContextMenus], decision 45/18).
+        const bool asked = node->properties.value(u"x-ticktock-form"_s).toString() == u"list"_s;
+        const bool list = opensAsClassicList(classicListSettings(), app.toStdString(), asked);
         if ((x < 0 || y < 0) && calledFromDBus()) {
             // At the pointer, which the caller cannot know (an app on
             // Wayland): KWin tells, through a short script. The reply waits
@@ -173,7 +177,7 @@ public Q_SLOTS:
             // The selected item the menu is for (x-ticktock-target), placed
             // the same way, is what a file pie's hollow ring goes around
             // (rule 2.32).
-            Pending pending{m, o, service, path, message(), ++m_pendingSerial, std::nullopt, std::nullopt, 0, list};
+            Pending pending{m, o, service, path, message(), ++m_pendingSerial, std::nullopt, std::nullopt, 0, list, asked};
             pending.anchor = rectProperty(node->properties, u"x-ticktock-anchor"_s);
             pending.target = rectProperty(node->properties, u"x-ticktock-target"_s);
             if (pending.anchor || pending.target) {
@@ -191,8 +195,10 @@ public Q_SLOTS:
             y = c.y();
         }
         m_listForm = list;
+        m_listHeld = asked;
         const bool ok = openMenu(m, o, service, path, x, y);
         m_listForm = false;
+        m_listHeld = false;
         return ok;
     }
 
@@ -449,9 +455,11 @@ private:
             m_content = p.target->translated(*window);
         }
         m_listForm = p.list;
+        m_listHeld = p.held;
         const bool ok = openMenu(p.menu, p.options, p.service, p.path, at.x(), at.y());
         m_content.reset();
         m_listForm = false;
+        m_listHeld = false;
         QDBusConnection::sessionBus().send(p.call.createReply(ok));
     }
 
@@ -464,10 +472,27 @@ private:
         std::optional<QRect> anchor; ///< Opened from the keyboard: the focused item, in the caller's window.
         std::optional<QRect> target; ///< The selected item the menu is for, in the caller's window.
         quint32 pid = 0; ///< The caller's process, to find its window.
-        bool list = false; ///< Asked for as the themed classic list (x-ticktock-form).
+        bool list = false; ///< Opens as the themed classic list (asked for, or the settings).
+        bool held = false; ///< Asked for by a right-press still held (x-ticktock-form).
     };
     /// While a menu opens: it opens as the themed classic list (rule 2.41).
     bool m_listForm = false;
+    /// ... asked for by a right-press with Shift held, whose release is still to come.
+    bool m_listHeld = false;
+
+    /// The classic-list settings, read again for every menu: the shell's
+    /// settings page writes them while this host runs.
+    static ClassicListSettings classicListSettings()
+    {
+        ContextMenuSettings *settings = ContextMenuSettings::self();
+        settings->load();
+        ClassicListSettings out;
+        out.systemWide = settings->style() == ContextMenuSettings::EnumStyle::list;
+        for (const QString &app : settings->listApps()) {
+            out.apps.push_back(app.trimmed().toStdString());
+        }
+        return out;
+    }
     /// While a pending menu opens: its target item on screen.
     std::optional<QRect> m_content;
     /// Largest content a hollow ring goes around, as the Table's widget
@@ -511,7 +536,7 @@ private:
             if (!m_listForm && m_content && m_content->width() <= maxRingContent && m_content->height() <= maxRingContent) {
                 ring = m_content;
             }
-            return openDocument(QString::fromStdString(filePieDocument(*files)), x, y, QLatin1String(zoomKeyFor(*files)), ring, m_listForm);
+            return openDocument(QString::fromStdString(filePieDocument(*files)), x, y, QLatin1String(zoomKeyFor(*files)), ring, m_listForm, m_listHeld);
         }
         // Slot memory (rule 2.30), shared with other processes under a lock.
         QString document;
@@ -524,17 +549,24 @@ private:
             options.memory = nullptr;
             document = QString::fromStdString(toMenuDocument(translate(menu, options)));
         }
-        return openDocument(document, x, y, QLatin1String(zoomkeys::Context), std::nullopt, m_listForm);
+        return openDocument(document, x, y, QLatin1String(zoomkeys::Context), std::nullopt, m_listForm, m_listHeld);
     }
 
 public:
     /// Opens a finished menu document at (x, y): the window pie and other
     /// case-specific pies that need no translation. `zoomKey`: the pie whose
     /// remembered zoom it opens at (zoomkeys in filepie.h). `list`: as the
-    /// themed classic list beside (x, y), summoned by a right-press still
-    /// held (rule 2.41); `ring` does not apply then.
-    bool openDocument(const QString &document, int x, int y, const QString &zoomKey, std::optional<QRect> ring = std::nullopt, bool list = false)
+    /// themed classic list beside (x, y) (rule 2.41); `ring` does not apply
+    /// then. `held`: the list was summoned by a right-press still held (Shift
+    /// held on it), so releasing in place chooses nothing. With Style=list in
+    /// ticktockrc every menu opens as the list, the window pie, tray menus and
+    /// file pies included.
+    bool openDocument(const QString &document, int x, int y, const QString &zoomKey, std::optional<QRect> ring = std::nullopt, bool list = false,
+                      bool held = false)
     {
+        if (!list && classicListSettings().systemWide) {
+            list = true;
+        }
         m_document = document;
         m_chose = false;
         m_menuService.clear(); // ShowMenu and ShowTrayMenu set it again once open
@@ -563,7 +595,7 @@ public:
         m_window->show();
 
         QObject *pie = m_window->property("contextPie").value<QObject *>();
-        const ticktock::contextpies::PieOpenResult opened = list ? ticktock::contextpies::openContextList(pie, m_document, x, y, zoomKey, true)
+        const ticktock::contextpies::PieOpenResult opened = list ? ticktock::contextpies::openContextList(pie, m_document, x, y, zoomKey, held)
                                                                  : ticktock::contextpies::openContextPie(pie, m_document, x, y, zoomKey, ring);
         bool ok = opened.opened;
         if (list) {
