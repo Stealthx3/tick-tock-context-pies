@@ -464,7 +464,7 @@ files)
         >"$XDG_DATA_HOME/applications/tt-viewer.desktop"
     printf '[Default Applications]\ntext/plain=tt-viewer.desktop\n' >"$XDG_CONFIG_HOME/mimeapps.list"
     # TT Hello says nothing about what it does (More); Compress with TT is an
-    # archive action (Organize).
+    # archive action (Organize, inside Compress).
     printf '[Desktop Entry]\nType=Service\nMimeType=text/plain;\nActions=ttHello;ttCompress\nX-KDE-ServiceTypes=KonqPopupMenu/Plugin\nStartupNotify=false\n\n[Desktop Action ttHello]\nName=TT Hello\nIcon=help-about\nExec=%s %%f\n\n[Desktop Action ttCompress]\nName=Compress with TT\nIcon=archive-insert\nExec=%s %%f\n' \
         "$h/tt-hello.sh" "$h/tt-compress.sh" >"$XDG_DATA_HOME/kio/servicemenus/tt-hello.desktop"
     chmod +x "$XDG_DATA_HOME/kio/servicemenus/tt-hello.desktop"
@@ -487,14 +487,17 @@ files)
     waitfor "$h/files.log" "hello note.txt"
     check service-menu-ran "hello note.txt" "$(grep hello "$h/files.log")"
     check closed "boolean false" "$(prop PieOpen)"
-    # Organize: Move to… at 3 o'clock, in its category's own direction, and the archive action.
+    # Organize: Move to… nearest 3 o'clock (of three slots, 120), in its
+    # category's own direction; Compress opens a child pie of the archive
+    # actions (decision 33), here the service menu's.
     check opens-again "true" "$(ask ShowFileActions "array:string:$url" "int32:$X" "int32:$Y")"
     check same-places "$first" "$(prop SliceAngles)"
     click Organize
     info "organize: $(prop SliceAngles)"
-    checkmatch default-in-its-direction "*move-to@90*" "$(prop SliceAngles)"
-    checkmatch archive-in-organize "*Compress with TT*" "$(prop Slices)"
+    check default-in-its-direction "copy-to@0|move-to@120|compress@240" "$(prop SliceAngles)"
     ask Snapshot "string:$h/organize.png" >/dev/null
+    click Compress
+    check compress-opens-its-targets "Compress with TT" "$(prop Slices)"
     info "compress at $(ask SlicePoint "string:Compress with TT"), center $(prop PieCenter)"
     click "Compress with TT"
     waitfor "$h/files.log" "compress note.txt"

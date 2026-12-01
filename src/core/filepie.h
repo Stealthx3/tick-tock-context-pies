@@ -20,6 +20,12 @@
 // eight the engine makes it a reel, rule 2.21). On images, Plasma's Set as
 // Wallpaper is Organize's default.
 //
+// Share…, Compress and Favorite (decision 33 of 2026-12-01) are each one
+// slice that opens a child pie of what the app and the service menus offer:
+// the share targets (Purpose, KDE Connect, Bluetooth), Ark's Compress entries,
+// and Dolphin's Add to Places (Favorite's default until a favorites store
+// exists). Each is left out when nothing offers it.
+//
 // A file manager's own item menu (Dolphin's, over the Qt bridge) opens as
 // this pie too (fileItemMenu(), maintainer decision 2026-11-30): its Copy,
 // Rename, Move to trash and the like fill the built-in slices, and run in the
@@ -45,11 +51,8 @@ namespace fileactions
 {
 inline constexpr const char *Open = "file.open";
 inline constexpr const char *OpenInNewWindow = "file.open-new-window"; ///< Folders.
-inline constexpr const char *Share = "file.share"; ///< Opens the share targets (PLACEHOLDER: no share service yet).
 inline constexpr const char *MoveTo = "file.move-to";
 inline constexpr const char *CopyTo = "file.copy-to";
-inline constexpr const char *Compress = "file.compress";
-inline constexpr const char *Favorite = "file.favorite"; ///< A flip slice.
 inline constexpr const char *Trash = "file.trash"; ///< Pulled past the rim.
 inline constexpr const char *Delete = "file.delete"; ///< Pulled past the rim.
 inline constexpr const char *Properties = "file.properties";
@@ -82,7 +85,6 @@ struct FileTarget {
     bool canWrite = true; ///< Rename, Cut, Move to…, Remove.
     bool canTrash = true; ///< The trash is there for these files.
     bool canPaste = false; ///< Folders: the clipboard has something to paste.
-    bool favorite = false;
     /// The app's own actions, already read (qmenuSource of KFileItemActions'
     /// menu): Open with… and the service menus, sorted into categories by
     /// categoryFor(). The first open-with app is the preferred one.

@@ -381,7 +381,7 @@ private:
         return ok;
     }
 
-    /// The file pie's own actions (filepie.h). PLACEHOLDER: Share…, Move to…,
+    /// The file pie's own actions (filepie.h). PLACEHOLDER: Move to…,
     /// The window pie's actions (`window.*`, src/core/windowpie.h) are
     /// tick-tock-windows': they go to its `org.ticktock.Windows` RunAction as
     /// one JSON object, the action's type and arguments plus, for a flip
@@ -404,7 +404,7 @@ private:
         QDBusConnection::sessionBus().asyncCall(m);
     }
 
-    /// Copy to…, Compress, Favorite, Paste into, Rename and Duplicate are only
+    /// Copy to…, Paste into, Rename and Duplicate are only
     /// recorded (LastAction); they need the file manager's or the shell's UI.
     void runFileAction(const QString &type, const QString &urlLines)
     {

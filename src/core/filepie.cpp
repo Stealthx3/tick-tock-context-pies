@@ -116,6 +116,57 @@ Slice appSlice(const SourceItem &item, const std::string &key, const FileTarget 
     return s;
 }
 
+// Decision 33 (2026-12-01): Compress gathers the archiving actions that
+// make an archive (Ark's Compress submenu), not Extract.
+bool isCompressAction(const SourceItem &item)
+{
+    return hasWord(lower(item.label + " " + item.description), {"compress"});
+}
+
+// Decision 33: Favorite gathers Dolphin's Add to Places (until a favorites
+// store exists) and anything that says favorite.
+bool isFavoriteAction(const SourceItem &item)
+{
+    return lower(item.name) == "add_to_places" || hasWord(lower(item.label + " " + item.description), {"favorite", "favourite"});
+}
+
+// One slice that opens a child pie of `targets` (decision 33: Share…,
+// Compress, Favorite), or none when nothing offers one. A submenu among them
+// gives its own items, so Purpose's or Ark's submenu does not nest again.
+// The first target is the child pie's default, in the slot nearest
+// `direction` when the group itself is its category's default.
+std::optional<Slice> group(const char *id, const char *label, const char *icon, std::vector<Slice> targets, std::optional<double> direction)
+{
+    std::vector<Slice> flat;
+    for (auto &t : targets) {
+        if (t.actionType.empty() && !t.items.empty()) {
+            for (auto &c : t.items) {
+                flat.push_back(std::move(c));
+            }
+        } else {
+            flat.push_back(std::move(t));
+        }
+    }
+    if (flat.empty()) {
+        return std::nullopt;
+    }
+    Slice g;
+    g.id = id;
+    g.label = label;
+    g.icon = icon;
+    g.enabled = std::any_of(flat.begin(), flat.end(), [](const Slice &s) {
+        return s.enabled;
+    });
+    if (direction) {
+        Slice first = std::move(flat.front());
+        flat.erase(flat.begin());
+        g.items = defaultToward(std::move(first), std::move(flat), *direction);
+    } else {
+        g.items = std::move(flat);
+    }
+    return g;
+}
+
 } // namespace
 
 FileCategory categoryFor(const SourceItem &item)
@@ -251,6 +302,8 @@ Slice filePie(const FileTarget &t)
     // The app's own actions, by category, keyed as in docs/translation.md;
     // those that stand for a built-in slice fill it (builtinFor()).
     std::array<std::vector<Slice>, categoryCount> app;
+    // Decision 33: what Share…, Compress and Favorite open.
+    std::vector<Slice> shareTargets, compressTargets, favoriteTargets;
     std::map<std::string, Slice> own;
     std::optional<Slice> wallpaper;
     {
@@ -284,7 +337,21 @@ Slice filePie(const FileTarget &t)
             } else if (!wallpaper && isWallpaperAction(*flat[i])) {
                 wallpaper = std::move(s);
             } else {
-                app[std::size_t(categoryFor(*flat[i]))].push_back(std::move(s));
+                const FileCategory c = categoryFor(*flat[i]);
+                if (c == FileCategory::Share) {
+                    shareTargets.push_back(std::move(s));
+                } else if (c == FileCategory::Organize && isCompressAction(*flat[i])) {
+                    compressTargets.push_back(std::move(s));
+                } else if (c == FileCategory::Mark && isFavoriteAction(*flat[i])) {
+                    // Add to Places first: Favorite's default.
+                    if (lower(flat[i]->name) == "add_to_places") {
+                        favoriteTargets.insert(favoriteTargets.begin(), std::move(s));
+                    } else {
+                        favoriteTargets.push_back(std::move(s));
+                    }
+                } else {
+                    app[std::size_t(c)].push_back(std::move(s));
+                }
             }
         }
     }
@@ -333,11 +400,9 @@ Slice filePie(const FileTarget &t)
         }
         items[0] = std::move(apps);
     }
-    // Share: Share… (default), then the app's sending actions.
-    if (!t.appOnly) {
-        defaults[1] = leaf("share-targets", "Share\xe2\x80\xa6", "document-share", fileactions::Share, t, true);
-    }
-    items[1] = take(FileCategory::Share);
+    // Share: Share… (default), a child pie of the share targets the app and
+    // the service menus offer (Purpose, KDE Connect, Bluetooth), or nothing.
+    defaults[1] = group("share-targets", "Share\xe2\x80\xa6", "document-share", std::move(shareTargets), slotAngle(1, categoryCount));
     // Organize: Move to… (default; on images Set as wallpaper, with Move
     // to… next), Copy to…, Compress, then archive actions.
     defaults[2] = builtin("move-to", "Move to\xe2\x80\xa6", "folder-move", fileactions::MoveTo, w);
@@ -346,18 +411,13 @@ Slice filePie(const FileTarget &t)
         defaults[2] = std::move(wallpaper);
     }
     add(items[2], builtin("copy-to", "Copy to\xe2\x80\xa6", "edit-copy", fileactions::CopyTo, true));
-    if (!t.appOnly) {
-        items[2].push_back(leaf("compress", "Compress", "archive-insert", fileactions::Compress, t, true));
-    }
+    add(items[2], group("compress", "Compress", "archive-insert", std::move(compressTargets), std::nullopt));
     for (auto &s : take(FileCategory::Organize)) {
         items[2].push_back(std::move(s));
     }
-    // Mark: Favorite (default, a flip slice), then tags and activities.
-    if (!t.appOnly) {
-        defaults[3] = leaf("favorite", "Favorite", "starred-symbolic", fileactions::Favorite, t, true);
-        defaults[3]->control = "flip";
-        defaults[3]->checked = t.favorite;
-    }
+    // Mark: Favorite (default), a child pie with Add to Places as its own
+    // default until a favorites store exists, then tags and activities.
+    defaults[3] = group("favorite", "Favorite", "starred-symbolic", std::move(favoriteTargets), slotAngle(3, categoryCount));
     items[3] = take(FileCategory::Mark);
     // Remove: Move to trash (default), Delete; all pulled past the rim.
     defaults[4] = builtin("trash", "Move to trash", "user-trash", fileactions::Trash, w && t.canTrash);
