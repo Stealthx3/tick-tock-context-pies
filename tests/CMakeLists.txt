@@ -88,7 +88,7 @@ if(TICKTOCK_BUILD_HOST AND KWIN_WAYLAND_EXECUTABLE AND TARGET KF6::StatusNotifie
         set(_kwin_plugins "$<TARGET_FILE_DIR:ticktock-titlebar>/../..")
     endif()
     if(TARGET ticktock-platformtheme)
-        list(APPEND _cases qtbridge quickbridge bridgesession)
+        list(APPEND _cases qtbridge quickbridge bridgesession context)
     endif()
     set(_qt_plugins "")
     if(TARGET ticktock-platformtheme)

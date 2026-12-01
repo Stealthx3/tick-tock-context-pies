@@ -35,6 +35,11 @@
 // org.kde.kappmenu name, without which KWin reports no window's app menu.
 // Logs "ready".
 //
+// contextpies-test-trayapp <log file> home: a stand-in for tick-tock-home's
+// org.ticktock.Home (/Home): SummonAt(i x, i y) logs "summon <x> <y>",
+// Search(s text, i x, i y) logs "search <text> <x> <y>". Logs
+// "ready".
+//
 // contextpies-test-trayapp <log file> windows: a stand-in for
 // tick-tock-windows' org.ticktock.Windows (FakeWindows below). Logs "ready".
 //
@@ -259,6 +264,39 @@ private:
     QHash<uint, std::pair<QString, QDBusObjectPath>> m_menus;
 };
 
+// A stand-in for tick-tock-home's org.ticktock.Home: the home pie's SummonAt.
+class FakeHome : public QObject
+{
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.ticktock.Home")
+
+public:
+    explicit FakeHome(QString logPath)
+        : m_log(std::move(logPath))
+    {
+    }
+
+public Q_SLOTS:
+    void SummonAt(int x, int y)
+    {
+        QFile f(m_log);
+        if (f.open(QIODevice::Append)) {
+            f.write("summon " + QByteArray::number(x) + ' ' + QByteArray::number(y) + '\n');
+        }
+    }
+    bool Search(const QString &text, int x, int y)
+    {
+        QFile f(m_log);
+        if (f.open(QIODevice::Append)) {
+            f.write("search " + text.toUtf8() + ' ' + QByteArray::number(x) + ' ' + QByteArray::number(y) + '\n');
+        }
+        return true;
+    }
+
+private:
+    QString m_log;
+};
+
 int main(int argc, char **argv)
 {
     QApplication app(argc, argv);
@@ -334,6 +372,18 @@ ApplicationWindow {
 )");
         if (engine.rootObjects().isEmpty()) {
             return 1;
+        }
+        return app.exec();
+    }
+    if (qstrcmp(argv[2], "home") == 0) {
+        FakeHome home(logPath);
+        QDBusConnection bus = QDBusConnection::sessionBus();
+        if (!bus.registerObject(QStringLiteral("/Home"), &home, QDBusConnection::ExportAllSlots) || !bus.registerService(QStringLiteral("org.ticktock.Home"))) {
+            return 1;
+        }
+        QFile f(logPath);
+        if (f.open(QIODevice::Append)) {
+            f.write("ready\n");
         }
         return app.exec();
     }

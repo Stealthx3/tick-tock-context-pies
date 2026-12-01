@@ -108,6 +108,17 @@ int main()
     CHECK(sp.items[1].enabled && sp.items[1].items.size() == 1 && sp.items[1].items[0].id == "share-targets");
     CHECK((ids(sp.items[1].items[0]) == std::vector<std::string>{"action:send-to-phone"}));
 
+    // Selected text: Look up's own Search leads it, searching for the text.
+    SourceMenu selected = lineEdit(false);
+    selected.selection = {"hello ring"};
+    const auto st = textItemMenu(selected);
+    CHECK(st && st->selectedText == "hello ring");
+    const Slice ls = textPie(*st);
+    CHECK(ls.items[0].items.size() == 2);
+    CHECK(ls.items[0].items[0].id == "search" && ls.items[0].items[0].actionType == TextSearchAction
+          && ls.items[0].items[0].actionArgs.at("text") == "hello ring"); // two slots: 0 and 180, Search at 0
+    CHECK(engineAccepts(textPieDocument(*st)));
+
     // Not a text menu: no Select all (a tray menu), or no Copy.
     SourceMenu tray;
     tray.items = {app("Open"), app("Copy", "edit-copy"), app("Quit")};

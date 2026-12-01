@@ -17,6 +17,8 @@
 #          here the same tray app's menu through ShowMenu.
 #   ungroup  the window pie's Ungroup follows tick-tock-windows' Grouped(s) → b
 #          (a stand-in service): enabled for a grouped window, else dimmed.
+#   context  the Context slice (rule 1.5): ShowContextAt opens a Qt app's
+#          context pie at a point (or its focused item), its hub leads home.
 #   menubar  the menu-bar pie (rule 2.36): an app's menu bar, exported over the
 #          appmenu protocol, opens at the pointer on the (stood-in) Alt-tap,
 #          one slice per top-level menu; a window with none opens nothing.

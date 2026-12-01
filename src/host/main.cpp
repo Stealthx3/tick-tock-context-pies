@@ -136,14 +136,28 @@ public:
             }
         } else if (actionType.startsWith(u"file."_s)) {
             runFileAction(actionType, args.value(u"urls"_s).toString());
+        } else if (actionType == QLatin1String(TextSearchAction)) {
+            searchFor(args.value(u"text"_s).toString());
         } else if (actionType.startsWith(u"window."_s)) {
             runWindowAction(actionType, args, flip, checked);
         }
     }
-    /// `surface` (a ContextPieSurface) closed its pie: chosen, dismissed, or
-    /// dismissed because another pie opened (one pie at a time,
-    /// tick-tock-pie-engine docs/one-pie.md). A surface this host already put
-    /// away for a newer pie closes late; it changes nothing.
+    /// The hub was clicked (rule 1.4): the home pie opens at (x, y), and,
+    /// one pie at a time, this one closes. Its hub leads home (rule 1.5),
+    /// through tick-tock-home-search's org.ticktock.Home SummonAt(i x, i y).
+    /// Without the home pie on the bus, nothing happens.
+    Q_INVOKABLE void goHome(double x, double y)
+    {
+        const QString service = u"org.ticktock.Home"_s;
+        QDBusConnectionInterface *bus = QDBusConnection::sessionBus().interface();
+        if (!bus || !bus->isServiceRegistered(service)) {
+            qInfo("tick-tock-context-pies: hub clicked, but no home pie (%s) on the bus", qPrintable(service));
+            return;
+        }
+        QDBusMessage m = QDBusMessage::createMethodCall(service, u"/Home"_s, service, u"SummonAt"_s);
+        m << qRound(x) << qRound(y);
+        QDBusConnection::sessionBus().asyncCall(m);
+    }
     // ---- Typing into the pie (ContextPieSearch.qml, rules 2.44 to 2.48) ----
     /// The chip: the pie's hub, its root's label.
     Q_INVOKABLE QString targetLabel() const
@@ -186,6 +200,26 @@ public:
         job->start();
         Dismiss();
     }
+    /// The text-selection pie's Search (Look up): tick-tock-home-search's
+    /// org.ticktock.Home Search(s text, i x, i y) opens the home pie at the
+    /// pie's hub with the search overlay and `text` typed in.
+    void searchFor(const QString &text)
+    {
+        const QString service = u"org.ticktock.Home"_s;
+        QDBusConnectionInterface *bus = QDBusConnection::sessionBus().interface();
+        if (text.isEmpty() || !bus || !bus->isServiceRegistered(service)) {
+            qInfo("tick-tock-context-pies: Search: no text, or no home pie (%s) on the bus", qPrintable(service));
+            return;
+        }
+        const QStringList at = pieCenter().split(u',');
+        QDBusMessage m = QDBusMessage::createMethodCall(service, u"/Home"_s, service, u"Search"_s);
+        m << text << (at.size() == 2 ? at[0].toInt() : 0) << (at.size() == 2 ? at[1].toInt() : 0);
+        QDBusConnection::sessionBus().asyncCall(m);
+    }
+    /// `surface` (a ContextPieSurface) closed its pie: chosen, dismissed, or
+    /// dismissed because another pie opened (one pie at a time,
+    /// tick-tock-pie-engine docs/one-pie.md). A surface this host already put
+    /// away for a newer pie closes late; it changes nothing.
     Q_INVOKABLE void pieClosed(QObject *surface)
     {
         if (surface != m_window) {
@@ -254,10 +288,8 @@ public Q_SLOTS:
             Pending pending{m, o, service, path, message(), ++m_pendingSerial, std::nullopt, std::nullopt, 0, list, asked};
             pending.anchor = rectProperty(node->properties, u"x-ticktock-anchor"_s);
             pending.target = rectProperty(node->properties, u"x-ticktock-target"_s);
-            if (pending.anchor || pending.target) {
-                if (QDBusConnectionInterface *bus = QDBusConnection::sessionBus().interface()) {
-                    pending.pid = bus->servicePid(service).value();
-                }
+            if (QDBusConnectionInterface *bus = QDBusConnection::sessionBus().interface()) {
+                pending.pid = bus->servicePid(service).value();
             }
             m_pending = pending;
             askPointer(pending.pid);
@@ -273,7 +305,86 @@ public Q_SLOTS:
         const bool ok = openMenu(m, o, service, path, x, y);
         m_listForm = false;
         m_listHeld = false;
+        if (m_context) {
+            if (QDBusConnectionInterface *bus = QDBusConnection::sessionBus().interface()) {
+                contextAnswered(bus->servicePid(service).value(), ok);
+            }
+        }
         return ok;
+    }
+
+    /// The Context slice (rule 1.5; tick-tock-home-search calls it): the
+    /// context pie of what is at (x, y), the window's item under the pointer,
+    /// or the focused item when `input` is "keyboard". KWin says which window
+    /// is there (a short script; ContextWindowIs is its callback); the Qt
+    /// bridge in that app gets a context menu event there, in the app's own
+    /// process: no synthetic input. The app's menu then comes as ShowMenu
+    /// and opens as usual. A delayed reply: true once that pie opened, false
+    /// when nothing there gives a readable menu (no window, not a Qt app with
+    /// the bridge, or no menu within contextTimeoutMs).
+    bool ShowContextAt(int x, int y, const QString &input)
+    {
+        if (m_context) {
+            QDBusConnection::sessionBus().send(m_context->call.createReply(false));
+        }
+        setDelayedReply(true);
+        m_context = ContextAsk{message(), ++m_contextSerial, QPoint(x, y), input, 0};
+        const bool keyboard = input == u"keyboard"_s;
+        runKWinScript(contextScriptName,
+                      "var p = {x: " + QByteArray::number(x) + ", y: " + QByteArray::number(y) + "}, found = null;\n"
+                          + (keyboard ? QByteArray("found = workspace.activeWindow;\n")
+                                      : QByteArray("const order = workspace.stackingOrder;\n"
+                                                   "for (let i = order.length - 1; i >= 0 && !found; --i) {\n"
+                                                   "    const w = order[i];\n"
+                                                   "    if (w.deleted || w.minimized || !(w.normalWindow || w.dialog)) { continue; }\n"
+                                                   "    const g = w.frameGeometry;\n"
+                                                   "    if (p.x >= g.x && p.x < g.x + g.width && p.y >= g.y && p.y < g.y + g.height) { found = w; }\n"
+                                                   "}\n"))
+                          + "callDBus(\"org.ticktock.ContextPies\", \"/ContextPies\", \"org.ticktock.ContextPies\", \"ContextWindowIs\",\n"
+                            "         found ? String(found.pid) : \"\", found ? String(found.clientGeometry.x) : \"\",\n"
+                            "         found ? String(found.clientGeometry.y) : \"\", found ? found.caption : \"\");\n");
+        QTimer::singleShot(contextTimeoutMs, this, [this, serial = m_contextSerial] {
+            if (m_context && m_context->serial == serial) {
+                qInfo("tick-tock-context-pies: no context menu came in time");
+                contextAnswered(m_context->pid, false, true);
+            }
+        });
+        return false; // not sent: the delayed reply is
+    }
+    /// The window at the Context slice's point, from ShowContextAt's script:
+    /// its process, its client area's top left and its caption ("" when
+    /// there is none).
+    void ContextWindowIs(const QString &pid, const QString &clientX, const QString &clientY, const QString &caption)
+    {
+        unloadKWinScript(contextScriptName);
+        if (!m_context) {
+            return;
+        }
+        if (pid.isEmpty()) {
+            qInfo("tick-tock-context-pies: Context: no window there");
+            contextAnswered(0, false, true);
+            return;
+        }
+        m_context->pid = pid.toUInt();
+        // The bridge in that app (src/qtbridge/contextservice.h).
+        const QString bridge = u"org.ticktock.QtBridge.pid%1"_s.arg(pid);
+        QDBusConnectionInterface *bus = QDBusConnection::sessionBus().interface();
+        if (!bus || !bus->isServiceRegistered(bridge)) {
+            qInfo("tick-tock-context-pies: Context: the window's app has no Qt bridge");
+            contextAnswered(m_context->pid, false, true);
+            return;
+        }
+        const QPoint local = m_context->at - QPoint(qRound(clientX.toDouble()), qRound(clientY.toDouble()));
+        QDBusMessage m = QDBusMessage::createMethodCall(bridge, u"/QtBridge"_s, u"org.ticktock.QtBridge"_s, u"ShowContextMenu"_s);
+        m << caption << local.x() << local.y() << m_context->input;
+        auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(m, contextTimeoutMs), this);
+        connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, serial = m_context->serial](QDBusPendingCallWatcher *call) {
+            const QDBusPendingReply<bool> reply = *call;
+            call->deleteLater();
+            if (m_context && m_context->serial == serial && !(reply.isValid() && reply.value())) {
+                contextAnswered(m_context->pid, false, true);
+            }
+        });
     }
 
     /// The pointer, from the script askPointer() loads into KWin.
@@ -553,6 +664,11 @@ private:
         const Pending p = *m_pending;
         m_pending.reset();
         unloadPointerScript();
+        // From the Context slice (ShowContextAt): at the slice's point, not
+        // wherever the pointer went since (from the keyboard: the item).
+        if (m_context && p.pid != 0 && p.pid == m_context->pid && m_context->input != u"keyboard"_s) {
+            at = m_context->at;
+        }
         if (p.anchor && window) {
             at = *window + QPoint(p.anchor->x() + p.anchor->width() / 2, p.anchor->y() + p.anchor->height() / 2);
             qInfo("tick-tock-context-pies: opened from the keyboard: at the focused item (%d, %d)", at.x(), at.y());
@@ -567,6 +683,57 @@ private:
         m_listForm = false;
         m_listHeld = false;
         QDBusConnection::sessionBus().send(p.call.createReply(ok));
+        contextAnswered(p.pid, ok);
+    }
+
+    /// The Context slice waiting (ShowContextAt).
+    struct ContextAsk {
+        QDBusMessage call;
+        quint64 serial = 0;
+        QPoint at;
+        QString input;
+        quint32 pid = 0; ///< The app whose menu it waits for, once KWin said.
+    };
+    std::optional<ContextAsk> m_context;
+    quint64 m_contextSerial = 0;
+    static constexpr int contextTimeoutMs = 1500;
+    static inline const QString contextScriptName = u"ticktock-context-pies-context"_s;
+    /// Answers ShowContextAt: a menu from its app (`pid`) opened (`ok`), or,
+    /// with `final`, nothing will come.
+    void contextAnswered(quint32 pid, bool ok, bool final = false)
+    {
+        if (!m_context || (!final && (pid == 0 || pid != m_context->pid))) {
+            return;
+        }
+        QDBusConnection::sessionBus().send(m_context->call.createReply(ok));
+        m_context.reset();
+    }
+    /// Loads and runs a short KWin script, replacing one of the same name.
+    void runKWinScript(const QString &name, const QByteArray &code)
+    {
+        const QString dir = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation) + u"/tick-tock"_s;
+        QDir().mkpath(dir);
+        const QString script = dir + u"/"_s + name + u".js"_s;
+        QFile f(script);
+        if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+            f.write(code);
+        }
+        f.close();
+        unloadKWinScript(name);
+        QDBusMessage load = QDBusMessage::createMethodCall(u"org.kde.KWin"_s, u"/Scripting"_s, u"org.kde.kwin.Scripting"_s, u"loadScript"_s);
+        load << script << name;
+        const QDBusMessage reply = QDBusConnection::sessionBus().call(load, QDBus::Block, 300);
+        if (reply.type() == QDBusMessage::ReplyMessage && !reply.arguments().isEmpty() && reply.arguments().first().toInt() >= 0) {
+            QDBusMessage run = QDBusMessage::createMethodCall(u"org.kde.KWin"_s, u"/Scripting/Script%1"_s.arg(reply.arguments().first().toInt()),
+                                                              u"org.kde.kwin.Script"_s, u"run"_s);
+            QDBusConnection::sessionBus().asyncCall(run);
+        }
+    }
+    void unloadKWinScript(const QString &name)
+    {
+        QDBusMessage unload = QDBusMessage::createMethodCall(u"org.kde.KWin"_s, u"/Scripting"_s, u"org.kde.kwin.Scripting"_s, u"unloadScript"_s);
+        unload << name;
+        QDBusConnection::sessionBus().asyncCall(unload);
     }
 
     QStringList m_targetUrls; ///< The open pie's files (ShowFileActions), for the search.
