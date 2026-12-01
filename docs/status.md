@@ -81,6 +81,15 @@ The tests run only when the container has the render node (Lab finding below). P
 - **Host:** `ContextPieSurface.qml` binds the property to `AnimationSpeed.motionScale`, which comes from ticktockrc: `[Animation] AllEffects`, or `[Controls] ControlsSpeed` when that is set. Changes written with notify, as the shell's settings page writes them, apply live. Without that module installed, the host logs that and keeps the standard speed.
 - **Tests:** e2e `menu` checks standard (1), slower (2) and `ControlsSpeed=faster` over slower (0.5), each written with `kwriteconfig6 --notify` to the running host. Test property: `MotionScale`. `tests/e2e/lab-deps.sh` now builds tick-tock-controls with its host layer.
 
+## One pie at a time (tick-tock-pie-engine#35): branch `m5-one-pie`
+
+- **The engine's rule:** when any pie opens, in any process, every other open pie closes with `closed(Dismissed)` and runs nothing (its `docs/one-pie.md`).
+- **The host:**
+  - `ContextPieSurface` tells the host which surface closed (`pieClosed(surface)`). A surface the host already put away for a newer pie closes late and changes nothing, so it can no longer hide the new pie.
+  - Opening a new pie over one still open closes the old one as a dismissal (`closeSurface()`). Its app hears "closed", so a `QMenu::exec()` waiting on it returns none. Before this, it waited.
+  - A pie closed by another one hides its surface, which releases the layer surface's exclusive keyboard. Nothing reopens.
+- **Tests:** e2e `qtbridge`, checks `one-pie-*`: with the app's menu open, the file pie opens over it, the app's `exec()` returns none, and the file pie stays open. 18 of 18 pass against the engine's main, and the same with tick-tock-pie-engine#35's branch.
+
 ## Remembered zoom keys (tick-tock-pie-engine#10): branch `m5-zoom-keys`
 
 - Every summon passes a zoom key (`zoomkeys` in `src/core/filepie.h`, `zoomKeyFor()`): `file`, `folder`, `image`, `context` (the dynamic pie and tray menus) and `window` (the title bar's window pie). So each pie remembers its own size per device, and `ticktockrc` never fills with `file:<path>`-style entries.

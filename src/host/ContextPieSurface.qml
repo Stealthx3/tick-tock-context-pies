@@ -23,7 +23,7 @@ Window {
         anchors.fill: parent
         onActivated: (path, actionType, args) => win.host.run(path, actionType, args, false, false)
         onToggled: (path, checked, actionType, args) => win.host.run(path, actionType, args, true, checked)
-        onClosed: win.host.pieClosed()
+        onClosed: win.host.pieClosed(win)
     }
 
     // The shared animation speed ([Animation] AllEffects, or [Controls]
