@@ -253,6 +253,7 @@ public Q_SLOTS:
         TranslateOptions o;
         o.app = (bar->app.isEmpty() ? bar->service : bar->app).toStdString();
         o.targetKind = "menubar";
+        o.anchorFirstLevel = false; // one slice per menu, in the app's order (rule 2.36)
         m_listForm = opensAsClassicList(classicListSettings(), o.app);
         const bool ok = openMenu(m, o, bar->service, bar->path, x, y);
         m_listForm = false;

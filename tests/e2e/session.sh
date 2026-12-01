@@ -572,7 +572,7 @@ JS
     checkmatch has-application-menu "tt-alt1 TT Menu app true *" "$seen"
     check opens "boolean true" "$(prop PieOpen)"
     check at-the-pointer "$X,$Y" "$(prop PieCenter)"
-    checkmatch one-slice-per-menu "File*Edit*View*" "$(prop Slices)"
+    check one-slice-per-menu-in-order "File|Edit|View" "$(prop Slices)"
     check zoom-key context "$(prop ZoomKey)"
     info "hub: $(prop Hub)"
     # Each top-level menu opens as a node; choosing reaches the app.
