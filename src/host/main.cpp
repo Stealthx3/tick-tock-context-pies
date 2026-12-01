@@ -27,6 +27,7 @@
 #include <QApplication>
 #include <QCommandLineParser>
 #include <QDBusConnection>
+#include <QDBusConnectionInterface>
 #include <QDBusContext>
 #include <QDBusError>
 #include <QDBusMessage>
@@ -108,6 +109,8 @@ public:
             }
         } else if (actionType.startsWith(u"file."_s)) {
             runFileAction(actionType, args.value(u"urls"_s).toString());
+        } else if (actionType.startsWith(u"window."_s)) {
+            runWindowAction(actionType, args, flip, checked);
         }
     }
     Q_INVOKABLE void pieClosed()
@@ -291,6 +294,28 @@ private:
     }
 
     /// The file pie's own actions (filepie.h). PLACEHOLDER: Share…, Move to…,
+    /// The window pie's actions (`window.*`, src/core/windowpie.h) are
+    /// tick-tock-windows': they go to its `org.ticktock.Windows` RunAction as
+    /// one JSON object, the action's type and arguments plus, for a flip
+    /// slice, its new state as `checked`. One way: nothing waits for KWin.
+    void runWindowAction(const QString &type, const QVariantMap &args, bool flip, bool checked)
+    {
+        QJsonObject action = QJsonObject::fromVariantMap(args);
+        action.insert(u"type"_s, type);
+        if (flip) {
+            action.insert(u"checked"_s, checked);
+        }
+        const QString service = u"org.ticktock.Windows"_s;
+        QDBusConnectionInterface *bus = QDBusConnection::sessionBus().interface();
+        if (!bus || !bus->isServiceRegistered(service)) {
+            qWarning().noquote() << "window pie:" << type << "not run: no" << service << "on the session bus";
+            return;
+        }
+        QDBusMessage m = QDBusMessage::createMethodCall(service, u"/Windows"_s, service, u"RunAction"_s);
+        m << QString::fromUtf8(QJsonDocument(action).toJson(QJsonDocument::Compact));
+        QDBusConnection::sessionBus().asyncCall(m);
+    }
+
     /// Copy to…, Compress, Favorite, Paste into, Rename and Duplicate are only
     /// recorded (LastAction); they need the file manager's or the shell's UI.
     void runFileAction(const QString &type, const QString &urlLines)

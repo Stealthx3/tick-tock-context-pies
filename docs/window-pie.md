@@ -87,6 +87,8 @@ The matrix decides:
 
 With no owner of `org.ticktock.WindowPie`, KWin's own window menu opens as always.
 
+**Running the choice:** this host runs no window action itself. A chosen `window.*` slice goes to tick-tock-windows' `org.ticktock.Windows` (`/Windows`), `RunAction(s json)`: one JSON object with `type` (the action type), the slice's arguments (`window`, and `side`, `screen`, `desktop` or `app` where the slice has them) and, for a flip slice, `checked` (its new state). tick-tock-windows' KWin script runs it. Without `org.ticktock.Windows` on the bus the choice is dropped with a warning. Tested end to end in tick-tock-windows (e2e case `titlebar`).
+
 **Once KWin carries `windowMenuRequested`** (`patches/kwin/0001`): the KWin script `src/kwinscript` (package `ticktock-windowmenu`) calls `overrideWindowMenu(true)` and passes each request to the same `ContextTrigger`, with input `unknown`, since the signal does not say which input asked. The compiled plugin stands down where KWin has the signal. Checked on the Dell lab with KWin `Plasma/6.7` plus the patch, run as the nested compositor (`patches/kwin/dell-check.sh`, e2e case `titlebarscript`): a right-click on a title bar and Alt+F3 open the window pie, with no plugin loaded.
 
 ## Interpretations and placeholders
