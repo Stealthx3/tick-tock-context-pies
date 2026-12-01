@@ -133,7 +133,20 @@ public:
             runWindowAction(actionType, args, flip, checked);
         }
     }
-    Q_INVOKABLE void pieClosed()
+    /// `surface` (a ContextPieSurface) closed its pie: chosen, dismissed, or
+    /// dismissed because another pie opened (one pie at a time,
+    /// tick-tock-pie-engine docs/one-pie.md). A surface this host already put
+    /// away for a newer pie closes late; it changes nothing.
+    Q_INVOKABLE void pieClosed(QObject *surface)
+    {
+        if (surface != m_window) {
+            return;
+        }
+        closeSurface();
+    }
+    /// Puts the open surface away and releases its keyboard (the layer
+    /// surface's exclusive keyboard goes with it). Never reopens anything.
+    void closeSurface()
     {
         // DBusMenu: a menu closed without a choice is "closed" on its root, so
         // an app waiting in QMenu::exec() (the Qt bridge) returns.
@@ -675,14 +688,13 @@ public:
         if (!list && classicListSettings().systemWide) {
             list = true;
         }
+        // A pie still open gives way to this one: its app hears "closed" as
+        // for any dismissal, so a QMenu::exec() waiting on it returns.
+        closeSurface();
         m_document = document;
         m_chose = false;
         m_menuService.clear(); // ShowMenu and ShowTrayMenu set it again once open
         m_menuPath.clear();
-        if (m_window) {
-            m_window->hide();
-            m_window->deleteLater();
-        }
         QObject *obj = m_component.createWithInitialProperties({{u"host"_s, QVariant::fromValue<QObject *>(this)}});
         m_window = qobject_cast<QQuickWindow *>(obj);
         if (!m_window) {
@@ -730,7 +742,7 @@ public:
                 f.write(m_document.toUtf8());
             }
             qWarning().noquote() << "the engine refused the menu:" << pieController()->property("lastError").toString() << "(saved in" << f.fileName() + u")"_s;
-            pieClosed();
+            closeSurface();
         }
         return ok;
     }

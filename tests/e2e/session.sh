@@ -142,9 +142,10 @@ menu)
         else
             kwriteconfig6 --file ticktockrc --group Animation --key AllEffects --notify "$1"
         fi
-        sleep 0.3
         ask ShowMenu "string:$tray" "string:$menu" string:ticktock-test-tray "string:Test element" string:element "int32:$X" "int32:$Y" >/dev/null
-        sleep 0.3
+        # The change arrives over D-Bus (KConfigWatcher), and the open pie's
+        # binding follows it live: wait for it.
+        i=0; while [ "$i" -lt 30 ] && [ "$(prop MotionScale)" != "double $2" ]; do sleep 0.1; i=$((i + 1)); done
         check "motion-scale-$1" "double $2" "$(prop MotionScale)"
         ask Dismiss >/dev/null
         sleep 0.5
@@ -257,6 +258,22 @@ qtbridge)
     ask Dismiss >/dev/null
     i=0; while [ "$i" -lt 30 ] && [ "$(grep -c chose "$h/qt.log")" = "$before" ]; do sleep 0.1; i=$((i + 1)); done
     check list-dismissed-returns-none "chose none" "$(grep chose "$h/qt.log" | tail -n 1)"
+    sleep 0.5
+    # One pie at a time (tick-tock-pie-engine docs/one-pie.md): another pie
+    # opening while the app's menu is open takes over. The app's exec()
+    # returns none, and the new pie stays open (the old one's late close
+    # does not put it away).
+    printf 'note\n' >"$h/note.txt"
+    before=$(grep -c chose "$h/qt.log")
+    "$TT_FAKE" move "$px" "$py" sleep 200 click right sleep 1200
+    check one-pie-first-opens "boolean true" "$(prop PieOpen)"
+    check one-pie-second-opens true "$(ask ShowFileActions "array:string:file://$h/note.txt" "int32:$X" "int32:$Y")"
+    i=0; while [ "$i" -lt 30 ] && [ "$(grep -c chose "$h/qt.log")" = "$before" ]; do sleep 0.1; i=$((i + 1)); done
+    check one-pie-app-hears-closed "chose none" "$(grep chose "$h/qt.log" | tail -n 1)"
+    sleep 0.5
+    check one-pie-second-stays-open "boolean true" "$(prop PieOpen)"
+    checkmatch one-pie-second-is-the-file-pie "Open|Share|*" "$(prop Slices)"
+    ask Dismiss >/dev/null
     sleep 0.5
     # The settings (ticktockrc [ContextMenus], decision 45/18): this app in
     # ListApps (its desktop file id, with or without ".desktop"), or
