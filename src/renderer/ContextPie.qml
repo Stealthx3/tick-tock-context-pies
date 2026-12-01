@@ -34,9 +34,13 @@ Item {
     /// Opens the menu document at (x, y). PLACEHOLDER: the mouse row's node
     /// chain, as if clicked (rule 2.17), until the input layer reports how the
     /// pie was summoned on this path (tick-tock-table's open point 1).
-    function openMenu(json: string, x: real, y: real): bool {
+    /// `zoomKey` names the pie whose remembered zoom it opens at and keeps
+    /// (tick-tock-pie-engine docs/zoom.md): "file", "folder", "image",
+    /// "context" or "window" (zoomkeys in filepie.h). Root ids are not stable
+    /// keys here, so pass one.
+    function openMenu(json: string, x: real, y: real, zoomKey: string): bool {
         input.forceActiveFocus()
-        return pie.summonJson(json, x, y, PieController.NodeChain, false, false)
+        return pie.summonJson(json, x, y, PieController.NodeChain, false, false, zoomKey)
     }
     function dismiss() {
         pie.dismiss()

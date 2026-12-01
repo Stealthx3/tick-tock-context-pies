@@ -17,6 +17,8 @@ How the pie behaves:
 - **Destructive items** (Quit, Delete, Move to Trash) run only when pulled past the rim (rule 2.14).
 - **The pie** is the renderer's `ContextPie` (`org.ticktock.contextpies`): the pie engine's pie behind tick-tock-controls' `ControlHost` and tick-tock-input's `PieInputArea`. It opens in the mouse row's node chain, as if clicked (PLACEHOLDER).
 
+**Remembered zoom:** each pie keeps its own size, an accessibility setting of tick-tock-pie-engine (its `docs/zoom.md`, `ticktockrc [Pie][Zoom]`). The host passes a key on every opening: `file`, `folder` or `image` for the file pie (an image when its MIME type is `image/*`, or when Dolphin's menu offers Set as Wallpaper), `context` for the dynamic pie and tray menus, `window` for the window pie. Root ids are never used as keys. Needs tick-tock-pie-engine with `zoomKey` (#10).
+
 **Slot memory:** `$XDG_STATE_HOME/tick-tock/context-pie-slots` (format in `docs/translation.md`). PLACEHOLDER location until the settings storage is decided.
 - **Several processes share it** (this host and The Timepiece's tray fans). Every read-modify-write goes through `updateSlotMemory(path, update)` in `TickTock::ContextPiesHost` (`menureaders.h`).
 - `updateSlotMemory` takes a lock file next to the slots file (`QLockFile`, stale after 10 s), reads the memory, calls `update`, and saves atomically (`QSaveFile`).

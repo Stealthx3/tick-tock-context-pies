@@ -201,6 +201,11 @@ bool isWallpaperAction(const SourceItem &item)
     return lower(item.label).find("wallpaper") != std::string::npos;
 }
 
+const char *zoomKeyFor(const FileTarget &target)
+{
+    return target.folder ? zoomkeys::Folder : target.image ? zoomkeys::Image : zoomkeys::File;
+}
+
 std::optional<FileTarget> fileItemMenu(const SourceMenu &menu)
 {
     bool copy = false, change = false, folder = false;
@@ -218,6 +223,10 @@ std::optional<FileTarget> fileItemMenu(const SourceMenu &menu)
     t.title = menu.title;
     t.description = menu.description;
     t.folder = folder;
+    // Plasma offers Set as Wallpaper only for images.
+    t.image = !folder && std::any_of(menu.items.begin(), menu.items.end(), [](const SourceItem &i) {
+        return isWallpaperAction(i);
+    });
     t.appOnly = true;
     t.appActions = menu.items;
     t.appActionType = menu.actionType;

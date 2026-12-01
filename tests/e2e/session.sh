@@ -125,6 +125,7 @@ menu)
     info "menu path $menu"
     check opens "true" "$(ask ShowMenu "string:$tray" "string:$menu" string:ticktock-test-tray "string:Test element" string:element "int32:$X" "int32:$Y")"
     checkmatch hub "Test element*" "$(prop Hub)"
+    check zoom-key context "$(prop ZoomKey)" # its own remembered zoom (pie-engine docs/zoom.md)
     checkmatch slices "*action:open*action:mute*action:quit*" "$(prop SliceIds)"
     click Open
     waitfor "$h/tray.log" open
@@ -218,6 +219,7 @@ titlebarscript)
     check opens-on-right-click "boolean true" "$(prop PieOpen)"
     checkmatch hub-names-the-window "TT Window*" "$(prop Hub)"
     check window-pie "maximize|keep-on-top|tile-right|move-to|close|minimize|tile-left|new-window" "$(prop SliceIds)"
+    check zoom-key window "$(prop ZoomKey)"
     ask Dismiss >/dev/null; sleep 0.5
     "$TT_FAKE" move "$tx" $((cy + 100)) sleep 100 click left sleep 300 keydown 56 key 61 keyup 56 sleep 800
     check opens-on-alt-f3 "boolean true" "$(prop PieOpen)"
@@ -300,6 +302,7 @@ bridgesession)
         "$TT_FAKE" keydown 29 key 30 keyup 29 sleep 400 key 127 sleep 2000
         check dolphin-file-pie "boolean true" "$(prop PieOpen)"
         check dolphin-file-pie-categories "open|share|organize|mark|remove|info|edit|more" "$(prop SliceIds)"
+        check dolphin-file-zoom-key file "$(prop ZoomKey)"
         info "dolphin file pie: $(prop Hub) / $(prop Slices) / $(prop SliceAngles)"
         ask Snapshot "string:$h/dolphin-file.png" >/dev/null
         ask Dismiss >/dev/null
@@ -333,6 +336,7 @@ titlebar)
     check opens-on-right-click "boolean true" "$(prop PieOpen)"
     checkmatch hub-names-the-window "TT Window*" "$(prop Hub)"
     check window-pie "maximize|keep-on-top|tile-right|move-to|close|minimize|tile-left|new-window" "$(prop SliceIds)"
+    check zoom-key window "$(prop ZoomKey)"
     ask Snapshot "string:$h/titlebar.png" >/dev/null
     ask Dismiss >/dev/null; sleep 0.5
     check dismissed "boolean false" "$(prop PieOpen)"
@@ -369,6 +373,7 @@ files)
     url="file://$h/files/note.txt"
     check opens "true" "$(ask ShowFileActions "array:string:$url" "int32:$X" "int32:$Y")"
     checkmatch hub-names-the-file "note.txt*" "$(prop Hub)"
+    check zoom-key file "$(prop ZoomKey)"
     # Eight categories in fixed places (maintainer decision; PLACEHOLDER layout).
     check categories "Open|Share|Organize|Mark|Remove|Info|Edit|More" "$(prop Slices)"
     first=$(prop SliceAngles)

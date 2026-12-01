@@ -80,6 +80,7 @@ class ContextPieHost : public QObject, protected QDBusContext
     Q_PROPERTY(QString LastAction READ lastAction)
     Q_PROPERTY(QString MenuDocument READ menuDocument)
     Q_PROPERTY(QString PieCenter READ pieCenter)
+    Q_PROPERTY(QString ZoomKey READ zoomKey) ///< The open pie's remembered-zoom key (tests).
 
 public:
     ContextPieHost(QQmlEngine *engine, QObject *parent = nullptr)
@@ -217,13 +218,14 @@ public Q_SLOTS:
         }
         t.urls = lines.join(u'\n').toStdString();
         t.folder = files->isFolder();
+        t.image = !t.folder && files->targetKind().startsWith(u"image/"_s);
         t.canWrite = files->canWrite();
         const QMimeData *clip = QGuiApplication::clipboard()->mimeData();
         t.canPaste = clip && clip->hasUrls();
         t.appActions = own.items;
         t.appActionType = own.actionType;
         m_files = std::move(files);
-        return openDocument(QString::fromStdString(filePieDocument(t)), x, y);
+        return openDocument(QString::fromStdString(filePieDocument(t)), x, y, QLatin1String(zoomKeyFor(t)));
     }
 
     void Dismiss()
@@ -420,7 +422,7 @@ private:
         // decision 2026-11-30); everything else as the dynamic pie.
         if (const auto files = fileItemMenu(menu)) {
             qInfo("tick-tock-context-pies: a file menu: the %s pie", files->folder ? "folder" : "file");
-            return openDocument(QString::fromStdString(filePieDocument(*files)), x, y);
+            return openDocument(QString::fromStdString(filePieDocument(*files)), x, y, QLatin1String(zoomKeyFor(*files)));
         }
         // Slot memory (rule 2.30), shared with other processes under a lock.
         QString document;
@@ -433,13 +435,14 @@ private:
             options.memory = nullptr;
             document = QString::fromStdString(toMenuDocument(translate(menu, options)));
         }
-        return openDocument(document, x, y);
+        return openDocument(document, x, y, QLatin1String(zoomkeys::Context));
     }
 
 public:
     /// Opens a finished menu document at (x, y): the window pie and other
-    /// case-specific pies that need no translation.
-    bool openDocument(const QString &document, int x, int y)
+    /// case-specific pies that need no translation. `zoomKey`: the pie whose
+    /// remembered zoom it opens at (zoomkeys in filepie.h).
+    bool openDocument(const QString &document, int x, int y, const QString &zoomKey)
     {
         m_document = document;
         m_chose = false;
@@ -470,7 +473,8 @@ public:
 
         bool ok = false;
         QObject *pie = m_window->property("contextPie").value<QObject *>();
-        QMetaObject::invokeMethod(pie, "openMenu", Q_RETURN_ARG(bool, ok), Q_ARG(QString, m_document), Q_ARG(qreal, x), Q_ARG(qreal, y));
+        QMetaObject::invokeMethod(pie, "openMenu", Q_RETURN_ARG(bool, ok), Q_ARG(QString, m_document), Q_ARG(qreal, x), Q_ARG(qreal, y),
+                                  Q_ARG(QString, zoomKey));
         // Test only (e2e qtbridge): refuse every pie, as the engine refuses a
         // menu it cannot read, so the callers' fallbacks can be checked.
         if (ok && qEnvironmentVariableIntValue("TICKTOCK_CONTEXTPIES_TEST_REFUSE") == 1) {
@@ -540,6 +544,11 @@ private:
                        .arg(m.value(u"enabled"_s).toBool() ? QString() : u" dim"_s);
         }
         return out.join(u'|');
+    }
+    QString zoomKey() const
+    {
+        QObject *pie = pieController();
+        return pie ? pie->property("activeZoomKey").toString() : QString();
     }
     QString pieCenter() const
     {
@@ -737,7 +746,7 @@ private:
         for (const QString &o : state.value(u"otherScreens"_s).toStringList()) {
             w.otherScreens.push_back(o.toStdString());
         }
-        m_host->openDocument(QString::fromStdString(windowPieDocument(w)), qRound(x), qRound(y));
+        m_host->openDocument(QString::fromStdString(windowPieDocument(w)), qRound(x), qRound(y), QLatin1String(zoomkeys::Window));
     }
 
     ContextPieHost *m_host;

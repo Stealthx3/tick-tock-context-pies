@@ -25,6 +25,12 @@ Brief: Prompt 9 of `tick-tock-shell/docs/handoff/starting-prompts.md`, with task
 
 The tests run only when the container has the render node (Lab finding below). Plasma-free build: 3/3.
 
+## Remembered zoom keys (tick-tock-pie-engine#10): branch `m5-zoom-keys`
+
+- Every summon passes a zoom key (`zoomkeys` in `src/core/filepie.h`, `zoomKeyFor()`): `file`, `folder`, `image`, `context` (the dynamic pie and tray menus) and `window` (the title bar's window pie). So each pie remembers its own size per device, and `ticktockrc` never fills with `file:<path>`-style entries.
+- `ContextPie.openMenu(json, x, y, zoomKey)`; the host's test property `ZoomKey` reads the controller's `activeZoomKey`.
+- Tests: `core.filepie` (the keys for file, folder and image targets, Dolphin's image and folder menus); the e2e cases `menu`, `files`, `titlebar`, `titlebarscript` and `bridgesession` check the open pie's key.
+
 ## Dolphin's file menu opens as the file pie (maintainer decision 2026-11-30): branch `m5-dolphin-file-pie`
 
 - **What changed:** a right-click on a file or folder in Dolphin opens the **file pie** (or the folder pie) with its eight categories, in place of the dynamic pie. The Qt bridge still exports Dolphin's menu over `ShowMenu`; the host recognizes a file manager's item menu (`fileItemMenu()` in `src/core/filepie.h`: it has `edit_copy` and one of `renamefile`, `movetotrash`, `deletefile`) and builds the file pie from it. Every other menu (Dolphin's view background, other apps) still opens as the dynamic pie.
