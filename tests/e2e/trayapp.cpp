@@ -57,6 +57,7 @@
 #include <QHash>
 #include <QMainWindow>
 #include <QMenu>
+#include <QLineEdit>
 #include <QMenuBar>
 #include <QQmlApplicationEngine>
 #include <QWidget>
@@ -131,6 +132,11 @@ public:
         field->setGeometry(200, 120, 120, 40);
         field->setFocusPolicy(Qt::StrongFocus);
         field->setFocus();
+        // A text field, for the hollow ring around a text selection (rule
+        // 2.32): its own context menu (QLineEdit's) goes through the bridge.
+        auto *text = new QLineEdit(QStringLiteral("hello ring"), this);
+        text->setObjectName(QStringLiteral("text"));
+        text->setGeometry(40, 300, 200, 30);
     }
     void log(const QByteArray &line) const
     {
