@@ -397,11 +397,7 @@ Items the rules already settle (no decision needed), in order:
 13. Placeholder names from M0 still stand: package `TickTockContextPies`, target `TickTock::ContextPiesCore`, QML URI `org.ticktock.contextpies`.
 14. *(Settled: decision 33 of 2026-12-01. Share…, Compress and Favorite each open a child pie of what the app and the service menus offer; see "Categories".)*
 15. *(Settled: decision 45/18 of 2026-12-01. The settings live in `ticktockrc` `[ContextMenus]`, `Style=pie|list` and `ListApps`, through KConfigXT; see "Per app and system-wide".)*
-16. **A category's default and the Back slice (needs a decision).** Decision 3 keeps a category's default one quick stroke: inside the category, it sits in the category's own direction. Decision 32 gives every child pie a Back slice, centred in the back direction, with one more sector (tick-tock-pie-engine#26).
-    - With an even number of sectors (items plus Back), one sector still points in the category's direction, and the default takes it. Example: Organize at 3 o'clock, with Copy to…, Move to…, Compress and Back, keeps Move to… at 90.
-    - With an odd number, no sector does, and the default sits half a sector off: 60 degrees for two items, 36 for four. Example: Open at the top, with Open, Open With… and Back, has its sectors at 180, 300 and 60.
-    - **Recommended default:** with an odd count, the engine turns the child pie by half a sector so the default's sector points exactly in the category's direction. Back is then half a sector off the back direction. It is still the slice nearest it, and a stroke that ends over the parent node still lands on it. This is the engine's layout (geometry.h `addBackSlice()`), so it would be a pie-engine change.
-    - **Built today:** as the engine places it. The e2e `files` case checks that Open is the nearest slice to the top (300 or 60) and that Back is opposite.
+16. *(Settled 2026-12-01, maintainer: "Remove the back option for now. The rules may be adjusted after human testing." The pie engine no longer adds a Back slice, so a category's default is back in its own direction. `BackSlice` stays as a test property and reports none; e2e `files` checks it.)*
 
 ## Interface needs
 
