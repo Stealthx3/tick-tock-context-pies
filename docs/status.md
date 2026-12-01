@@ -119,6 +119,18 @@ The tests run only when the container has the render node (Lab finding below). P
   - `host.readers` (`tabShortcut`);
   - e2e `qtbridge`: a selection in a text field opens the text-selection pie as a ring; Copy opens on a click and runs on a second.
 
+## The link pie (atlas p. 68, `docs/decisions.md` 20): branch `m5-link-pie`
+
+- **When:** an app's menu for a link opens as this pie. Such a menu can copy the link, for example Qt's text views' "Copy Link Location" (objectName `link-copy`) or a browser's "Copy link address" (`linkItemMenu()`, `src/core/linkpie.h`). A link is its own kind of target, so the check comes before the text-selection pie's. Zoom key `link`.
+- **The layout:** five categories in fixed places (rule 2.30), clockwise from the top: Open, Share, Save, More and Copy.
+  - Each is filled from the app's own link actions, with its default in line: Open here, Share… (a child pie, decision 33), Save link as… and Copy link.
+  - The others go inside: New tab, New window and Private window in Open; Bookmark and Read later in Save; Copy link text in Copy. The rest go to More, A to Z.
+  - Words for categories are PLACEHOLDER (English), as in the other pies.
+- **What is not offered:** left out, and a category with nothing stays dimmed in its slot. For example, a text view's link menu has no Open, Share or Save.
+- **Tests:**
+  - `core.linkpie`: a browser's link menu and a text view's;
+  - e2e `qtbridge`: a QTextBrowser link opens the link pie; Copy opens on a click, and Copy Link Location runs on a second.
+
 ## Remembered zoom keys (tick-tock-pie-engine#10): branch `m5-zoom-keys`
 
 - Every summon passes a zoom key (`zoomkeys` in `src/core/filepie.h`, `zoomKeyFor()`): `file`, `folder`, `image`, `context` (the dynamic pie and tray menus) and `window` (the title bar's window pie). So each pie remembers its own size per device, and `ticktockrc` never fills with `file:<path>`-style entries.
@@ -237,7 +249,7 @@ The maintainer's words: "replace single-action slices with sub-menu categorized 
 
 **The file pie's layout is approved** (maintainer decision 2026-11-30, `docs/decisions.md` 4). It keeps its PLACEHOLDER marks until the artbook prints it.
 
-**Proposed for the other pies.** The text-selection and link layouts below were **approved as proposed** on 2026-12-01 (`docs/decisions.md` 19, 20). The text-selection pie is built (below); the link pie is next. The same principles apply: the default category at the top, the category holding Copy at 9, Paste's at 3, destructive at 6, and each category's default in line with it. Something a target cannot do stays dimmed in its slot.
+**Proposed for the other pies.** The text-selection and link layouts below were **approved as proposed** on 2026-12-01 (`docs/decisions.md` 19, 20). Both are built (below). The same principles apply: the default category at the top, the category holding Copy at 9, Paste's at 3, destructive at 6, and each category's default in line with it. Something a target cannot do stays dimmed in its slot.
 
 *Text selection* (atlas p. 67; hollow ring around the selection):
 

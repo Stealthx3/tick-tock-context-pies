@@ -58,6 +58,7 @@
 #include <QMainWindow>
 #include <QMenu>
 #include <QLineEdit>
+#include <QTextBrowser>
 #include <QMenuBar>
 #include <QQmlApplicationEngine>
 #include <QWidget>
@@ -137,6 +138,13 @@ public:
         auto *text = new QLineEdit(QStringLiteral("hello ring"), this);
         text->setObjectName(QStringLiteral("text"));
         text->setGeometry(40, 300, 200, 30);
+        // A link, for the link pie (atlas p. 68): QTextBrowser's own menu on
+        // it has Copy Link Location.
+        auto *browser = new QTextBrowser(this);
+        browser->setObjectName(QStringLiteral("browser"));
+        browser->setOpenLinks(false);
+        browser->setHtml(QStringLiteral("<p style=\"font-size:24pt\"><a href=\"https://ticktock.invalid/\">a link</a></p>"));
+        browser->setGeometry(300, 290, 200, 70);
     }
     void log(const QByteArray &line) const
     {
