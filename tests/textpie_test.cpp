@@ -1,0 +1,125 @@
+// SPDX-FileCopyrightText: Tick-Tock contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// The text-selection pie (atlas p. 67; approved 2026-12-01, docs/decisions.md
+// 19): eight categories in fixed places, filled from the app's own menu,
+// each default in line, and what cannot be done dimmed in place.
+
+#include "check.h"
+
+#include <textpie.h>
+
+#include <string>
+#include <vector>
+
+using namespace ticktock::contextpies;
+
+namespace
+{
+std::vector<std::string> ids(const Slice &s)
+{
+    std::vector<std::string> out;
+    for (const auto &i : s.items) {
+        out.push_back(i.id);
+    }
+    return out;
+}
+
+const Slice *find(const Slice &s, const std::string &id)
+{
+    for (const auto &i : s.items) {
+        if (i.id == id) {
+            return &i;
+        }
+    }
+    return nullptr;
+}
+
+SourceItem app(const std::string &label, const std::string &name = {}, const std::string &icon = {}, bool enabled = true)
+{
+    SourceItem i;
+    i.label = label;
+    i.name = name;
+    i.icon = icon;
+    i.ref = label;
+    i.enabled = enabled;
+    return i;
+}
+
+// A QLineEdit's own menu, as the Qt bridge reads it, plus two app actions.
+SourceMenu lineEdit(bool readOnly)
+{
+    SourceMenu m;
+    m.title = "TT Qt app";
+    m.actionType = "dbusmenu.event";
+    SourceItem sep;
+    sep.kind = SourceItem::Kind::Separator;
+    m.items = {app("Undo", "edit-undo", "edit-undo", !readOnly),
+               app("Redo", "edit-redo", "edit-redo", !readOnly),
+               sep,
+               app("Cut", "edit-cut", "edit-cut", !readOnly),
+               app("Copy", "edit-copy", "edit-copy"),
+               app("Paste", "edit-paste", "edit-paste", !readOnly),
+               app("Delete", "edit-delete", "edit-delete", !readOnly),
+               sep,
+               app("Select All", "select-all", "edit-select-all"),
+               app("Search the Web"),
+               app("Bold", {}, "format-text-bold", !readOnly)};
+    return m;
+}
+} // namespace
+
+int main()
+{
+    const auto t = textItemMenu(lineEdit(false));
+    CHECK(t);
+    const Slice pie = textPie(*t);
+    CHECK(pie.id == "text" && pie.label == "TT Qt app");
+    // Eight categories, clockwise from the top.
+    CHECK((ids(pie) == std::vector<std::string>{"look-up", "share", "paste", "format", "cut", "select", "copy", "more"}));
+    // Each default in line: two items in Paste (3 o'clock, 90 degrees) put
+    // Paste at the slot nearest 90; alone, a category's item is its default.
+    CHECK(pie.items[0].items.size() == 1 && pie.items[0].items[0].id == "action:search-the-web");
+    CHECK(!pie.items[1].enabled && pie.items[1].items.empty()); // nothing to share: dimmed in its slot
+    CHECK((ids(pie.items[2]) == std::vector<std::string>{"action:edit-paste"}));
+    CHECK((ids(pie.items[3]) == std::vector<std::string>{"action:bold"}));
+    // Cut at the bottom (180): Cut in the slot nearest 180, Delete with it,
+    // not pulled (undo brings text back).
+    const Slice &cut = pie.items[4];
+    CHECK(cut.items.size() == 2 && cut.items[1].id == "action:edit-cut" && find(cut, "action:edit-delete"));
+    CHECK(find(cut, "action:edit-delete")->control.empty());
+    CHECK((ids(pie.items[5]) == std::vector<std::string>{"action:select-all"}));
+    CHECK((ids(pie.items[6]) == std::vector<std::string>{"action:edit-copy"}));
+    // More: the rest, A to Z.
+    CHECK((ids(pie.items[7]) == std::vector<std::string>{"action:edit-redo", "action:edit-undo"}));
+    CHECK(pie.items[6].items[0].actionType == "dbusmenu.event" && pie.items[6].items[0].actionArgs.at("ref") == "Copy");
+    CHECK(engineAccepts(textPieDocument(*t)));
+
+    // Read-only text: the same places; Paste, Cut and Format are dimmed.
+    const Slice ro = textPie(*textItemMenu(lineEdit(true)));
+    CHECK(ids(ro) == ids(pie));
+    CHECK(!ro.items[2].enabled && !ro.items[3].enabled && !ro.items[4].enabled);
+    CHECK(ro.items[6].enabled && ro.items[5].enabled);
+
+    // A share action: Share… opens a child pie of it (decision 33).
+    SourceMenu shared = lineEdit(false);
+    shared.items.push_back(app("Send to Phone", {}, "kdeconnect"));
+    const Slice sp = textPie(*textItemMenu(shared));
+    CHECK(sp.items[1].enabled && sp.items[1].items.size() == 1 && sp.items[1].items[0].id == "share-targets");
+    CHECK((ids(sp.items[1].items[0]) == std::vector<std::string>{"action:send-to-phone"}));
+
+    // Not a text menu: no Select all (a tray menu), or no Copy.
+    SourceMenu tray;
+    tray.items = {app("Open"), app("Copy", "edit-copy"), app("Quit")};
+    CHECK(!textItemMenu(tray));
+    SourceMenu noCopy;
+    noCopy.items = {app("Select All", "select-all"), app("Paste", "edit-paste")};
+    CHECK(!textItemMenu(noCopy));
+
+    if (failures) {
+        std::fprintf(stderr, "%d check(s) failed\n", failures);
+        return 1;
+    }
+    std::printf("text pie: all checks passed\n");
+    return 0;
+}

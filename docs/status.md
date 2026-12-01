@@ -102,6 +102,22 @@ The tests run only when the container has the render node (Lab finding below). P
 - **The bridge:** with no item-view selection, it reads the focus widget's (or the widget under the pointer's) text selection through its accessibility text interface. The rectangle runs from the first selected character to the last, in the window's coordinates, and goes out as `x-ticktock-target`.
 - **Tests:** e2e `qtbridge` (`selection-*`). The test app's text field has all its text selected with Ctrl+A; a right-click opens QLineEdit's own menu as a hollow ring inside the field.
 
+## The text-selection pie (atlas p. 67, `docs/decisions.md` 19): branch `m5-text-pie`
+
+- **When:** a text widget's own menu opens as this pie. That means the menu has Copy and Select all: Qt's QLineEdit and QTextEdit menus, KDE's text views, a terminal's. It is read from the app through the Qt bridge or any DBusMenu (`textItemMenu()`, `src/core/textpie.h`). With a text selection it opens as a hollow ring around it (rule 2.32, #41). Zoom key `text`.
+- **The layout:** eight categories in fixed places: Look up, Share, Paste, Format, Cut, Select, Copy and More.
+  - Each is filled from the app's own actions, by role (Copy, Paste, Cut), then name, label and icon (PLACEHOLDER: English words for actions that carry nothing better).
+  - Each default is in line with its category: Copy, Paste, Cut, Select all, the first look-up or format action, Share….
+  - Delete goes with Cut, not pulled (undo brings text back). More holds the rest, A to Z.
+  - Share… is one slice opening a child pie of the share targets (decision 33).
+- **What is not offered:** left out. A category with nothing, or nothing it can do now (Paste, Cut and Format in read-only text), stays dimmed in its slot.
+- **Look up's Search:** a Search of the shell's own (the table's default) needs a way to open the search overlay with the selected text. tick-tock-home-search's `org.ticktock.Home` has no such call yet (Interface needs). Until then, Look up holds only the app's own look-up actions and is dimmed without them.
+- **Also fixed:** Qt's text menus write the shortcut into the action's text after a tab ("Copy\tCtrl+C"). Both readers now split it into the label and the shortcut, so labels and label-keyed ids lose the shortcut text in every pie.
+- **Tests:**
+  - `core.textpie`: a QLineEdit menu, read-only text, a share action, and menus that aren't text;
+  - `host.readers` (`tabShortcut`);
+  - e2e `qtbridge`: a selection in a text field opens the text-selection pie as a ring; Copy opens on a click and runs on a second.
+
 ## Remembered zoom keys (tick-tock-pie-engine#10): branch `m5-zoom-keys`
 
 - Every summon passes a zoom key (`zoomkeys` in `src/core/filepie.h`, `zoomKeyFor()`): `file`, `folder`, `image`, `context` (the dynamic pie and tray menus) and `window` (the title bar's window pie). So each pie remembers its own size per device, and `ticktockrc` never fills with `file:<path>`-style entries.
@@ -220,7 +236,7 @@ The maintainer's words: "replace single-action slices with sub-menu categorized 
 
 **The file pie's layout is approved** (maintainer decision 2026-11-30, `docs/decisions.md` 4). It keeps its PLACEHOLDER marks until the artbook prints it.
 
-**Proposed for the other pies** (not built; INTERPRETATION, for the integration session to take to the maintainer). The same principles apply: the default category at the top, the category holding Copy at 9, Paste's at 3, destructive at 6, and each category's default in line with it. Something a target cannot do stays dimmed in its slot.
+**Proposed for the other pies.** The text-selection and link layouts below were **approved as proposed** on 2026-12-01 (`docs/decisions.md` 19, 20). The text-selection pie is built (below); the link pie is next. The same principles apply: the default category at the top, the category holding Copy at 9, Paste's at 3, destructive at 6, and each category's default in line with it. Something a target cannot do stays dimmed in its slot.
 
 *Text selection* (atlas p. 67; hollow ring around the selection):
 
@@ -430,6 +446,7 @@ Built from the earlier list: the themed list and its settings, keyboard-opened m
 - **tick-tock-timepiece:** switch its tray app pie to this project's translator and DBusMenu reader (`TickTock::ContextPiesHost`, or `ShowTrayMenu` over D-Bus) for stable ids, slot memory and Quit pulled at the fan's far end (`Shape::Fan`).
 - **tick-tock-windows:** run the window pie's actions (`window.*`). It may take over `org.ticktock.WindowPie` (`docs/window-pie.md`).
 - **tick-tock-windows:** `Grouped(s) → b` on `org.ticktock.Windows` (tick-tock-windows#18) for Ungroup; until it is merged, Ungroup stays dimmed.
+- **tick-tock-home-search:** a call that opens the search overlay with a query, for the text-selection pie's Search (Look up's default, atlas p. 67), for example `org.ticktock.Home.Search(s text, i x, i y)`. Not built there yet; through the integration session.
 - **tick-tock-shell (session):** keep Plasma's kded `appmenu` module loaded. It owns `com.canonical.AppMenu.Registrar`, which makes Qt export menu bars, and `org.kde.kappmenu`, without which KWin reports no app menu. Enable tick-tock-input's `tick-tock-menubar-alt` script. The integration build needs plasma-workspace's LibTaskManager for the menu-bar pie (`libtaskmanager` headers on Ubuntu).
 - **tick-tock-shell (integration):** install tick-tock-controls' host QML module `org.ticktock.controls.desktop` beside this host, so the pies follow the shared animation speed.
 - **tick-tock-shell (lab and integration):**

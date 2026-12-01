@@ -1,0 +1,105 @@
+// SPDX-FileCopyrightText: Tick-Tock contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+#include "categoryparts.h"
+
+#include <algorithm>
+#include <cctype>
+
+namespace ticktock::contextpies::detail
+{
+
+std::string lower(std::string s)
+{
+    for (auto &c : s) {
+        c = char(std::tolower(static_cast<unsigned char>(c)));
+    }
+    return s;
+}
+
+bool hasWord(const std::string &text, std::initializer_list<const char *> words)
+{
+    for (const char *w : words) {
+        if (text.find(w) != std::string::npos) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/// The app's own action as a slice, with an id from its name or label
+/// (docs/translation.md) and the source's action.
+Slice appSlice(const SourceItem &item, const std::string &key, const std::string &actionType, const std::map<std::string, std::string> &actionArgs)
+{
+    Slice s;
+    s.id = "action:" + slug(key);
+    s.label = item.label.empty() ? key : item.label;
+    s.icon = item.icon;
+    s.enabled = item.enabled && item.visible;
+    if (!item.children.empty()) {
+        std::vector<std::pair<std::string, std::string>> names;
+        for (const auto &c : item.children) {
+            names.emplace_back(c.name, c.label);
+        }
+        const auto keys = actionKeys(names);
+        for (std::size_t i = 0; i < item.children.size(); ++i) {
+            if (item.children[i].kind == SourceItem::Kind::Action) {
+                s.items.push_back(appSlice(item.children[i], keys[i], actionType, actionArgs));
+            }
+        }
+        if (s.items.empty()) {
+            s.enabled = false;
+        }
+        return s;
+    }
+    s.actionType = actionType;
+    s.actionArgs = actionArgs;
+    s.actionArgs["action"] = key;
+    if (!item.ref.empty()) {
+        s.actionArgs["ref"] = item.ref;
+    }
+    if (item.toggle != Toggle::None) {
+        s.control = "flip";
+        s.checked = item.checked;
+    }
+    return s;
+}
+
+// One slice that opens a child pie of `targets` (decision 33: Share…,
+// Compress, Favorite), or none when nothing offers one. A submenu among them
+// gives its own items, so Purpose's or Ark's submenu does not nest again.
+// The first target is the child pie's default, in the slot nearest
+// `direction` when the group itself is its category's default.
+std::optional<Slice> group(const char *id, const char *label, const char *icon, std::vector<Slice> targets, std::optional<double> direction)
+{
+    std::vector<Slice> flat;
+    for (auto &t : targets) {
+        if (t.actionType.empty() && !t.items.empty()) {
+            for (auto &c : t.items) {
+                flat.push_back(std::move(c));
+            }
+        } else {
+            flat.push_back(std::move(t));
+        }
+    }
+    if (flat.empty()) {
+        return std::nullopt;
+    }
+    Slice g;
+    g.id = id;
+    g.label = label;
+    g.icon = icon;
+    g.enabled = std::any_of(flat.begin(), flat.end(), [](const Slice &s) {
+        return s.enabled;
+    });
+    if (direction) {
+        Slice first = std::move(flat.front());
+        flat.erase(flat.begin());
+        g.items = defaultToward(std::move(first), std::move(flat), *direction);
+    } else {
+        g.items = std::move(flat);
+    }
+    return g;
+}
+
+} // namespace ticktock::contextpies::detail

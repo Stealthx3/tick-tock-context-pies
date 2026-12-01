@@ -288,6 +288,15 @@ qtbridge)
     else
         check selection-ring-in-the-field "inside ($((qx + 40)),$((qy + 300)) 200x30)" "$center"
     fi
+    # It is the text-selection pie (atlas p. 67): eight categories, from
+    # QLineEdit's own menu. Copy opens on a click, and its default, Copy,
+    # runs on a second (the navigation rule, tick-tock-pie-engine#39).
+    check text-pie-categories "Look up|Share|Paste|Format|Cut|Select|Copy|More" "$(prop Slices)"
+    check text-pie-zoom-key text "$(prop ZoomKey)"
+    click Copy
+    checkmatch text-pie-copy-opens "*Copy*" "$(prop Slices)"
+    click Copy
+    checkmatch text-pie-copy-ran "dbusmenu.event *edit-copy*" "$(prop LastAction)"
     ask Dismiss >/dev/null
     sleep 0.8
     # The settings (ticktockrc [ContextMenus], decision 45/18): this app in

@@ -45,6 +45,21 @@ std::string s(const QString &q)
     return q.toStdString();
 }
 
+/// Qt's own text menus (QLineEdit, QTextEdit) write the shortcut into the
+/// action's text after a tab ("Copy\tCtrl+C"): the label is what comes
+/// before it, and the rest is the shortcut when the item has none of its own.
+void splitShortcut(SourceItem &item)
+{
+    const auto tab = item.label.find('\t');
+    if (tab == std::string::npos) {
+        return;
+    }
+    if (item.shortcut.empty()) {
+        item.shortcut = item.label.substr(tab + 1);
+    }
+    item.label.erase(tab);
+}
+
 /// DBusMenu's shortcut property (aas): the first combination, as Qt writes it.
 QString shortcutOf(const QVariant &v)
 {
@@ -88,6 +103,7 @@ SourceItem dbusItem(const DBusMenuNode &node)
     item.enabled = p.value(u"enabled"_s, true).toBool();
     item.visible = p.value(u"visible"_s, true).toBool();
     item.shortcut = s(shortcutOf(p.value(u"shortcut"_s)));
+    splitShortcut(item);
     const QString toggle = p.value(u"toggle-type"_s).toString();
     item.toggle = toggle == u"checkmark"_s ? Toggle::Check : toggle == u"radio"_s ? Toggle::Radio : Toggle::None;
     item.checked = p.value(u"toggle-state"_s).toInt() == 1;
@@ -138,6 +154,7 @@ SourceItem qmenuItem(QAction *a, const QString &ref, QMenu *menu)
     item.icon = s(a->icon().name());
     item.description = s(a->toolTip() != a->text() && a->toolTip() != QString::fromStdString(label) ? a->toolTip() : QString());
     item.shortcut = s(a->shortcut().toString(QKeySequence::PortableText));
+    splitShortcut(item);
     item.enabled = a->isEnabled();
     item.visible = a->isVisible();
     if (a->isCheckable()) {
