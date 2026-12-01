@@ -61,7 +61,7 @@ The tests run only when the container has the render node (Lab finding below). P
 - **Which menus `ListApps` covers:** only `ShowMenu`, whose caller names its app; the Qt bridge sends the app's desktop file id. Tray menus, the file actions and the window pie name no app, so only `Style` applies to them.
 - **Opened from the settings,** the list counts no button as held; only a Shift+right-click does.
 - **Tests:** `core.classiclist`; e2e `qtbridge`: with this app in `ListApps`, or with `Style=list`, a plain right-click opens the list; with another app listed, it stays a pie.
-- **Open (interpretation, not built):** as the list, Dolphin's item menu shows the file pie's categories as nested lists (as with Shift today), not Dolphin's own menu in its own order. For screen-reader users on `Style=list`, the app's own menu may serve better. Kept as categories for now; the integration session puts it to the maintainer with the next batch (rule 2.41 says "readable menus can also show as a themed list").
+- **Settled (maintainer, 2026-12-01):** as the list, Dolphin's item menu shows the file pie's categories as nested lists (as with Shift), not Dolphin's own menu. This is as built (`docs/decisions.md` 16).
 
 ## Remembered zoom keys (tick-tock-pie-engine#10): branch `m5-zoom-keys`
 

@@ -4,6 +4,7 @@ Decisions that settle open points for this project, newest first. "Maintainer de
 
 | # | Date | Decision | Who | Where it shows |
 |---|---|---|---|---|
+| 16 | 2026-12-01 | **The classic list of a file menu keeps the categories.** With `Style=list` (or Shift, or `ListApps`), Dolphin's item menu shows the file pie's categories as nested lists, not Dolphin's own menu in its own order. | Maintainer decision | `src/host/main.cpp` (`open()`); `docs/status.md`, "Per app and system-wide" |
 | 15 | 2026-12-01 | **Hover and submenus** (maintainer's decision 9): hovering opens submenus; the selection gesture opens the submenu as a new pie, as nodes or in place by form factor. Every child pie gets a Back slice toward the previous node (decision 32). | Maintainer decision | The pie engine owns both; this project adds no Back slice of its own |
 | 14 | 2026-12-01 | **Settings storage** (decisions 18 and 45): hybrid. KConfigXT-generated classes in every repository, writing groups in one `~/.config/ticktockrc`. The classic list: `[ContextMenus]` with `Style=pie\|list` and `ListApps=<desktop ids>`. | Maintainer decision | `src/host/contextmenusettings.kcfg`; `docs/status.md`, "Per app and system-wide" (#31) |
 | 13 | 2026-12-01 | **Keep the themed list's placement** (decision 41): just right of and below the pointer. | Maintainer decision | `src/renderer/ContextPie.qml` (`openList`) |
