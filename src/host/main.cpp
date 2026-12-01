@@ -131,6 +131,8 @@ public:
             }
         } else if (actionType.startsWith(u"file."_s)) {
             runFileAction(actionType, args.value(u"urls"_s).toString());
+        } else if (actionType == QLatin1String(TextSearchAction)) {
+            searchFor(args.value(u"text"_s).toString());
         } else if (actionType.startsWith(u"window."_s)) {
             runWindowAction(actionType, args, flip, checked);
         }
@@ -155,6 +157,22 @@ public:
     /// dismissed because another pie opened (one pie at a time,
     /// tick-tock-pie-engine docs/one-pie.md). A surface this host already put
     /// away for a newer pie closes late; it changes nothing.
+    /// The text-selection pie's Search (Look up): tick-tock-home-search's
+    /// org.ticktock.Home Search(s text, i x, i y) opens the home pie at the
+    /// pie's hub with the search overlay and `text` typed in.
+    void searchFor(const QString &text)
+    {
+        const QString service = u"org.ticktock.Home"_s;
+        QDBusConnectionInterface *bus = QDBusConnection::sessionBus().interface();
+        if (text.isEmpty() || !bus || !bus->isServiceRegistered(service)) {
+            qInfo("tick-tock-context-pies: Search: no text, or no home pie (%s) on the bus", qPrintable(service));
+            return;
+        }
+        const QStringList at = pieCenter().split(u',');
+        QDBusMessage m = QDBusMessage::createMethodCall(service, u"/Home"_s, service, u"Search"_s);
+        m << text << (at.size() == 2 ? at[0].toInt() : 0) << (at.size() == 2 ? at[1].toInt() : 0);
+        QDBusConnection::sessionBus().asyncCall(m);
+    }
     Q_INVOKABLE void pieClosed(QObject *surface)
     {
         if (surface != m_window) {

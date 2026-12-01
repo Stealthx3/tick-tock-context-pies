@@ -17,7 +17,9 @@
 // category opens (a click or a release on it, tick-tock-pie-engine#39), the
 // default is one aim straight on and one more click away. Share… is one
 // slice opening a child pie of the share targets (decision 33). What the app
-// does not offer is left out; a category with nothing, or nothing it can do
+// does not offer is left out, except Look up's Search, the shell's own: with
+// selected text it is Look up's default and searches for it (the search
+// overlay, tick-tock-home-search's Search). A category with nothing, or nothing it can do
 // now (Paste and Cut in read-only text), stays dimmed in its slot (rules
 // 2.28, 2.30). More holds the app's other actions, A to Z.
 //
@@ -54,7 +56,14 @@ struct TextTarget {
     std::vector<SourceItem> appActions; ///< The menu's items: they all run in the app.
     std::string appActionType; ///< Their action type (e.g. "dbusmenu.event").
     std::map<std::string, std::string> appActionArgs; ///< Given to every app action, with "action" and "ref" added.
+    /// The selected text (the Qt bridge sends it as the selection's name),
+    /// or empty: Look up's own Search searches for it.
+    std::string selectedText;
 };
+
+/// The action type of Look up's own Search (args.text: the selected text):
+/// the host opens tick-tock-home-search's overlay with it.
+inline constexpr const char *TextSearchAction = "text.search";
 
 /// A text widget's context menu, read from an app (the Qt bridge, any
 /// DBusMenu): it has Copy and Select all (Qt's QLineEdit and QTextEdit menus,
