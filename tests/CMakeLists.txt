@@ -78,6 +78,9 @@ if(TICKTOCK_BUILD_HOST AND KWIN_WAYLAND_EXECUTABLE AND TARGET KF6::StatusNotifie
     add_executable(contextpies-test-trayapp e2e/trayapp.cpp)
     target_link_libraries(contextpies-test-trayapp PRIVATE Qt6::Widgets Qt6::DBus Qt6::Qml Qt6::Quick KF6::StatusNotifierItem)
     set(_cases tray menu files ungroup)
+    if(TARGET PW::LibTaskManager)
+        list(APPEND _cases menubar) # the host reads app menus through LibTaskManager
+    endif()
     set(_kwin_plugins "")
     if(TARGET ticktock-titlebar)
         list(APPEND _cases titlebar)

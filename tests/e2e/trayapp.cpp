@@ -22,6 +22,19 @@
 // contextpies-test-trayapp <log file> window: an ordinary window titled
 // "TT Window", for the title bar's window pie.
 //
+// contextpies-test-trayapp <log file> menubar: a main window titled "TT Menu
+// app" with a menu bar: File (Open file_open, Quit file_quit), Edit (Copy
+// edit_copy, Paste edit_paste) and View (a checkable Wrap lines, view_wrap).
+// Logs "ready", "chose <objectName>" and "wrap on|off". On Wayland, Qt
+// exports the menu bar over the appmenu protocol when a global menu
+// registrar is on the bus (the registrar mode below).
+//
+// contextpies-test-trayapp <log file> registrar: a stand-in for the global
+// menu's com.canonical.AppMenu.Registrar (Plasma's kded appmenu module owns it
+// in a session), whose presence makes Qt export menu bars, and for its
+// org.kde.kappmenu name, without which KWin reports no window's app menu.
+// Logs "ready".
+//
 // contextpies-test-trayapp <log file> windows: a stand-in for
 // tick-tock-windows' org.ticktock.Windows (FakeWindows below). Logs "ready".
 //
@@ -39,7 +52,12 @@
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QFile>
+#include <QDBusContext>
+#include <QDBusObjectPath>
+#include <QHash>
+#include <QMainWindow>
 #include <QMenu>
+#include <QMenuBar>
 #include <QQmlApplicationEngine>
 #include <QWidget>
 
@@ -196,6 +214,37 @@ private:
     QString m_log;
 };
 
+// A stand-in for the global menu registrar (com.canonical.AppMenu.Registrar),
+// as far as Qt needs one: Qt exports its menu bars over DBusMenu only while
+// this name is on the bus.
+class FakeRegistrar : public QObject, protected QDBusContext
+{
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "com.canonical.AppMenu.Registrar")
+
+public Q_SLOTS:
+    void RegisterWindow(uint window, const QDBusObjectPath &path)
+    {
+        m_menus.insert(window, {message().service(), path});
+    }
+    void UnregisterWindow(uint window)
+    {
+        m_menus.remove(window);
+    }
+    QString GetMenuForWindow(uint window, QDBusObjectPath &path)
+    {
+        const auto it = m_menus.constFind(window);
+        if (it == m_menus.constEnd()) {
+            return {};
+        }
+        path = it->second;
+        return it->first;
+    }
+
+private:
+    QHash<uint, std::pair<QString, QDBusObjectPath>> m_menus;
+};
+
 int main(int argc, char **argv)
 {
     QApplication app(argc, argv);
@@ -272,6 +321,59 @@ ApplicationWindow {
         if (engine.rootObjects().isEmpty()) {
             return 1;
         }
+        return app.exec();
+    }
+    if (qstrcmp(argv[2], "registrar") == 0) {
+        FakeRegistrar registrar;
+        QDBusConnection bus = QDBusConnection::sessionBus();
+        if (!bus.registerObject(QStringLiteral("/com/canonical/AppMenu/Registrar"), &registrar, QDBusConnection::ExportAllSlots)
+            || !bus.registerService(QStringLiteral("com.canonical.AppMenu.Registrar"))) {
+            return 1;
+        }
+        // KWin reports a window's app menu (hasApplicationMenu) only while
+        // Plasma's kded appmenu module is on the bus as org.kde.kappmenu.
+        if (!bus.registerService(QStringLiteral("org.kde.kappmenu"))) {
+            return 1;
+        }
+        QFile f(logPath);
+        if (f.open(QIODevice::Append)) {
+            f.write("ready\n");
+        }
+        return app.exec();
+    }
+    if (qstrcmp(argv[2], "menubar") == 0) {
+        const auto log = [logPath](const QByteArray &line) {
+            QFile f(logPath);
+            if (f.open(QIODevice::Append)) {
+                f.write(line + '\n');
+            }
+        };
+        QMainWindow window;
+        window.setWindowTitle(QStringLiteral("TT Menu app"));
+        const auto add = [&](QMenu *menu, const char *label, const char *name) {
+            QAction *a = menu->addAction(QString::fromLatin1(label));
+            a->setObjectName(QString::fromLatin1(name));
+            QObject::connect(a, &QAction::triggered, [log, name] {
+                log(QByteArray("chose ") + name);
+            });
+            return a;
+        };
+        QMenu *file = window.menuBar()->addMenu(QStringLiteral("&File"));
+        add(file, "&Open", "file_open");
+        add(file, "&Quit", "file_quit");
+        QMenu *edit = window.menuBar()->addMenu(QStringLiteral("&Edit"));
+        add(edit, "&Copy", "edit_copy");
+        add(edit, "&Paste", "edit_paste");
+        QMenu *view = window.menuBar()->addMenu(QStringLiteral("&View"));
+        QAction *wrap = view->addAction(QStringLiteral("&Wrap lines"));
+        wrap->setObjectName(QStringLiteral("view_wrap"));
+        wrap->setCheckable(true);
+        QObject::connect(wrap, &QAction::toggled, [log](bool on) {
+            log(on ? "wrap on" : "wrap off");
+        });
+        window.resize(600, 400);
+        window.show();
+        log(window.menuBar()->isNativeMenuBar() ? "ready native" : "ready");
         return app.exec();
     }
     if (qstrcmp(argv[2], "window") == 0) {

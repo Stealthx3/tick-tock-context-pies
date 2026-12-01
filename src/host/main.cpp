@@ -61,6 +61,10 @@
 #include <KIO/Paste>
 #include <KPropertiesDialog>
 #include <LayerShellQt/Window>
+#if TICKTOCK_HAVE_TASKMANAGER
+#include <taskmanager/abstracttasksmodel.h>
+#include <taskmanager/waylandtasksmodel.h>
+#endif
 #include <QClipboard>
 #include <QMimeData>
 
@@ -98,7 +102,13 @@ public:
         if (m_component.isError()) {
             qWarning().noquote() << m_component.errorString();
         }
-
+#if TICKTOCK_HAVE_TASKMANAGER
+        // The windows and their app menus (the appmenu protocol, as Plasma's
+        // global menu reads them), for the menu-bar pie (ShowMenuBar).
+        if (QGuiApplication::platformName().startsWith(u"wayland"_s)) {
+            m_tasks = std::make_unique<TaskManager::WaylandTasksModel>();
+        }
+#endif
     }
 
     // ---- Run from the QML surface ----------------------------------------
@@ -216,6 +226,37 @@ public Q_SLOTS:
             window = QPoint(qRound(windowX.toDouble()), qRound(windowY.toDouble()));
         }
         openPending(QPoint(qRound(x.toDouble()), qRound(y.toDouble())), window);
+    }
+
+    /// The menu-bar pie (rule 2.36): the menu bar `window` exports over the
+    /// appmenu protocol, at (x, y), one slice per top-level menu, each
+    /// opening as a node. `window` is KWin's internalId (the uuid, braces
+    /// optional); an id no window has means the active window. False when
+    /// the window exports no menu bar. Called by the input layer's Alt-tap
+    /// (PLACEHOLDER interface, proposed to tick-tock-input, docs/status.md).
+    bool ShowMenuBar(const QString &window, int x, int y)
+    {
+        const std::optional<AppMenu> bar = appMenuOf(window);
+        if (!bar) {
+            qInfo("tick-tock-context-pies: no menu bar for window %s", qPrintable(window));
+            return false;
+        }
+        const auto node = fetchDBusMenu(bar->service, bar->path);
+        if (!node) {
+            return false;
+        }
+        SourceMenu m = dbusMenuSource(*node, bar->service, bar->path);
+        if (m.items.empty()) {
+            return false;
+        }
+        m.title = bar->title.toStdString();
+        TranslateOptions o;
+        o.app = (bar->app.isEmpty() ? bar->service : bar->app).toStdString();
+        o.targetKind = "menubar";
+        m_listForm = opensAsClassicList(classicListSettings(), o.app);
+        const bool ok = openMenu(m, o, bar->service, bar->path, x, y);
+        m_listForm = false;
+        return ok;
     }
 
     bool ShowTrayMenu(const QString &service, const QString &path, int x, int y)
@@ -477,6 +518,63 @@ private:
     };
     /// While a menu opens: it opens as the themed classic list (rule 2.41).
     bool m_listForm = false;
+
+    /// A window's menu bar, exported over the appmenu protocol.
+    struct AppMenu {
+        QString service, path; ///< Its DBusMenu.
+        QString app; ///< The app's desktop file id.
+        QString title; ///< The app's name, for the hub.
+    };
+    /// The menu bar of `window` (KWin's internalId), or of the active window
+    /// when no window has that id.
+    std::optional<AppMenu> appMenuOf(const QString &window) const
+    {
+#if TICKTOCK_HAVE_TASKMANAGER
+        if (!m_tasks) {
+            return std::nullopt;
+        }
+        using TaskManager::AbstractTasksModel;
+        const auto bare = [](QString id) {
+            return id.remove(u'{').remove(u'}').trimmed().toLower();
+        };
+        const QString wanted = bare(window);
+        int match = -1;
+        int active = -1;
+        for (int r = 0; r < m_tasks->rowCount(); ++r) {
+            const QModelIndex i = m_tasks->index(r, 0);
+            const QVariantList ids = i.data(AbstractTasksModel::WinIdList).toList();
+            if (!wanted.isEmpty() && std::any_of(ids.begin(), ids.end(), [&](const QVariant &id) {
+                    return bare(id.toString()) == wanted;
+                })) {
+                match = r;
+            }
+            if (i.data(AbstractTasksModel::IsActive).toBool()) {
+                active = r;
+            }
+        }
+        const int row = match >= 0 ? match : active;
+        if (row < 0) {
+            return std::nullopt;
+        }
+        qInfo("tick-tock-context-pies: the menu bar of %s", match >= 0 ? "the window with that id" : "the active window");
+        const QModelIndex i = m_tasks->index(row, 0);
+        AppMenu bar;
+        bar.service = i.data(AbstractTasksModel::ApplicationMenuServiceName).toString();
+        bar.path = i.data(AbstractTasksModel::ApplicationMenuObjectPath).toString();
+        if (bar.service.isEmpty() || bar.path.isEmpty()) {
+            return std::nullopt;
+        }
+        bar.app = i.data(AbstractTasksModel::AppId).toString();
+        bar.title = i.data(Qt::DisplayRole).toString();
+        return bar;
+#else
+        Q_UNUSED(window)
+        return std::nullopt;
+#endif
+    }
+#if TICKTOCK_HAVE_TASKMANAGER
+    std::unique_ptr<TaskManager::WaylandTasksModel> m_tasks;
+#endif
     /// ... asked for by a right-press with Shift held, whose release is still to come.
     bool m_listHeld = false;
 

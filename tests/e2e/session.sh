@@ -536,5 +536,61 @@ ungroup)
     checkmatch ungrouped-ungroup-dim '*"enabled"' "$(ungroupSlice)"
     ask Dismiss >/dev/null
     ;;
+menubar)
+    # The menu-bar pie (rule 2.36): in an app that exports its menu bar (the
+    # appmenu protocol; Qt does while a global menu registrar is on the bus,
+    # here a stand-in), Alt tapped alone opens it at the pointer, one slice
+    # per top-level menu. The input layer's Alt-tap is stood in for by the
+    # KWin script proposed to it (PLACEHOLDER interface, docs/status.md).
+    start_host
+    : >"$h/registrar.log"; : >"$h/menubar.log"; : >"$h/plain.log"
+    "$TT_TRAYAPP" "$h/registrar.log" registrar >>"$h/app.log" 2>&1 &
+    waitfor "$h/registrar.log" ready
+    QT_QPA_PLATFORMTHEME=kde "$TT_TRAYAPP" "$h/menubar.log" menubar >>"$h/app.log" 2>&1 &
+    i=0; while [ "$i" -lt 50 ] && ! grep -q '^ready' "$h/menubar.log"; do sleep 0.1; i=$((i + 1)); done
+    info "menu app: $(head -n 1 "$h/menubar.log")"
+    sleep 1.5
+    altTap() { # n caption: activates that window, then does what the Alt-tap script does
+        n=$1
+        cat >"$h/alt$n.js" <<JS
+for (const w of workspace.windowList()) { if (w.caption === "$2") { workspace.activeWindow = w; } }
+const w = workspace.activeWindow; const p = workspace.cursorPos;
+print("tt-alt$n " + (w ? w.caption + " " + w.hasApplicationMenu + " " + w.internalId.toString() : "none"));
+if (w && w.hasApplicationMenu) {
+    callDBus("org.ticktock.ContextPies", "/ContextPies", "org.ticktock.ContextPies", "ShowMenuBar", w.internalId.toString(), p.x, p.y);
+}
+JS
+        id=$(dbus-send --session --print-reply=literal --dest=org.kde.KWin /Scripting org.kde.kwin.Scripting.loadScript "string:$h/alt$n.js" "string:tt-alt$n" 2>/dev/null | awk '{print $2}')
+        dbus-send --session --print-reply --dest=org.kde.KWin "/Scripting/Script$id" org.kde.kwin.Script.run >/dev/null 2>&1
+        i=0
+        while [ "$i" -lt 20 ] && [ "$(prop PieOpen)" != "boolean true" ]; do sleep 0.1; i=$((i + 1)); done
+        grep -o "tt-alt$n .*" "$h/kwin.log" | tail -n 1
+    }
+    "$TT_FAKE" move "$X" "$Y" sleep 200
+    seen=$(altTap 1 "TT Menu app")
+    info "$seen"
+    checkmatch has-application-menu "tt-alt1 TT Menu app true *" "$seen"
+    check opens "boolean true" "$(prop PieOpen)"
+    check at-the-pointer "$X,$Y" "$(prop PieCenter)"
+    checkmatch one-slice-per-menu "File*Edit*View*" "$(prop Slices)"
+    check zoom-key context "$(prop ZoomKey)"
+    info "hub: $(prop Hub)"
+    # Each top-level menu opens as a node; choosing reaches the app.
+    click File
+    click Open
+    waitfor "$h/menubar.log" "chose file_open"
+    check chose-reached-the-app "chose file_open" "$(grep chose "$h/menubar.log" | tail -n 1)"
+    check closed "boolean false" "$(prop PieOpen)"
+    # A window with no menu bar: the tap stays the app's own Alt (no call),
+    # and asked anyway, the host opens nothing.
+    "$TT_TRAYAPP" "$h/plain.log" window >>"$h/app.log" 2>&1 &
+    sleep 1.5
+    seen=$(altTap 2 "TT Window")
+    info "$seen"
+    checkmatch no-menu-no-call "tt-alt2 TT Window false *" "$seen"
+    check no-menu-no-pie "boolean false" "$(prop PieOpen)"
+    plainId=$(echo "$seen" | awk '{print $NF}')
+    check no-menu-refused false "$(ask ShowMenuBar "string:$plainId" "int32:$X" "int32:$Y")"
+    ;;
 esac
 echo done >>"$r"

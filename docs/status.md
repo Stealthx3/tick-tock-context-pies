@@ -9,7 +9,7 @@ Brief: Prompt 9 of `tick-tock-shell/docs/handoff/starting-prompts.md`, with task
 | 1. Check first: the Qt platform theme bridge, the KWin title bar hook | Both built and measured in the lab: the Qt bridge prototype (`m5-qtbridge`) and the title bar plugin (`m5-titlebar`). See below. |
 | 2. Translating readable menus, with stable ids per app | Done: core (`m5-translation`), and the DBusMenu, QMenu and KFileItemActions readers with the pie host (`m5-readers`). |
 | 3. Slice count, anchored verbs, sections and states; the classic list; the hollow ring; categories | Categories: the file, folder and image pies (decisions 3 to 5, 7), and Dolphin's item menu opens as the file pie. The hollow ring: in the pie engine (tick-tock-pie-engine#8). Core done for slice count, anchors, states, check items, radio groups and pulls. Sections wait on the menu format (Interface needs). The themed list (rule 2.41): Shift held on a right-click, through the Qt bridge (`m5-list-form`); per app or system-wide from `ticktockrc` `[ContextMenus]` (decision 45/18, `m5-list-settings`). The file pie as a hollow ring over the icon (rule 2.32): done (#26). |
-| 4. The window pie's model; the menu-bar pie | Model done. **For tick-tock-windows:** see "The window pie model" below. |
+| 4. The window pie's model; the menu-bar pie | Model done. The menu-bar pie: `ShowMenuBar` (decision 38, `m5-menubar-pie`), for tick-tock-input's Alt-tap (tick-tock-input#17). **For tick-tock-windows:** see "The window pie model" below. |
 | 5. The dynamic fallback pie | Works for DBusMenu (`ShowMenu`) and for Qt Widgets menus through the Qt bridge, session-wide (#16), checked with real Dolphin on the Dell. |
 
 **Exit check (Prompt 9): passes in the lab** (branch `m5-readers`, 2026-11-30), in a headless nested KWin, on Arch with Plasma 6.8.3 (8/8 tests) and Ubuntu 26.04 with Plasma 6.6.7 LTS (7/7):
@@ -62,6 +62,18 @@ The tests run only when the container has the render node (Lab finding below). P
 - **Opened from the settings,** the list counts no button as held; only a Shift+right-click does.
 - **Tests:** `core.classiclist`; e2e `qtbridge`: with this app in `ListApps`, or with `Style=list`, a plain right-click opens the list; with another app listed, it stays a pie.
 - **Open (interpretation, not built):** as the list, Dolphin's item menu shows the file pie's categories as nested lists (as with Shift today), not Dolphin's own menu in its own order. For screen-reader users on `Style=list`, the app's own menu may serve better. To decide with the artbook (rule 2.41 says "readable menus can also show as a themed list").
+
+## The menu-bar pie (rule 2.36, decision 38 of 2026-12-01): branch `m5-menubar-pie`
+
+- **The call:** `ShowMenuBar(s window, i x, i y)` on `org.ticktock.ContextPies`. It's agreed with tick-tock-input, whose KWin script `tick-tock-menubar-alt` (tick-tock-input#17) makes it on Alt tapped alone, when `workspace.activeWindow.hasApplicationMenu` is true. It passes the window's `internalId` (braced) and `workspace.cursorPos`.
+- **The host** finds the window's menu-bar address (appmenu service and object path) through Plasma's LibTaskManager, as Plasma's global menu reads it. The window is found by uuid, which matches KWin's `internalId`; with no match, the active window is used. The host then reads the DBusMenu and opens it at the pointer: one slice per top-level menu, each opening as a node. It never opens as a ring.
+  - Slot memory is keyed by the app's desktop id and `menubar`. `ListApps` and `Style=list` apply.
+  - Built only when LibTaskManager is found. Without it, `ShowMenuBar` returns false.
+- **Tests:** e2e `menubar` (lab, arch-plasma), with a real Qt main window (`QT_QPA_PLATFORMTHEME=kde`) that exports its menu bar over the appmenu protocol.
+  - KWin reports `hasApplicationMenu` true; the pie opens at the pointer with File, Edit and View; File, then Open, reaches the app.
+  - A window with no menu bar gets no call and no pie, and `ShowMenuBar` with its id returns false.
+- **Lab finding (also for the session):** Qt exports menu bars only while `com.canonical.AppMenu.Registrar` is on the bus. KWin reports a window's app menu only while `org.kde.kappmenu` is on the bus. Both belong to Plasma's kded `appmenu` module, which the Tick-Tock session must keep loaded (Interface needs). The test stands in for both (trayapp `registrar`).
+- **Open (from tick-tock-input, its open point 18):** the app still sees the Alt press and release, so apps that show mnemonics on Alt do so too. To check on the Dell.
 
 ## Remembered zoom keys (tick-tock-pie-engine#10): branch `m5-zoom-keys`
 
@@ -353,7 +365,7 @@ Items the rules already settle (no decision needed), in order:
 2. **Keyboard-opened menus** (rule 2.18): the Menu key and Shift+F10 open the pie at the focused item, not at the pointer.
 3. **Qt Quick Controls and Kirigami** through the bridge: `Popup.Native` menus (a `QPlatformMenu` of the bridge's own).
 4. **The file pie as a hollow ring** over the file's icon (rule 2.32): needs the icon's rectangle on screen.
-5. **The menu-bar pie** from the appmenu protocol (Alt tapped alone, rule 2.36).
+5. **The menu-bar pie** from the appmenu protocol (Alt tapped alone, rule 2.36): built (`m5-menubar-pie`).
 6. **Sections and separators** in the menu format, proposed to tick-tock-pie-engine (a shared interface: through the integration session).
 
 ## Open points
@@ -386,6 +398,7 @@ Items the rules already settle (no decision needed), in order:
 - **tick-tock-timepiece:** switch its tray app pie to this project's translator and DBusMenu reader (`TickTock::ContextPiesHost`, or `ShowTrayMenu` over D-Bus) for stable ids, slot memory and Quit pulled at the fan's far end (`Shape::Fan`).
 - **tick-tock-windows:** run the window pie's actions (`window.*`). It may take over `org.ticktock.WindowPie` (`docs/window-pie.md`).
 - **tick-tock-windows:** `Grouped(s) → b` on `org.ticktock.Windows` (tick-tock-windows#18) for Ungroup; until it is merged, Ungroup stays dimmed.
+- **tick-tock-shell (session):** keep Plasma's kded `appmenu` module loaded. It owns `com.canonical.AppMenu.Registrar`, which makes Qt export menu bars, and `org.kde.kappmenu`, without which KWin reports no app menu. Enable tick-tock-input's `tick-tock-menubar-alt` script. The integration build needs plasma-workspace's LibTaskManager for the menu-bar pie (`libtaskmanager` headers on Ubuntu).
 - **tick-tock-shell (lab and integration):**
   - the session enables the plugin (kwinrc `[Plugins] ticktock-titlebarEnabled=true`) and installs it into KWin's plugin folder;
   - the images lack the Vulkan headers that KWin's CMake package asks for (`vulkan-headers` on Arch, `libvulkan-dev` on Ubuntu); worked around here.

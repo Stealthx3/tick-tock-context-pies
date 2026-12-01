@@ -17,6 +17,9 @@
 #          here the same tray app's menu through ShowMenu.
 #   ungroup  the window pie's Ungroup follows tick-tock-windows' Grouped(s) → b
 #          (a stand-in service): enabled for a grouped window, else dimmed.
+#   menubar  the menu-bar pie (rule 2.36): an app's menu bar, exported over the
+#          appmenu protocol, opens at the pointer on the (stood-in) Alt-tap,
+#          one slice per top-level menu; a window with none opens nothing.
 #   qtbridge  the Qt platform theme bridge (prototype): a Qt Widgets app's
 #          QMenu::exec() context menu opens as a pie at the pointer, with ids
 #          from object names and a late submenu; choosing returns the action
