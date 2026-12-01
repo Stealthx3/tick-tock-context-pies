@@ -301,6 +301,7 @@ bridgesession)
         # pie (maintainer decision 2026-11-30), its eight categories in place.
         "$TT_FAKE" keydown 29 key 30 keyup 29 sleep 400 key 127 sleep 2000
         check dolphin-file-pie "boolean true" "$(prop PieOpen)"
+        checkmatch dolphin-file-hub "a.txt*" "$(prop Hub)" # the selection, from the view's accessibility
         check dolphin-file-pie-categories "open|share|organize|mark|remove|info|edit|more" "$(prop SliceIds)"
         check dolphin-file-zoom-key file "$(prop ZoomKey)"
         info "dolphin file pie: $(prop Hub) / $(prop Slices) / $(prop SliceAngles)"

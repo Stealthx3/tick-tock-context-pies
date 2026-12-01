@@ -137,13 +137,13 @@ int main()
     // Dolphin's own item menu on an image, as the Qt bridge exports it: the
     // file pie opens in its place, filled with Dolphin's actions.
     SourceMenu dolphin;
-    dolphin.title = "Pictures â Dolphin";
+    dolphin.title = "Pictures \xe2\x80\x94 Dolphin";
     dolphin.actionType = "dbusmenu.event";
     dolphin.actionArgs = {{"service", ":1.42"}, {"path", "/org/ticktock/qtbridge/menu1"}};
     {
         SourceItem openWith = app("Open with Gwenview", "openwith", "gwenview");
         SourceItem openWithMenu = app("Open With", "openWith_submenu");
-        openWithMenu.children = {app("Okular", "openwith", "okular"), app("Other Applicationâ¦", "openwith_browse")};
+        openWithMenu.children = {app("Okular", "openwith", "okular"), app("Other Application\xe2\x80\xa6", "openwith_browse")};
         SourceItem wallpaper = app("Set as Wallpaper", {}, "viewimage");
         wallpaper.children = {app("Desktop"), app("Lockscreen"), app("Both")};
         SourceItem copyTo = app("Copy To", "copyTo_submenu");
@@ -154,7 +154,7 @@ int main()
         sep.kind = SourceItem::Kind::Separator;
         dolphin.items = {openWith, openWithMenu, app("Cut", "edit_cut", "edit-cut"), app("Copy", "edit_copy", "edit-copy"),
                          app("Copy Location", "copy_location", "edit-copy-path"), app("Duplicate Here", "duplicate", "edit-duplicate"),
-                         app("Renameâ¦", "renamefile", "edit-rename"), sep, app("Move to Trash", {}, "user-trash"),
+                         app("Rename\xe2\x80\xa6", "renamefile", "edit-rename"), sep, app("Move to Trash", {}, "user-trash"),
                          wallpaper, app("Zeta Tool"), app("Alpha Tool"), copyTo, moveTo, sep, app("Properties", "properties", "document-properties")};
     }
     {
@@ -168,7 +168,7 @@ int main()
     CHECK(std::string(zoomKeyFor(*target)) == "image");
     CHECK(std::string(zoomKeyFor(note())) == "file" && std::string(zoomKeyFor(folder)) == "folder");
     const Slice d = filePie(*target);
-    CHECK(d.id == "file" && d.label == "Pictures â Dolphin" && ids(d) == ids(pie));
+    CHECK(d.id == "file" && d.label == "Pictures \xe2\x80\x94 Dolphin" && ids(d) == ids(pie));
     // Open: Dolphin's preferred app, then its Open With menu.
     CHECK(d.items[0].items[0].id == "open" && d.items[0].items[0].label == "Open" && d.items[0].items[0].actionType == "dbusmenu.event");
     CHECK(d.items[0].items[0].actionArgs.at("ref") == "Open with Gwenview" && d.items[0].items[0].actionArgs.at("service") == ":1.42");
@@ -189,11 +189,25 @@ int main()
     CHECK((ids(d.items[7]) == std::vector<std::string>{"action:alpha-tool", "action:zeta-tool"}));
     CHECK(engineAccepts(filePieDocument(*target)));
 
+    // The hub names the file when the bridge says what is selected, with
+    // the window as its metadata line; several: "N items" (PLACEHOLDER).
+    {
+        SourceMenu named = dolphin;
+        named.selection = {"cat.jpg"};
+        const auto one = fileItemMenu(named);
+        CHECK(one && one->title == "cat.jpg" && one->description == dolphin.title);
+        named.selection = {"cat.jpg", "dog.jpg"};
+        named.selectionCount = 30; // only the first names are sent
+        const auto many = fileItemMenu(named);
+        CHECK(many && many->title == "30 items" && many->description == dolphin.title);
+        CHECK(target->title == dolphin.title); // nothing said: the window's title
+    }
+
     // Dolphin's folder menu: the folder variant, Open in new window first.
     SourceMenu dolphinFolder = dolphin;
     dolphinFolder.items = {app("Open in New Tab", "open_in_new_tab", "tab-new"), app("Open in New Window", "open_in_new_window", "window-new"),
                            app("Cut", "edit_cut"), app("Copy", "edit_copy"), app("Paste Into Folder", {}, "edit-paste"),
-                           app("Renameâ¦", "renamefile"), app("Move to Trash", "movetotrash"), app("Properties", "properties")};
+                           app("Rename\xe2\x80\xa6", "renamefile"), app("Move to Trash", "movetotrash"), app("Properties", "properties")};
     const auto ft = fileItemMenu(dolphinFolder);
     CHECK(ft && ft->folder && !ft->image && std::string(zoomKeyFor(*ft)) == "folder");
     const Slice df = filePie(*ft);

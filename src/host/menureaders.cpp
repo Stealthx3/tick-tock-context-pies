@@ -5,6 +5,8 @@
 
 #include "menureaders.h"
 
+#include <algorithm>
+
 #include <QAction>
 #include <QActionGroup>
 #include <QDBusArgument>
@@ -206,6 +208,10 @@ SourceMenu dbusMenuSource(const DBusMenuNode &root, const QString &service, cons
     SourceMenu m;
     m.actionType = "dbusmenu.event";
     m.actionArgs = {{"service", s(service)}, {"path", s(path)}};
+    for (const QString &name : root.properties.value(u"x-ticktock-selection"_s).toStringList()) {
+        m.selection.push_back(s(name));
+    }
+    m.selectionCount = std::size_t(std::max(0, root.properties.value(u"x-ticktock-selection-count"_s).toInt()));
     for (const DBusMenuNode &child : root.children) {
         m.items.push_back(dbusItem(child));
     }
