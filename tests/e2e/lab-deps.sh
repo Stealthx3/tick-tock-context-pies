@@ -3,7 +3,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
 # Lab helper (run inside a container, from this project's folder): builds
-# tick-tock-pie-engine, tick-tock-controls, tick-tock-input and tick-tock-themes at their GitHub
+# tick-tock-pie-engine, tick-tock-controls, tick-tock-input, tick-tock-themes and
+# tick-tock-home-search (its search overlay, renderer only) at their GitHub
 # main into build-lab/deps/<image>, for the end-to-end tests of a standalone
 # build of this project. The integration build does not need it. Sources are
 # shared in build-lab/deps/src; an image that cannot reach GitHub (ubuntu-plasma
@@ -12,7 +13,7 @@ set -eu
 image="$1"
 deps="build-lab/deps"
 mkdir -p "$deps/src"
-for repo in tick-tock-pie-engine tick-tock-controls tick-tock-input tick-tock-themes; do
+for repo in tick-tock-pie-engine tick-tock-controls tick-tock-input tick-tock-themes tick-tock-home-search; do
     if [ -d "$deps/src/$repo/.git" ]; then
         git -C "$deps/src/$repo" pull -q --ff-only 2>/dev/null || echo "$repo: kept the existing checkout"
     else

@@ -602,6 +602,23 @@ files)
     click Open
     waitfor "$h/files.log" "viewer note.txt"
     check viewer-ran "viewer note.txt" "$(grep viewer "$h/files.log")"
+    # Typing into the pie (rules 2.44, 2.48): tick-tock-home-search's overlay
+    # takes its place, the file as the chip; Esc brings the pie back (rule
+    # 2.49); the target's own actions come first, so "tt h" and Enter run the
+    # service menu's TT Hello (20 = T, 57 = space, 35 = H, 28 = Enter, 1 = Esc).
+    ask ShowFileActions "array:string:$url" "int32:$X" "int32:$Y" >/dev/null
+    sleep 0.5
+    "$TT_FAKE" key 20 sleep 600
+    check typing-opens-the-search "boolean true" "$(prop SearchActive)"
+    check search-chip-names-the-file "note.txt" "$(prop SearchChip)"
+    "$TT_FAKE" key 1 sleep 600
+    check esc-brings-the-pie-back "boolean false" "$(prop SearchActive)"
+    check pie-still-open "boolean true" "$(prop PieOpen)"
+    before=$(grep -c hello "$h/files.log")
+    "$TT_FAKE" key 20 key 20 key 57 key 35 sleep 1500 key 28 sleep 1000
+    i=0; while [ "$i" -lt 30 ] && [ "$(grep -c hello "$h/files.log")" = "$before" ]; do sleep 0.1; i=$((i + 1)); done
+    check search-runs-the-targets-action "$((before + 1))" "$(grep -c hello "$h/files.log")"
+    check search-closed-the-pie "boolean false" "$(prop PieOpen)"
     ;;
 ungroup)
     # The window pie's Ungroup asks tick-tock-windows' Grouped(s) → b (here a

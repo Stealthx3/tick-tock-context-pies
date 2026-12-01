@@ -59,7 +59,9 @@
 
 #include <KIO/CopyJob>
 #include <KIO/DeleteJob>
+#include <KIO/ApplicationLauncherJob>
 #include <KIO/OpenUrlJob>
+#include <KService>
 #include <KIO/Paste>
 #include <KPropertiesDialog>
 #include <LayerShellQt/Window>
@@ -74,6 +76,7 @@
 
 #include <map>
 #include <optional>
+#include <utility>
 #include <memory>
 
 using namespace Qt::StringLiterals;
@@ -94,6 +97,8 @@ class ContextPieHost : public QObject, protected QDBusContext
     Q_PROPERTY(QString PieCenter READ pieCenter)
     Q_PROPERTY(bool PieHollow READ pieHollow) ///< The first level is a hollow ring (rule 2.32; tests).
     Q_PROPERTY(QString ZoomKey READ zoomKey) ///< The open pie's remembered-zoom key (tests).
+    Q_PROPERTY(bool SearchActive READ searchActive) ///< The search overlay is in the pie's place (rule 2.44; tests).
+    Q_PROPERTY(QString SearchChip READ searchChip) ///< The search's target chip (rule 2.48; tests).
     Q_PROPERTY(bool ListForm READ listForm) ///< The open menu shows as the themed classic list (rule 2.41; tests).
     Q_PROPERTY(double MotionScale READ motionScale) ///< The open pie's animation speed (AnimationSpeed; tests).
 
@@ -139,6 +144,48 @@ public:
     /// dismissed because another pie opened (one pie at a time,
     /// tick-tock-pie-engine docs/one-pie.md). A surface this host already put
     /// away for a newer pie closes late; it changes nothing.
+    // ---- Typing into the pie (ContextPieSearch.qml, rules 2.44 to 2.48) ----
+    /// The chip: the pie's hub, its root's label.
+    Q_INVOKABLE QString targetLabel() const
+    {
+        return QJsonDocument::fromJson(m_document.toUtf8()).object().value(u"menu"_s).toObject().value(u"label"_s).toString();
+    }
+    /// The open pie's menu document, for the search to list its actions.
+    Q_INVOKABLE QString menuDocumentText() const
+    {
+        return m_document;
+    }
+    /// The files the pie is for (the file pie from ShowFileActions), else
+    /// none: the search's "Open with" group.
+    Q_INVOKABLE QStringList targetUrls() const
+    {
+        return m_targetUrls;
+    }
+    /// One of the target's own actions, chosen in the search: run as if
+    /// chosen in the pie, and the pie closes.
+    Q_INVOKABLE void runFromSearch(const QVariant &path, const QString &actionType, const QVariantMap &args)
+    {
+        run(path, actionType, args, false, false);
+        Dismiss();
+    }
+    /// "Open with" an app from the search: `app` is a desktop file name
+    /// without ".desktop".
+    Q_INVOKABLE void openWith(const QString &app, const QStringList &urls)
+    {
+        const KService::Ptr service = KService::serviceByDesktopName(app);
+        if (!service) {
+            qWarning("tick-tock-context-pies: open with %s: no such app", qPrintable(app));
+            return;
+        }
+        QList<QUrl> list;
+        for (const QString &u : urls) {
+            list << QUrl(u);
+        }
+        auto *job = new KIO::ApplicationLauncherJob(service);
+        job->setUrls(list);
+        job->start();
+        Dismiss();
+    }
     Q_INVOKABLE void pieClosed(QObject *surface)
     {
         if (surface != m_window) {
@@ -328,6 +375,7 @@ public Q_SLOTS:
         t.appActions = own.items;
         t.appActionType = own.actionType;
         m_files = std::move(files);
+        m_nextTargetUrls = lines; // for typing into the pie: "Open with" (rule 2.48)
         return openDocument(QString::fromStdString(filePieDocument(t)), x, y, QLatin1String(zoomKeyFor(t)));
     }
 
@@ -521,6 +569,8 @@ private:
         QDBusConnection::sessionBus().send(p.call.createReply(ok));
     }
 
+    QStringList m_targetUrls; ///< The open pie's files (ShowFileActions), for the search.
+    QStringList m_nextTargetUrls; ///< ... for the pie about to open.
     struct Pending {
         SourceMenu menu;
         TranslateOptions options;
@@ -720,6 +770,7 @@ public:
         // for any dismissal, so a QMenu::exec() waiting on it returns.
         closeSurface();
         m_document = document;
+        m_targetUrls = std::exchange(m_nextTargetUrls, {});
         m_chose = false;
         m_menuService.clear(); // ShowMenu and ShowTrayMenu set it again once open
         m_menuPath.clear();
@@ -875,6 +926,14 @@ private:
     QString lastAction() const
     {
         return m_lastAction;
+    }
+    bool searchActive() const
+    {
+        return m_window && m_window->property("searchActive").toBool();
+    }
+    QString searchChip() const
+    {
+        return m_window ? m_window->property("searchChip").toString() : QString();
     }
     QString menuDocument() const
     {
