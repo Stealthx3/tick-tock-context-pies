@@ -112,7 +112,7 @@ The tests run only when the container has the render node (Lab finding below). P
   - Delete goes with Cut, not pulled (undo brings text back). More holds the rest, A to Z.
   - Share… is one slice opening a child pie of the share targets (decision 33).
 - **What is not offered:** left out. A category with nothing, or nothing it can do now (Paste, Cut and Format in read-only text), stays dimmed in its slot.
-- **Look up's Search:** a Search of the shell's own (the table's default) needs a way to open the search overlay with the selected text. tick-tock-home-search's `org.ticktock.Home` has no such call yet (Interface needs). Until then, Look up holds only the app's own look-up actions and is dimmed without them.
+- **Look up's Search:** with selected text, the shell's own Search leads Look up. The Qt bridge sends the text, at most 200 characters, as the selection's name. Search calls tick-tock-home-search's `org.ticktock.Home Search(s text, i x, i y)` at the pie, which opens the home pie there with the search overlay and the text typed (branch `m5-lookup-search`). Without selected text, Look up holds only the app's own look-up actions. Test: e2e `context` (`lookup-*`): the field's selected text reaches the stand-in Home's `Search`.
 - **Also fixed:** Qt's text menus write the shortcut into the action's text after a tab ("Copy\tCtrl+C"). Both readers now split it into the label and the shortcut, so labels and label-keyed ids lose the shortcut text in every pie.
 - **Tests:**
   - `core.textpie`: a QLineEdit menu, read-only text, a share action, and menus that aren't text;
@@ -472,7 +472,7 @@ Built from the earlier list: the themed list and its settings, keyboard-opened m
 - **tick-tock-timepiece:** switch its tray app pie to this project's translator and DBusMenu reader (`TickTock::ContextPiesHost`, or `ShowTrayMenu` over D-Bus) for stable ids, slot memory and Quit pulled at the fan's far end (`Shape::Fan`).
 - **tick-tock-windows:** run the window pie's actions (`window.*`). It may take over `org.ticktock.WindowPie` (`docs/window-pie.md`).
 - **tick-tock-windows:** `Grouped(s) → b` on `org.ticktock.Windows` (tick-tock-windows#18) for Ungroup; until it is merged, Ungroup stays dimmed.
-- **tick-tock-home-search:** a call that opens the search overlay with a query, for the text-selection pie's Search (Look up's default, atlas p. 67), for example `org.ticktock.Home.Search(s text, i x, i y)`. Not built there yet; through the integration session.
+- *(Done: tick-tock-home-search#27's `Search(s text, i x, i y)` opens the search overlay with a query; Look up's Search uses it.)*
 - **tick-tock-shell (session):** keep Plasma's kded `appmenu` module loaded. It owns `com.canonical.AppMenu.Registrar`, which makes Qt export menu bars, and `org.kde.kappmenu`, without which KWin reports no app menu. Enable tick-tock-input's `tick-tock-menubar-alt` script. The integration build needs plasma-workspace's LibTaskManager for the menu-bar pie (`libtaskmanager` headers on Ubuntu).
 - **tick-tock-shell (integration):** install tick-tock-controls' host QML module `org.ticktock.controls.desktop` beside this host, so the pies follow the shared animation speed.
 - **tick-tock-shell (lab and integration):**

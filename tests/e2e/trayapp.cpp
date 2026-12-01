@@ -36,7 +36,8 @@
 // Logs "ready".
 //
 // contextpies-test-trayapp <log file> home: a stand-in for tick-tock-home's
-// org.ticktock.Home (/Home): SummonAt(i x, i y) logs "summon <x> <y>". Logs
+// org.ticktock.Home (/Home): SummonAt(i x, i y) logs "summon <x> <y>",
+// Search(s text, i x, i y) logs "search <text> <x> <y>". Logs
 // "ready".
 //
 // contextpies-test-trayapp <log file> windows: a stand-in for
@@ -282,6 +283,14 @@ public Q_SLOTS:
         if (f.open(QIODevice::Append)) {
             f.write("summon " + QByteArray::number(x) + ' ' + QByteArray::number(y) + '\n');
         }
+    }
+    bool Search(const QString &text, int x, int y)
+    {
+        QFile f(m_log);
+        if (f.open(QIODevice::Append)) {
+            f.write("search " + text.toUtf8() + ' ' + QByteArray::number(x) + ' ' + QByteArray::number(y) + '\n');
+        }
+        return true;
     }
 
 private:

@@ -104,6 +104,9 @@ std::optional<TextTarget> textItemMenu(const SourceMenu &menu)
     t.appActions = menu.items;
     t.appActionType = menu.actionType;
     t.appActionArgs = menu.actionArgs;
+    if (!menu.selection.empty()) {
+        t.selectedText = menu.selection.front();
+    }
     return t;
 }
 
@@ -146,6 +149,17 @@ Slice textPie(const TextTarget &t)
         } else {
             list.push_back(std::move(s));
         }
+    }
+    // Look up's own Search, the default, when there is selected text.
+    if (!t.selectedText.empty()) {
+        Slice search;
+        search.id = "search";
+        search.label = "Search";
+        search.icon = "edit-find";
+        search.actionType = TextSearchAction;
+        search.actionArgs = {{"text", t.selectedText}};
+        auto &lookUp = items[std::size_t(TextCategory::LookUp)];
+        lookUp.insert(lookUp.begin(), std::move(search));
     }
     // More: A to Z, no default of its own.
     std::stable_sort(items[std::size_t(TextCategory::More)].begin(), items[std::size_t(TextCategory::More)].end(), [](const Slice &a, const Slice &b) {

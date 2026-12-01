@@ -7,6 +7,8 @@
 #include <QAction>
 #include <QActionGroup>
 #include <QAccessible>
+
+#include <algorithm>
 #include <QApplication>
 #include <QCursor>
 #include <QDBusConnection>
@@ -142,9 +144,14 @@ Selection selectionOf(QWidget *widget)
 }
 
 /// The selected text of `widget` (a line edit, a text view), from its
-/// accessibility text interface, in its window's coordinates: from the first
-/// selected character to the last. Null when nothing is selected.
-QRect textSelectionOf(QWidget *widget)
+/// accessibility text interface: where it is, in its window's coordinates,
+/// from the first selected character to the last, and the text itself (at
+/// most 200 characters). Null when nothing is selected.
+struct TextSelection {
+    QRect rect;
+    QString text;
+};
+TextSelection textSelectionOf(QWidget *widget)
 {
     QAccessibleInterface *iface = widget ? QAccessible::queryAccessibleInterface(widget) : nullptr;
     QAccessibleTextInterface *text = iface ? iface->textInterface() : nullptr;
@@ -156,11 +163,13 @@ QRect textSelectionOf(QWidget *widget)
     if (end <= start) {
         return {};
     }
+    TextSelection out;
+    out.text = text->text(start, std::min(end, start + 200)).simplified();
     const QRect r = text->characterRect(start).united(text->characterRect(end - 1)); // global, as Qt knows it
-    if (!r.isValid()) {
-        return {};
+    if (r.isValid()) {
+        out.rect = QRect(widget->window()->mapFromGlobal(r.topLeft()), r.size());
     }
-    return QRect(widget->window()->mapFromGlobal(r.topLeft()), r.size());
+    return out;
 }
 
 Selection menuSelection()
@@ -172,10 +181,16 @@ Selection menuSelection()
     // A text selection is what the menu is for too: the pie opens as a
     // hollow ring around it (rule 2.32, "over selections").
     if (selection.count == 0 && selection.item.isNull()) {
+        // The text itself goes as the selection's name, for the
+        // text-selection pie's Search (Look up).
         for (QWidget *w : {QApplication::focusWidget(), QApplication::widgetAt(QCursor::pos())}) {
-            const QRect text = textSelectionOf(w);
-            if (!text.isNull()) {
-                selection.item = text;
+            const TextSelection text = textSelectionOf(w);
+            if (!text.rect.isNull() || !text.text.isEmpty()) {
+                selection.item = text.rect;
+                if (!text.text.isEmpty()) {
+                    selection.names = {text.text};
+                    selection.count = 1;
+                }
                 break;
             }
         }

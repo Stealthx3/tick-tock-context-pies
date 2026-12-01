@@ -669,6 +669,17 @@ context)
     check keyboard-at-the-focused-item "$((qx + 260)),$((qy + 140))" "$(prop PieCenter)"
     ask Dismiss >/dev/null
     sleep 0.8
+    # Look up's own Search (the text-selection pie): with the field's text
+    # selected (Ctrl+A), Look up's default searches for it through
+    # org.ticktock.Home Search at the pie (two clicks: the category, then it).
+    "$TT_FAKE" move $((qx + 60)) $((qy + 315)) sleep 200 click left sleep 300 keydown 29 key 30 keyup 29 sleep 300 click right sleep 1500
+    check lookup-text-pie "Look up|Share|Paste|Format|Cut|Select|Copy|More" "$(prop Slices)"
+    click "Look up"
+    click Search
+    i=0; while [ "$i" -lt 30 ] && ! grep -q '^search' "$h/home.log"; do sleep 0.1; i=$((i + 1)); done
+    checkmatch lookup-searches-the-text "search hello ring *" "$(grep '^search' "$h/home.log" | tail -n 1)"
+    ask Dismiss >/dev/null
+    sleep 0.8
     # Nothing there: no window at the screen's top left corner.
     check nothing-there false "$(ask ShowContextAt int32:2 int32:2 string:mouse)"
     check nothing-there-no-pie "boolean false" "$(prop PieOpen)"
