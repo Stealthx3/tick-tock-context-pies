@@ -15,7 +15,8 @@
 //       (xdg_toplevel.show_window_menu). KWin's own menu is kept off screen
 //       and closed. `input` is the device of the last input event: mouse,
 //       touchpad, pen, touch or keyboard; `state` is what the window pie
-//       model needs (WindowState).
+//       model needs (WindowState), plus "form": "list" when Shift was held
+//       on a mouse's right-click (rule 2.41, the themed classic list).
 //   TitleBarPress(window, input, x, y, id, state), TitleBarMove(id, x, y),
 //       TitleBarRelease(id)
 //       A touch pressed on a server-side title bar. KWin opens no menu for
@@ -243,7 +244,12 @@ private:
         if (m_lastInput == u"keyboard"_s) {
             at = window->frameGeometry().topLeft() + QPointF(window->frameGeometry().width() / 2, 0);
         }
-        call(u"ContextTrigger"_s, {window->internalId().toString(), m_lastInput, at.x(), at.y(), stateOf(window)});
+        QVariantMap state = stateOf(window);
+        // Shift held on the right-click: the themed classic list (rule 2.41).
+        if (m_lastInput == u"mouse"_s && (input()->keyboardModifiers() & Qt::ShiftModifier)) {
+            state[u"form"_s] = u"list"_s;
+        }
+        call(u"ContextTrigger"_s, {window->internalId().toString(), m_lastInput, at.x(), at.y(), state});
         QTimer::singleShot(0, this, [] {
             if (UserActionsMenu *menu = workspace() ? workspace()->userActionsMenu() : nullptr) {
                 menu->close();
