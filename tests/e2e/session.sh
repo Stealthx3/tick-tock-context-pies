@@ -320,10 +320,22 @@ bridgesession)
         if [ -n "$center" ] && [ "$cx" -lt $((dx + dw / 2)) ] && [ "$cy" -lt $((dy + dh / 2)) ]; then check dolphin-keyboard-at-the-item ok ok
         else check dolphin-keyboard-at-the-item "top left half" "$center"; fi
         check dolphin-file-pie-categories "open|share|organize|mark|remove|info|edit|more" "$(prop SliceIds)"
+        # Over a.txt's icon: a hollow ring around it (rule 2.32).
+        check dolphin-file-hollow-ring "boolean true" "$(prop PieHollow)"
         check dolphin-file-zoom-key file "$(prop ZoomKey)"
         info "dolphin file pie: $(prop Hub) / $(prop Slices) / $(prop SliceAngles)"
         ask Snapshot "string:$h/dolphin-file.png" >/dev/null
         ask Dismiss >/dev/null
+        # A right-click on a.txt's icon (the keyboard pie's middle): the file
+        # pie as a hollow ring around it too.
+        sleep 1
+        if [ -n "$center" ]; then
+            "$TT_FAKE" move "$cx" "$cy" sleep 300 click right sleep 2000
+            checkmatch dolphin-right-click-file-pie '*"id":"file","label":"a.txt"*' "$(prop MenuDocument)"
+            check dolphin-right-click-hollow-ring "boolean true" "$(prop PieHollow)"
+            ask Snapshot "string:$h/dolphin-ring.png" >/dev/null
+            ask Dismiss >/dev/null
+        fi
     else
         info "no dolphin here: the Dolphin check is left out"
     fi
