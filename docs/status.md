@@ -8,7 +8,7 @@ Brief: Prompt 9 of `tick-tock-shell/docs/handoff/starting-prompts.md`, with task
 |---|---|
 | 1. Check first: the Qt platform theme bridge, the KWin title bar hook | Both built and measured in the lab: the Qt bridge prototype (`m5-qtbridge`) and the title bar plugin (`m5-titlebar`). See below. |
 | 2. Translating readable menus, with stable ids per app | Done: core (`m5-translation`), and the DBusMenu, QMenu and KFileItemActions readers with the pie host (`m5-readers`). |
-| 3. Slice count, anchored verbs, sections and states; the classic list; the hollow ring; categories | Categories: the file, folder and image pies (decisions 3 to 5, 7), and Dolphin's item menu opens as the file pie. The hollow ring: in the pie engine (tick-tock-pie-engine#8). Core done for slice count, anchors, states, check items, radio groups and pulls. Sections wait on the menu format (Interface needs). Not yet: the themed list (rule 2.41), the file pie as a hollow ring over the icon (rule 2.32). |
+| 3. Slice count, anchored verbs, sections and states; the classic list; the hollow ring; categories | Categories: the file, folder and image pies (decisions 3 to 5, 7), and Dolphin's item menu opens as the file pie. The hollow ring: in the pie engine (tick-tock-pie-engine#8). Core done for slice count, anchors, states, check items, radio groups and pulls. Sections wait on the menu format (Interface needs). The themed list (rule 2.41): Shift held on a right-click, through the Qt bridge (`m5-list-form`); the per-app and system-wide settings wait on open point 15. The file pie as a hollow ring over the icon (rule 2.32): done (#26). |
 | 4. The window pie's model; the menu-bar pie | Model done. **For tick-tock-windows:** see "The window pie model" below. |
 | 5. The dynamic fallback pie | Works for DBusMenu (`ShowMenu`) and for Qt Widgets menus through the Qt bridge, session-wide (#16), checked with real Dolphin on the Dell. |
 
@@ -39,6 +39,19 @@ The tests run only when the container has the render node (Lab finding below). P
 - The Menu key and Shift+F10 open the pie on the focused item, not at the pointer. The bridge sends, as the DBusMenu root's `x-ticktock-anchor`, the text caret when the widget takes text, else the focused accessible item (an item view's current item), else the view's first selected item, else the widget, in its window's coordinates. The host asks KWin where the caller's window is (by process id, the active window first) and opens the pie on the item's middle.
 - Tests: `e2e.qtbridge` (`keyboard-at-the-focused-item`: the test app's focused field at (200, 120), 120 by 40). On the Dell, Dolphin's Menu key on a selected file opens the file pie at the file's icon (`dolphin-keyboard-at-the-item`).
 - Seen: near a screen edge the engine opens the pie as a fan, so the categories leave their usual angles there (the engine's placement, not this project's).
+
+## The themed classic list (rule 2.41): branch `m5-list-form`
+
+- **Shift held on a right-click** opens a readable menu as the themed list (tick-tock-pie-engine#19's List form) instead of the pie. The Qt bridge sees it when the menu opens: the right button is still down (context menus open on the press) and Shift is held, so Shift+F10 from the keyboard (rule 2.18) still opens the pie. The bridge sends it on the DBusMenu root as `x-ticktock-form` = `"list"`, for QMenus and Qt Quick `Popup.Native` menus.
+- **The host** opens the list just beside the pointer, with the button counted as held (a release in place chooses nothing). It does this for the dynamic pie and the file pie alike, never as a hollow ring (the List form has none). It uses the same zoom key as the pie would. The host calls `ContextPie.openList(json, x, y, zoomKey, buttonHeld)` through `openContextList()` (`src/host/pieinvoke.h`). With a pie engine that has no List form, `openList` opens the pie. Test property: `ListForm`.
+- **Not yet:**
+  - Other callers of `ShowMenu` can set `x-ticktock-form` themselves.
+  - The title bar's window pie has no Shift check yet: KWin scripting does not report modifiers, but the KWin plugin could.
+  - A Qt Quick menu opened on release (a `TapHandler`'s `tapped`) has no button down, so it stays a pie.
+  - The per-app and system-wide settings wait on open point 15.
+- **Tests:**
+  - `renderer.contextpie` (`test_list`), and `host.pieinvoke` (openList resolves and opens);
+  - the e2e case `qtbridge`: a plain right-click is a pie; Shift+right-click opens the list with key `context`; dismissing it returns none from `exec()`.
 
 ## Remembered zoom keys (tick-tock-pie-engine#10): branch `m5-zoom-keys`
 
@@ -326,7 +339,7 @@ CMake skeleton with the layer split, the exported package `TickTockContextPies`,
 
 Items the rules already settle (no decision needed), in order:
 
-1. **The themed list** (rule 2.41): Shift held on a right-click opens a readable menu as the themed list. The per-app and screen-reader settings come with the shell's settings list.
+1. **The themed list** (rule 2.41): Shift held on a right-click opens a readable menu as the themed list. Built for the Qt bridge (branch `m5-list-form`, below); the per-app and screen-reader settings wait on open point 15.
 2. **Keyboard-opened menus** (rule 2.18): the Menu key and Shift+F10 open the pie at the focused item, not at the pointer.
 3. **Qt Quick Controls and Kirigami** through the bridge: `Popup.Native` menus (a `QPlatformMenu` of the bridge's own).
 4. **The file pie as a hollow ring** over the file's icon (rule 2.32): needs the icon's rectangle on screen.
@@ -349,6 +362,7 @@ Items the rules already settle (no decision needed), in order:
 12. **The pie opens as if clicked** (the mouse row's node chain), as in the Table, until the input layer reports how it was summoned (tick-tock-table open point 1).
 13. Placeholder names from M0 still stand: package `TickTockContextPies`, target `TickTock::ContextPiesCore`, QML URI `org.ticktock.contextpies`.
 14. **Share…, Favorite and Compress in Dolphin's file pie (needs a decision).** Dolphin's menu has none of them as its own action, and the host cannot run ours there: Share… and Favorite are PLACEHOLDERS with no service behind them, and the bridge sends file names, not URLs. Today they are left out, and the categories fill from Dolphin's and the service menus' actions (Share gets Purpose's or KDE Connect's share actions when installed; Organize gets Ark's Compress). **Recommended default:** keep it so, with Share's and Organize's first app actions as their defaults. For Mark, make Dolphin's **Add to Places** the default where it is offered (folders), since KDE has no file favorites store; a real Favorite waits until one is chosen (for example Baloo tags or a Tick-Tock store).
+15. **Where the classic-list settings are stored (needs a decision).** The shell settings list has "Context menu style" (pie, or the themed classic list), "Classic list scope" (per app, or system-wide) and "Screen readers: classic list system-wide" (rule 2.43). It names no config file or keys, and plan section 10's settings storage is not decided either. **Recommended default:** the host reads `ticktockrc`, group `[ContextMenus]`, with `Style=pie|list` (system-wide) and `ListApps=<desktop file ids>` (per app). With `Style=list` or the caller's app in `ListApps`, every readable menu opens as the list. The shell's settings UI writes these keys, and the screen-reader setting sets `Style=list`. Until this is decided, only Shift+right-click opens the list.
 
 ## Interface needs
 

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
 // The host's calls into ContextPie (src/host/pieinvoke.h) against the real
-// QML component, offscreen: openMenu and openRing resolve through
+// QML component, offscreen: openMenu, openRing and openList resolve through
 // QMetaObject, the pie takes the document, and the zoom key arrives. A
 // signature that drifts from ContextPie.qml (as in #20) fails here instead
 // of leaving the host with no pie. Arguments: the QML import paths.
@@ -86,6 +86,20 @@ int main(int argc, char **argv)
     CHECK(r.opened);
     CHECK(hollow(pie));
     CHECK(controllerOf(pie)->property("activeZoomKey").toString() == QStringLiteral("image"));
+    dismiss(pie);
+
+    // openList: the themed classic list (rule 2.41). With a pie engine that
+    // has no List form yet, ContextPie opens the pie instead.
+    r = ticktock::contextpies::openContextList(pie, menu, 400, 300, QStringLiteral("context"), true);
+    CHECK(r.called);
+    CHECK(r.opened);
+    CHECK(controllerOf(pie)->property("activeZoomKey").toString() == QStringLiteral("context"));
+    const QVariant listForm = controllerOf(pie)->property("listForm");
+    if (listForm.isValid()) {
+        CHECK(listForm.toBool());
+    } else {
+        std::puts("pieinvoke: the pie engine has no List form; openList opened the pie");
+    }
     dismiss(pie);
 
     // The failure this guards against (#20): a QString where ContextPie takes

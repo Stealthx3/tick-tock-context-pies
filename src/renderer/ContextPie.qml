@@ -56,6 +56,22 @@ Item {
         const key = zoomKey === undefined || zoomKey === null ? "" : String(zoomKey)
         return pie.summonRingJson(json, Number(x), Number(y), Number(width), Number(height), true, PieController.NodeChain, false, false, key)
     }
+    /// Opens the menu document as the themed classic list (rule 2.41,
+    /// tick-tock-pie-engine's List form): just right of and below (x, y),
+    /// every level a list. `buttonHeld`: summoned by a press whose release
+    /// is still to come (Shift held on a right-click), so releasing in place
+    /// chooses nothing. With a pie engine that has no List form yet, the
+    /// usual pie opens instead. From C++: QString, qreal, qreal, QVariant,
+    /// bool (src/host/pieinvoke.h).
+    function openList(json: string, x: real, y: real, zoomKey, buttonHeld: bool): bool {
+        if (pie.listForm === undefined) {
+            console.warn("ContextPie: this pie engine has no List form; opening the pie")
+            return openMenu(json, x, y, zoomKey)
+        }
+        input.forceActiveFocus()
+        const key = zoomKey === undefined || zoomKey === null ? "" : String(zoomKey)
+        return pie.summonJson(json, x, y, PieController.NodeChain, false, buttonHeld, key, "list")
+    }
     function dismiss() {
         pie.dismiss()
     }

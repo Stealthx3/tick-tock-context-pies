@@ -188,6 +188,7 @@ qtbridge)
     # A right-click in the app: its QMenu::exec() becomes a pie at the pointer.
     "$TT_FAKE" move "$px" "$py" sleep 200 click right sleep 1200
     check opens "boolean true" "$(prop PieOpen)"
+    check a-pie-not-the-list "boolean false" "$(prop ListForm)"
     checkmatch hub-names-the-window "TT Qt app*" "$(prop Hub)"
     first=$(prop SliceAngles)
     info "slices: $(prop Slices) / $first"
@@ -222,6 +223,17 @@ qtbridge)
     check keyboard-at-the-focused-item "$((qx + 260)),$((qy + 140))" "$(prop PieCenter)"
     ask Dismiss >/dev/null
     waitfor "$h/qt.log" "chose none"
+    sleep 0.5
+    # With Shift held, a right-click shows the themed classic list instead
+    # (rule 2.41; 42 = left Shift); dismissing it returns none, as the pie.
+    before=$(grep -c chose "$h/qt.log")
+    "$TT_FAKE" move "$px" "$py" sleep 200 keydown 42 sleep 150 click right sleep 300 keyup 42 sleep 900
+    check shift-right-click-opens "boolean true" "$(prop PieOpen)"
+    check shift-right-click-is-the-list "boolean true" "$(prop ListForm)"
+    check list-zoom-key context "$(prop ZoomKey)"
+    ask Dismiss >/dev/null
+    i=0; while [ "$i" -lt 30 ] && [ "$(grep -c chose "$h/qt.log")" = "$before" ]; do sleep 0.1; i=$((i + 1)); done
+    check list-dismissed-returns-none "chose none" "$(grep chose "$h/qt.log" | tail -n 1)"
     sleep 0.5
     # Fallbacks: when the pie cannot open, the app's own menu opens and waits
     # in exec() as always (here until Esc). First a host that refuses, as the
