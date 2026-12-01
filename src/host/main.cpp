@@ -85,6 +85,7 @@ class ContextPieHost : public QObject, protected QDBusContext
     Q_PROPERTY(QString PieCenter READ pieCenter)
     Q_PROPERTY(bool PieHollow READ pieHollow) ///< The first level is a hollow ring (rule 2.32; tests).
     Q_PROPERTY(QString ZoomKey READ zoomKey) ///< The open pie's remembered-zoom key (tests).
+    Q_PROPERTY(bool ListForm READ listForm) ///< The open menu shows as the themed classic list (rule 2.41; tests).
 
 public:
     ContextPieHost(QQmlEngine *engine, QObject *parent = nullptr)
@@ -152,6 +153,10 @@ public Q_SLOTS:
         if (m.items.empty()) {
             return false;
         }
+        // The themed classic list instead of the pie (rule 2.41): the caller
+        // asks for it on the root, x-ticktock-form "list" (the Qt bridge, for
+        // a right-click with Shift held).
+        const bool list = node->properties.value(u"x-ticktock-form"_s).toString() == u"list"_s;
         if ((x < 0 || y < 0) && calledFromDBus()) {
             // At the pointer, which the caller cannot know (an app on
             // Wayland): KWin tells, through a short script. The reply waits
@@ -168,7 +173,7 @@ public Q_SLOTS:
             // The selected item the menu is for (x-ticktock-target), placed
             // the same way, is what a file pie's hollow ring goes around
             // (rule 2.32).
-            Pending pending{m, o, service, path, message(), ++m_pendingSerial, std::nullopt, std::nullopt, 0};
+            Pending pending{m, o, service, path, message(), ++m_pendingSerial, std::nullopt, std::nullopt, 0, list};
             pending.anchor = rectProperty(node->properties, u"x-ticktock-anchor"_s);
             pending.target = rectProperty(node->properties, u"x-ticktock-target"_s);
             if (pending.anchor || pending.target) {
@@ -185,7 +190,10 @@ public Q_SLOTS:
             x = c.x();
             y = c.y();
         }
-        return openMenu(m, o, service, path, x, y);
+        m_listForm = list;
+        const bool ok = openMenu(m, o, service, path, x, y);
+        m_listForm = false;
+        return ok;
     }
 
     /// The pointer, from the script askPointer() loads into KWin.
@@ -440,8 +448,10 @@ private:
         if (p.target && window) {
             m_content = p.target->translated(*window);
         }
+        m_listForm = p.list;
         const bool ok = openMenu(p.menu, p.options, p.service, p.path, at.x(), at.y());
         m_content.reset();
+        m_listForm = false;
         QDBusConnection::sessionBus().send(p.call.createReply(ok));
     }
 
@@ -454,7 +464,10 @@ private:
         std::optional<QRect> anchor; ///< Opened from the keyboard: the focused item, in the caller's window.
         std::optional<QRect> target; ///< The selected item the menu is for, in the caller's window.
         quint32 pid = 0; ///< The caller's process, to find its window.
+        bool list = false; ///< Asked for as the themed classic list (x-ticktock-form).
     };
+    /// While a menu opens: it opens as the themed classic list (rule 2.41).
+    bool m_listForm = false;
     /// While a pending menu opens: its target item on screen.
     std::optional<QRect> m_content;
     /// Largest content a hollow ring goes around, as the Table's widget
@@ -493,11 +506,12 @@ private:
             qInfo("tick-tock-context-pies: a file menu: the %s pie", files->folder ? "folder" : "file");
             // Over the file's icon, a hollow ring around it (rule 2.32) when
             // it is small enough; else the full pie.
+            // As the list, beside the pointer instead (the List form has no ring).
             std::optional<QRect> ring;
-            if (m_content && m_content->width() <= maxRingContent && m_content->height() <= maxRingContent) {
+            if (!m_listForm && m_content && m_content->width() <= maxRingContent && m_content->height() <= maxRingContent) {
                 ring = m_content;
             }
-            return openDocument(QString::fromStdString(filePieDocument(*files)), x, y, QLatin1String(zoomKeyFor(*files)), ring);
+            return openDocument(QString::fromStdString(filePieDocument(*files)), x, y, QLatin1String(zoomKeyFor(*files)), ring, m_listForm);
         }
         // Slot memory (rule 2.30), shared with other processes under a lock.
         QString document;
@@ -510,14 +524,16 @@ private:
             options.memory = nullptr;
             document = QString::fromStdString(toMenuDocument(translate(menu, options)));
         }
-        return openDocument(document, x, y, QLatin1String(zoomkeys::Context));
+        return openDocument(document, x, y, QLatin1String(zoomkeys::Context), std::nullopt, m_listForm);
     }
 
 public:
     /// Opens a finished menu document at (x, y): the window pie and other
     /// case-specific pies that need no translation. `zoomKey`: the pie whose
-    /// remembered zoom it opens at (zoomkeys in filepie.h).
-    bool openDocument(const QString &document, int x, int y, const QString &zoomKey, std::optional<QRect> ring = std::nullopt)
+    /// remembered zoom it opens at (zoomkeys in filepie.h). `list`: as the
+    /// themed classic list beside (x, y), summoned by a right-press still
+    /// held (rule 2.41); `ring` does not apply then.
+    bool openDocument(const QString &document, int x, int y, const QString &zoomKey, std::optional<QRect> ring = std::nullopt, bool list = false)
     {
         m_document = document;
         m_chose = false;
@@ -547,13 +563,16 @@ public:
         m_window->show();
 
         QObject *pie = m_window->property("contextPie").value<QObject *>();
-        const ticktock::contextpies::PieOpenResult opened = ticktock::contextpies::openContextPie(pie, m_document, x, y, zoomKey, ring);
+        const ticktock::contextpies::PieOpenResult opened = list ? ticktock::contextpies::openContextList(pie, m_document, x, y, zoomKey, true)
+                                                                 : ticktock::contextpies::openContextPie(pie, m_document, x, y, zoomKey, ring);
         bool ok = opened.opened;
-        if (ring) {
+        if (list) {
+            qInfo("tick-tock-context-pies: as the classic list at (%d, %d)", x, y);
+        } else if (ring) {
             qInfo("tick-tock-context-pies: a hollow ring around (%d, %d, %d x %d)", ring->x(), ring->y(), ring->width(), ring->height());
         }
         if (!opened.called) {
-            qWarning("tick-tock-context-pies: ContextPie.%s could not be called", ring ? "openRing" : "openMenu");
+            qWarning("tick-tock-context-pies: ContextPie.%s could not be called", list ? "openList" : ring ? "openRing" : "openMenu");
         }
         // Test only (e2e qtbridge): refuse every pie, as the engine refuses a
         // menu it cannot read, so the callers' fallbacks can be checked.
@@ -630,6 +649,11 @@ private:
         QObject *pie = pieController();
         const QVariantList levels = pie ? pie->property("levels").toList() : QVariantList();
         return !levels.isEmpty() && levels.first().toMap().value(u"hollow"_s).toBool();
+    }
+    bool listForm() const
+    {
+        QObject *pie = pieController();
+        return pie && pie->property("listForm").toBool();
     }
     QString zoomKey() const
     {

@@ -204,6 +204,11 @@ bool contextPieHostPresent()
     return hostPresent();
 }
 
+bool classicListAsked()
+{
+    return (QGuiApplication::mouseButtons() & Qt::RightButton) && (QGuiApplication::queryKeyboardModifiers() & Qt::ShiftModifier);
+}
+
 void registerTypes()
 {
     qDBusRegisterMetaType<LayoutItem>();
@@ -284,6 +289,9 @@ LayoutItem MenuExport::layoutOf(QMenu *menu, int id, int depth)
         if (!m_anchor.isNull()) {
             // "x,y,width,height": a string, which D-Bus carries as is.
             item.properties[u"x-ticktock-anchor"_s] = u"%1,%2,%3,%4"_s.arg(m_anchor.x()).arg(m_anchor.y()).arg(m_anchor.width()).arg(m_anchor.height());
+        }
+        if (m_list) {
+            item.properties[u"x-ticktock-form"_s] = u"list"_s;
         }
         if (m_selectionCount > 0) {
             item.properties[u"x-ticktock-selection"_s] = m_selection;
@@ -428,6 +436,7 @@ void MenuBridge::aboutToShow(QMenu *menu)
     auto *exported = new MenuExport(menu, this);
     const Selection selection = menuSelection();
     exported->setSelection(selection.names, selection.count, selection.item);
+    exported->setList(classicListAsked());
     if (m_keyboardTarget) {
         exported->setAnchor(keyboardAnchor(m_keyboardTarget));
         qCInfo(lcBridge, "tick-tock Qt bridge: opened from the keyboard, at the focused item");

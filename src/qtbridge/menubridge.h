@@ -96,6 +96,11 @@ public:
     {
         m_anchor = anchor;
     }
+    /// As the themed classic list (classicListAsked()): x-ticktock-form "list".
+    void setList(bool list)
+    {
+        m_list = list;
+    }
 
 public Q_SLOTS:
     uint GetLayout(int parentId, int recursionDepth, const QStringList &propertyNames, ticktock::qtbridge::LayoutItem &layout);
@@ -119,6 +124,7 @@ private:
     QStringList m_selection;
     QRect m_anchor;
     QRect m_item;
+    bool m_list = false;
     int m_selectionCount = 0;
     QHash<int, QPointer<QAction>> m_actions;
     QHash<QAction *, int> m_ids;
@@ -154,6 +160,11 @@ void registerTypes();
 QString toDBusLabel(const QString &text);
 /// The context pie host is on the session bus.
 bool contextPieHostPresent();
+/// The menu opening now asks for the themed classic list instead of the pie
+/// (rule 2.41): a right-click with Shift held. The right button is still
+/// down (context menus open on the press), which a Shift+F10 from the
+/// keyboard (rule 2.18) never has. Sent on the root as x-ticktock-form.
+bool classicListAsked();
 
 } // namespace ticktock::qtbridge
 

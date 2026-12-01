@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
 // How the host calls ContextPie (src/renderer/ContextPie.qml) from C++:
-// openMenu, or openRing for a hollow ring. One place for the argument types,
+// openMenu, openRing for a hollow ring, or openList for the themed classic
+// list (rule 2.41). One place for the argument types,
 // which must match the QML signatures exactly or invokeMethod finds no method
 // and no pie opens (#20, fixed in #21). Untyped QML parameters are QVariants
 // here; typed ones (`json: string`, `x: real`) are QString and qreal. The
@@ -46,6 +47,20 @@ inline PieOpenResult openContextPie(QObject *pie, const QString &document, qreal
         r.called = QMetaObject::invokeMethod(pie, "openMenu", Q_RETURN_ARG(bool, r.opened), Q_ARG(QString, document), Q_ARG(qreal, x), Q_ARG(qreal, y),
                                              Q_ARG(QVariant, QVariant(zoomKey)));
     }
+    return r;
+}
+
+/// Opens `document` on `pie` as the themed classic list (rule 2.41) beside
+/// (x, y). `buttonHeld`: summoned by a press still held (a Shift+right-click).
+inline PieOpenResult openContextList(QObject *pie, const QString &document, qreal x, qreal y, const QString &zoomKey, bool buttonHeld)
+{
+    PieOpenResult r;
+    if (!pie) {
+        return r;
+    }
+    // openList(json: string, x: real, y: real, zoomKey, buttonHeld: bool)
+    r.called = QMetaObject::invokeMethod(pie, "openList", Q_RETURN_ARG(bool, r.opened), Q_ARG(QString, document), Q_ARG(qreal, x), Q_ARG(qreal, y),
+                                         Q_ARG(QVariant, QVariant(zoomKey)), Q_ARG(bool, buttonHeld));
     return r;
 }
 

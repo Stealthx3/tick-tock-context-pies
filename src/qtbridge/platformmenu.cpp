@@ -90,7 +90,7 @@ void PlatformMenu::showPopup(const QWindow *parentWindow, const QRect &targetRec
     // in its logical coordinates, as the host places it (rule 2.18).
     const qreal dpr = parentWindow ? parentWindow->devicePixelRatio() : 1.0;
     const QRect anchor(QPoint(qRound(targetRect.x() / dpr), qRound(targetRect.y() / dpr)), QSize(1, 1));
-    auto *exported = new PlatformMenuExport(this, anchor, this);
+    auto *exported = new PlatformMenuExport(this, anchor, classicListAsked(), this);
     const QString path = u"/org/ticktock/qtbridge/quickmenu%1"_s.arg(++exportCount);
     QDBusConnection bus = QDBusConnection::sessionBus();
     bus.registerObject(path, exported, QDBusConnection::ExportAllSlots | QDBusConnection::ExportAllProperties | QDBusConnection::ExportScriptableSignals);
@@ -147,10 +147,11 @@ void PlatformMenu::dismiss()
 
 // ---- PlatformMenuExport -----------------------------------------------------
 
-PlatformMenuExport::PlatformMenuExport(PlatformMenu *menu, const QRect &anchor, QObject *parent)
+PlatformMenuExport::PlatformMenuExport(PlatformMenu *menu, const QRect &anchor, bool list, QObject *parent)
     : QObject(parent)
     , m_menu(menu)
     , m_anchor(anchor)
+    , m_list(list)
 {
 }
 
@@ -210,6 +211,9 @@ LayoutItem PlatformMenuExport::layoutOf(PlatformMenu *menu, int id, int depth)
     } else {
         layout.properties[u"children-display"_s] = u"submenu"_s;
         layout.properties[u"x-ticktock-anchor"_s] = u"%1,%2,%3,%4"_s.arg(m_anchor.x()).arg(m_anchor.y()).arg(m_anchor.width()).arg(m_anchor.height());
+        if (m_list) {
+            layout.properties[u"x-ticktock-form"_s] = u"list"_s;
+        }
     }
     if (!menu || depth == 0) {
         return layout;

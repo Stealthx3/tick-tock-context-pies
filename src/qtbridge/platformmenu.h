@@ -212,7 +212,8 @@ class PlatformMenuExport : public QObject
     Q_PROPERTY(QString Status READ status)
 
 public:
-    PlatformMenuExport(PlatformMenu *menu, const QRect &anchor, QObject *parent = nullptr);
+    /// `list`: as the themed classic list (classicListAsked(), rule 2.41).
+    PlatformMenuExport(PlatformMenu *menu, const QRect &anchor, bool list, QObject *parent = nullptr);
 
     uint version() const
     {
@@ -243,6 +244,7 @@ private:
 
     QPointer<PlatformMenu> m_menu;
     QRect m_anchor;
+    bool m_list = false;
     QHash<int, QPointer<PlatformMenuItem>> m_items;
     QHash<PlatformMenuItem *, int> m_ids;
     int m_nextId = 1;
