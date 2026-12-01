@@ -29,6 +29,20 @@ Item {
     /// speed setting (AnimationSpeed in org.ticktock.controls.desktop, a host
     /// module, so not imported here).
     property real motionScale: 1
+    /// Typing into the open pie (rules 2.44, 2.48): the host gives the
+    /// search's key test, function (text, modifiers) → bool (tick-tock-
+    /// home-search's SearchController.isSearchKey). Such a key, instead of
+    /// going to the pie, comes out as typed(text). Unset: keys go to the pie.
+    property var isSearchKey: null
+    /// The search overlay stands in the pie's place: the pie is hidden and
+    /// its input waits, so it comes back with the same aim (rule 2.49).
+    property bool held: false
+    /// A key the search takes (isSearchKey) was typed into the open pie.
+    signal typed(string text)
+    /// Gives the keyboard back to the pie (after the search overlay had it).
+    function focusInput() {
+        input.forceActiveFocus()
+    }
 
     /// A leaf was chosen, or a pull confirmed: run its action.
     signal activated(var path, string actionType, var args)
@@ -101,18 +115,29 @@ Item {
         anchors.fill: parent
         controller: pie
         look: ActiveTheme.look
+        visible: !root.held
     }
     ControlLayer {
         anchors.fill: parent
         host: controls
         motionScale: root.motionScale
+        visible: !root.held
     }
     PieInputArea {
         id: input
         objectName: "pieInput"
         anchors.fill: parent
-        enabled: pie.open
+        enabled: pie.open && !root.held
         controller: controls
         focus: true
+        // Before the input layer sees the key: a letter or number typed into
+        // the open pie starts the search (rule 2.44); combinations with Ctrl,
+        // Alt or Meta go on to the pie as quick-selects (rule 2.35).
+        Keys.onPressed: (event) => {
+            if (pie.open && root.isSearchKey && root.isSearchKey(event.text, event.modifiers)) {
+                event.accepted = true
+                root.typed(event.text)
+            }
+        }
     }
 }

@@ -131,6 +131,23 @@ The tests run only when the container has the render node (Lab finding below). P
   - `core.linkpie`: a browser's link menu and a text view's;
   - e2e `qtbridge`: a QTextBrowser link opens the link pie; Copy opens on a click, and Copy Link Location runs on a second.
 
+## Typing into a context pie (rules 2.44 to 2.49): branch `m5-pie-search`
+
+- **What it does:** a letter or number typed into an open context pie swaps it for tick-tock-home-search's search overlay in the same place, as in the home pie. The interface was agreed with home-search on 2026-12-01.
+  - The field sits at the hub, the pie's target is the chip (the hub's label), and the target's own actions come first (rule 2.48).
+  - For a file pie from `ShowFileActions`, the files' URLs make the "Open with" group, which the host opens through KIO (`openWithRequested`).
+  - Esc or Backspace on an empty field brings the pie back with its aim (rule 2.49). Combinations with Ctrl, Alt or Meta still select the pie's slices (rule 2.35).
+- **Renderer:** `ContextPie` gets a key test (`isSearchKey`), a `typed(text)` signal and `held`. While `held` is set, the pie is hidden and its input waits. It doesn't import home-search.
+- **Host:** `ContextPieSearch.qml` holds `SearchController` and `SearchOverlay` (`import org.ticktock.homesearch`). The surface loads it with a Loader, so without that module the pies open as before and keys go to the pie.
+  - A target action chosen in the search runs as if chosen in the pie, and the pie closes.
+  - Test properties: `SearchActive`, `SearchChip`.
+- **Tests:** e2e `files`, on the file pie:
+  - typing opens the overlay with "note.txt" as the chip;
+  - Esc brings the pie back, still open;
+  - typing "tt h" and Enter runs the service menu's TT Hello (the target's own action), and the pie closes.
+  - `tests/e2e/lab-deps.sh` now also builds tick-tock-home-search's renderer (`TICKTOCK_HOMESEARCH_QML_DIR`).
+- **Not yet:** for Dolphin's file pie (over the bridge), the bridge sends file names, not URLs, so "Open with" shows only for `ShowFileActions`.
+
 ## The Context slice and the hub to home (rules 1.4, 1.5): branch `m5-show-context-at`
 
 - **The call:** `ShowContextAt(i x, i y, s input) → b`, agreed with tick-tock-home-search on 2026-12-01. The home pie's Context slice calls it after the home pie closes, at the slice's point, with the input row.
@@ -472,6 +489,7 @@ Built from the earlier list: the themed list and its settings, keyboard-opened m
 - **tick-tock-timepiece:** switch its tray app pie to this project's translator and DBusMenu reader (`TickTock::ContextPiesHost`, or `ShowTrayMenu` over D-Bus) for stable ids, slot memory and Quit pulled at the fan's far end (`Shape::Fan`).
 - **tick-tock-windows:** run the window pie's actions (`window.*`). It may take over `org.ticktock.WindowPie` (`docs/window-pie.md`).
 - **tick-tock-windows:** `Grouped(s) → b` on `org.ticktock.Windows` (tick-tock-windows#18) for Ungroup; until it is merged, Ungroup stays dimmed.
+- **tick-tock-shell (integration):** install tick-tock-home-search's `org.ticktock.homesearch` QML module beside this host, for typing into context pies.
 - *(Done: tick-tock-home-search#27's `Search(s text, i x, i y)` opens the search overlay with a query; Look up's Search uses it.)*
 - **tick-tock-shell (session):** keep Plasma's kded `appmenu` module loaded. It owns `com.canonical.AppMenu.Registrar`, which makes Qt export menu bars, and `org.kde.kappmenu`, without which KWin reports no app menu. Enable tick-tock-input's `tick-tock-menubar-alt` script. The integration build needs plasma-workspace's LibTaskManager for the menu-bar pie (`libtaskmanager` headers on Ubuntu).
 - **tick-tock-shell (integration):** install tick-tock-controls' host QML module `org.ticktock.controls.desktop` beside this host, so the pies follow the shared animation speed.

@@ -26,6 +26,21 @@ Window {
         onClosed: win.host.pieClosed(win)
         onHomeRequested: (x, y) => win.host.goHome(x, y)
     }
+    // Typing into the pie opens tick-tock-home-search's search overlay in its
+    // place (rules 2.44, 2.48), when that module is installed.
+    Loader {
+        id: searchLoader
+        objectName: "search"
+        anchors.fill: parent
+        Component.onCompleted: setSource("qrc:/qt/qml/org/ticktock/contextpieshost/ContextPieSearch.qml", {contextPie: cp, host: win.host})
+        onStatusChanged: {
+            if (status === Loader.Error) {
+                console.info("tick-tock-context-pies: no org.ticktock.homesearch; typing into a pie goes to the pie")
+            }
+        }
+    }
+    readonly property bool searchActive: searchLoader.item ? searchLoader.item.controller.active : false
+    readonly property string searchChip: searchLoader.item ? searchLoader.item.controller.chip : ""
 
     // The shared animation speed ([Animation] AllEffects, or [Controls]
     // ControlsSpeed, in ticktockrc) from tick-tock-controls' host module
