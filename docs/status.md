@@ -43,7 +43,7 @@ The tests run only when the container has the render node (Lab finding below). P
 ## The themed classic list (rule 2.41): branch `m5-list-form`
 
 - **Shift held on a right-click** opens a readable menu as the themed list (tick-tock-pie-engine#19's List form) instead of the pie. The Qt bridge sees it when the menu opens: the right button is still down (context menus open on the press) and Shift is held, so Shift+F10 from the keyboard (rule 2.18) still opens the pie. The bridge sends it on the DBusMenu root as `x-ticktock-form` = `"list"`, for QMenus and Qt Quick `Popup.Native` menus.
-- **The host** opens the list just beside the pointer, with the button counted as held (a release in place chooses nothing). It does this for the dynamic pie and the file pie alike, never as a hollow ring (the List form has none). It uses the same zoom key as the pie would. The host calls `ContextPie.openList(json, x, y, zoomKey, buttonHeld)` through `openContextList()` (`src/host/pieinvoke.h`). With a pie engine that has no List form, `openList` opens the pie. Test property: `ListForm`.
+- **The host** opens the list just beside the pointer, with the button counted as held (a release in place chooses nothing). It never opens as a hollow ring (the List form has none). The list shows the app's own menu, in its order (see below). Its zoom key is `context`. The host calls `ContextPie.openList(json, x, y, zoomKey, buttonHeld)` through `openContextList()` (`src/host/pieinvoke.h`). With a pie engine that has no List form, `openList` opens the pie. Test property: `ListForm`.
 - **Not yet:**
   - Other callers of `ShowMenu` can set `x-ticktock-form` themselves.
   - The title bar's window pie has no Shift check yet: KWin scripting does not report modifiers, but the KWin plugin could.
@@ -61,7 +61,7 @@ The tests run only when the container has the render node (Lab finding below). P
 - **Which menus `ListApps` covers:** only `ShowMenu`, whose caller names its app; the Qt bridge sends the app's desktop file id. Tray menus, the file actions and the window pie name no app, so only `Style` applies to them.
 - **Opened from the settings,** the list counts no button as held; only a Shift+right-click does.
 - **Tests:** `core.classiclist`; e2e `qtbridge`: with this app in `ListApps`, or with `Style=list`, a plain right-click opens the list; with another app listed, it stays a pie.
-- **Settled (maintainer, 2026-12-01):** as the list, Dolphin's item menu shows the file pie's categories as nested lists (as with Shift), not Dolphin's own menu. This is as built (`docs/decisions.md` 16).
+- **The list is the app's own menu** (maintainer, 2026-12-01, `docs/decisions.md` 16; branch `m5-list-app-order`). Dolphin's item menu shows Dolphin's own items in its order, not the file pie's categories. Every list (ShowMenu, tray menus, the menu bar) keeps the app's order at every level, with nothing anchored and no slot memory read or written; hidden items are left out (`TranslateOptions::appOrder`). The window pie and `ShowFileActions` have no app menu behind them, so as a list they show their own slices. Tests: `core.translation` (`classicList`); e2e `qtbridge` (`list-in-the-apps-order`).
 
 ## The menu-bar pie (rule 2.36, decision 38 of 2026-12-01): branch `m5-menubar-pie`
 

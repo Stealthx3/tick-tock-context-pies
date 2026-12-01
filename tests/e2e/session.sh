@@ -231,6 +231,9 @@ qtbridge)
     check shift-right-click-opens "boolean true" "$(prop PieOpen)"
     check shift-right-click-is-the-list "boolean true" "$(prop ListForm)"
     check list-zoom-key context "$(prop ZoomKey)"
+    # The list is the app's own menu in its own order, nothing anchored
+    # (decision 2026-12-01, docs/decisions.md 16).
+    check list-in-the-apps-order "action:file-open|action:edit-copy|action:view-wrap|action:file-open-recent|action:file-quit" "$(prop SliceIds)"
     ask Dismiss >/dev/null
     i=0; while [ "$i" -lt 30 ] && [ "$(grep -c chose "$h/qt.log")" = "$before" ]; do sleep 0.1; i=$((i + 1)); done
     check list-dismissed-returns-none "chose none" "$(grep chose "$h/qt.log" | tail -n 1)"
