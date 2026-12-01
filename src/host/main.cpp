@@ -1038,11 +1038,15 @@ private:
         QDBusMessage m = QDBusMessage::createMethodCall(service, u"/Windows"_s, service, u"Grouped"_s);
         m << window;
         auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(m, groupedTimeoutMs), this);
-        connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, w, x, y](QDBusPendingCallWatcher *call) mutable {
+        // Shift held on the right-click (the KWin plugin's "form": "list"):
+        // the themed classic list, summoned by a press still held (rule 2.41).
+        const bool list = state.value(u"form"_s).toString() == u"list"_s;
+        connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, w, x, y, list](QDBusPendingCallWatcher *call) mutable {
             const QDBusPendingReply<bool> reply = *call;
             w.grouped = reply.isValid() && reply.value();
             call->deleteLater();
-            m_host->openDocument(QString::fromStdString(windowPieDocument(w)), qRound(x), qRound(y), QLatin1String(zoomkeys::Window));
+            m_host->openDocument(QString::fromStdString(windowPieDocument(w)), qRound(x), qRound(y), QLatin1String(zoomkeys::Window), std::nullopt, list,
+                                 list);
         });
     }
 

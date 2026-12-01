@@ -46,8 +46,9 @@ The tests run only when the container has the render node (Lab finding below). P
 - **The host** opens the list just beside the pointer, with the button counted as held (a release in place chooses nothing). It never opens as a hollow ring (the List form has none). The list shows the app's own menu, in its order (see below). Its zoom key is `context`. The host calls `ContextPie.openList(json, x, y, zoomKey, buttonHeld)` through `openContextList()` (`src/host/pieinvoke.h`). With a pie engine that has no List form, `openList` opens the pie. Test property: `ListForm`.
 - **Not yet:**
   - Other callers of `ShowMenu` can set `x-ticktock-form` themselves.
-  - The title bar's window pie has no Shift check yet: KWin scripting does not report modifiers, but the KWin plugin could.
+  - The title bar's window pie through the KWin script (src/kwinscript) has no Shift check: KWin scripting does not report modifiers. Through the KWin plugin it has one (below).
   - A Qt Quick menu opened on release (a `TapHandler`'s `tapped`) has no button down, so it stays a pie.
+- **The title bar's window pie** (branch `m5-titlebar-list`): the KWin plugin adds `"form": "list"` to the state when Shift is held on a mouse's right-click. The window pie then opens as the list, counted as summoned by a held press. Test: e2e `titlebar`, with Shift the list (zoom key `window`), without it the pie.
 - **Tests:**
   - `renderer.contextpie` (`test_list`), and `host.pieinvoke` (openList resolves and opens);
   - the e2e case `qtbridge`: a plain right-click is a pie; Shift+right-click opens the list with key `context`; dismissing it returns none from `exec()`.

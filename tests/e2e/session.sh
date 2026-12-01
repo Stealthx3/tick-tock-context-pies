@@ -480,6 +480,17 @@ titlebar)
     ask Snapshot "string:$h/titlebar.png" >/dev/null
     ask Dismiss >/dev/null; sleep 0.5
     check dismissed "boolean false" "$(prop PieOpen)"
+    # With Shift held (42 = left Shift), the window pie opens as the themed
+    # classic list (rule 2.41), the plugin reporting the modifier.
+    "$TT_FAKE" move "$tx" "$ty" sleep 200 keydown 42 sleep 150 click right sleep 300 keyup 42 sleep 800
+    check shift-right-click-opens "boolean true" "$(prop PieOpen)"
+    check shift-right-click-is-the-list "boolean true" "$(prop ListForm)"
+    check list-window-zoom-key window "$(prop ZoomKey)"
+    ask Dismiss >/dev/null; sleep 0.5
+    # Without Shift, the pie again.
+    "$TT_FAKE" move "$tx" "$ty" sleep 200 click right sleep 800
+    check plain-right-click-is-a-pie "boolean false" "$(prop ListForm)"
+    ask Dismiss >/dev/null; sleep 0.5
     # The window operations shortcut, Alt+F3 (56 = left Alt, 61 = F3).
     "$TT_FAKE" move "$tx" $((cy + 100)) sleep 100 click left sleep 300 keydown 56 key 61 keyup 56 sleep 800
     check opens-on-alt-f3 "boolean true" "$(prop PieOpen)"
