@@ -85,7 +85,8 @@ class ContextPieHost : public QObject, protected QDBusContext
     Q_PROPERTY(QString Hub READ hub)
     Q_PROPERTY(QString Slices READ slices)
     Q_PROPERTY(QString SliceIds READ sliceIds)
-    Q_PROPERTY(QString SliceAngles READ sliceAngles)
+    Q_PROPERTY(QString SliceAngles READ sliceAngles) ///< Without the Back slice, as Slices and SliceIds.
+    Q_PROPERTY(QString BackSlice READ backSlice) ///< The newest child pie's Back slice, "<label>@<degrees>" (tests).
     Q_PROPERTY(QString LastAction READ lastAction)
     Q_PROPERTY(QString MenuDocument READ menuDocument)
     Q_PROPERTY(QString PieCenter READ pieCenter)
@@ -330,7 +331,7 @@ public Q_SLOTS:
         const QVariantList slices = l.value(u"slices"_s).toList();
         for (int i = 0; i < slices.size(); ++i) {
             const QVariantMap sl = slices.at(i).toMap();
-            if (sl.value(u"label"_s).toString() != label) {
+            if (sl.value(u"back"_s).toBool() || sl.value(u"label"_s).toString() != label) {
                 continue;
             }
             const double x = l.value(u"x"_s).toDouble(), y = l.value(u"y"_s).toDouble();
@@ -749,9 +750,23 @@ private:
     {
         QStringList out;
         for (const QVariant &v : newestLevel().value(u"slices"_s).toList()) {
-            out << v.toMap().value(key).toString();
+            if (!v.toMap().value(u"back"_s).toBool()) {
+                out << v.toMap().value(key).toString();
+            }
         }
         return out.join(u'|');
+    }
+    /// The newest level's Back slice (the pie engine adds one to every child
+    /// pie in a node chain, decision 32): "<label>@<degrees>", or "".
+    QString backSlice() const
+    {
+        for (const QVariant &v : newestLevel().value(u"slices"_s).toList()) {
+            const QVariantMap m = v.toMap();
+            if (m.value(u"back"_s).toBool()) {
+                return u"%1@%2"_s.arg(m.value(u"label"_s).toString()).arg(qRound(m.value(u"center"_s).toDouble()));
+            }
+        }
+        return {};
     }
 
     bool pieOpen() const
@@ -777,6 +792,9 @@ private:
         QStringList out;
         for (const QVariant &v : newestLevel().value(u"slices"_s).toList()) {
             const QVariantMap m = v.toMap();
+            if (m.value(u"back"_s).toBool()) {
+                continue; // BackSlice
+            }
             out << u"%1@%2%3"_s.arg(m.value(u"id"_s).toString())
                        .arg(qRound(m.value(u"center"_s).toDouble()))
                        .arg(m.value(u"enabled"_s).toBool() ? QString() : u" dim"_s);
