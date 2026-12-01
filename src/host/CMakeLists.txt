@@ -18,9 +18,11 @@ target_link_libraries(tick_tock_contextpies_host
 # It loads org.ticktock.contextpies, org.ticktock.pieengine,
 # org.ticktock.controls and org.ticktock.input at run time.
 add_executable(tick-tock-context-pies main.cpp pieinvoke.h)
+# The settings in ticktockrc (KConfigXT; decision 45/18 of 2026-12-01).
+kconfig_add_kcfg_files(tick-tock-context-pies contextmenusettings.kcfgc)
 qt_add_resources(tick-tock-context-pies contextpieshost_qml
     PREFIX "/qt/qml/org/ticktock/contextpieshost"
     FILES ContextPieSurface.qml)
 target_link_libraries(tick-tock-context-pies PRIVATE
-    TickTock::ContextPiesHost Qt6::Quick Qt6::Qml LayerShellQt::Interface KF6::KIOWidgets KF6::KIOCore KF6::KIOGui)
+    TickTock::ContextPiesHost Qt6::Quick Qt6::Qml LayerShellQt::Interface KF6::KIOWidgets KF6::KIOCore KF6::KIOGui KF6::ConfigGui)
 install(TARGETS tick-tock-context-pies ${KDE_INSTALL_TARGETS_DEFAULT_ARGS})

@@ -52,7 +52,7 @@ endif()
 # that opens context pies. KDE Frameworks and layer-shell-qt; no libplasma.
 if(TICKTOCK_BUILD_HOST)
     find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Core DBus Widgets Qml Quick)
-    find_package(KF6 ${KF_MIN_VERSION} REQUIRED COMPONENTS KIO)
+    find_package(KF6 ${KF_MIN_VERSION} REQUIRED COMPONENTS KIO Config)
     find_package(LayerShellQt REQUIRED)
     add_subdirectory(src/host)
     # The Qt platform theme bridge (prototype), when Qt's private Gui headers are installed.

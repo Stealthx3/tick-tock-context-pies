@@ -8,7 +8,7 @@ Brief: Prompt 9 of `tick-tock-shell/docs/handoff/starting-prompts.md`, with task
 |---|---|
 | 1. Check first: the Qt platform theme bridge, the KWin title bar hook | Both built and measured in the lab: the Qt bridge prototype (`m5-qtbridge`) and the title bar plugin (`m5-titlebar`). See below. |
 | 2. Translating readable menus, with stable ids per app | Done: core (`m5-translation`), and the DBusMenu, QMenu and KFileItemActions readers with the pie host (`m5-readers`). |
-| 3. Slice count, anchored verbs, sections and states; the classic list; the hollow ring; categories | Categories: the file, folder and image pies (decisions 3 to 5, 7), and Dolphin's item menu opens as the file pie. The hollow ring: in the pie engine (tick-tock-pie-engine#8). Core done for slice count, anchors, states, check items, radio groups and pulls. Sections wait on the menu format (Interface needs). The themed list (rule 2.41): Shift held on a right-click, through the Qt bridge (`m5-list-form`); the per-app and system-wide settings wait on open point 15. The file pie as a hollow ring over the icon (rule 2.32): done (#26). |
+| 3. Slice count, anchored verbs, sections and states; the classic list; the hollow ring; categories | Categories: the file, folder and image pies (decisions 3 to 5, 7), and Dolphin's item menu opens as the file pie. The hollow ring: in the pie engine (tick-tock-pie-engine#8). Core done for slice count, anchors, states, check items, radio groups and pulls. Sections wait on the menu format (Interface needs). The themed list (rule 2.41): Shift held on a right-click, through the Qt bridge (`m5-list-form`); per app or system-wide from `ticktockrc` `[ContextMenus]` (decision 45/18, `m5-list-settings`). The file pie as a hollow ring over the icon (rule 2.32): done (#26). |
 | 4. The window pie's model; the menu-bar pie | Model done. **For tick-tock-windows:** see "The window pie model" below. |
 | 5. The dynamic fallback pie | Works for DBusMenu (`ShowMenu`) and for Qt Widgets menus through the Qt bridge, session-wide (#16), checked with real Dolphin on the Dell. |
 
@@ -48,10 +48,20 @@ The tests run only when the container has the render node (Lab finding below). P
   - Other callers of `ShowMenu` can set `x-ticktock-form` themselves.
   - The title bar's window pie has no Shift check yet: KWin scripting does not report modifiers, but the KWin plugin could.
   - A Qt Quick menu opened on release (a `TapHandler`'s `tapped`) has no button down, so it stays a pie.
-  - The per-app and system-wide settings wait on open point 15.
 - **Tests:**
   - `renderer.contextpie` (`test_list`), and `host.pieinvoke` (openList resolves and opens);
   - the e2e case `qtbridge`: a plain right-click is a pie; Shift+right-click opens the list with key `context`; dismissing it returns none from `exec()`.
+
+### Per app and system-wide (decision 45/18 of 2026-12-01): branch `m5-list-settings`
+
+- **Where:** `~/.config/ticktockrc`, group `[ContextMenus]`, read through a KConfigXT class (`src/host/contextmenusettings.kcfg`, class `ContextMenuSettings`):
+  - `Style=pie|list`: `list` opens every menu as the list. This covers every menu the host opens: the dynamic pie, the file pie, tray menus and the window pie. The shell's "Screen readers: classic list system-wide" sets it.
+  - `ListApps=<desktop file ids>`: the menus of these apps open as the list. Ids match with or without `.desktop`.
+- **When the host reads them:** before every menu opens, so a change from the shell's settings page applies at once. The rule itself, with no Qt, is `opensAsClassicList()` in the core (`src/core/classiclist.h`).
+- **Which menus `ListApps` covers:** only `ShowMenu`, whose caller names its app; the Qt bridge sends the app's desktop file id. Tray menus, the file actions and the window pie name no app, so only `Style` applies to them.
+- **Opened from the settings,** the list counts no button as held; only a Shift+right-click does.
+- **Tests:** `core.classiclist`; e2e `qtbridge`: with this app in `ListApps`, or with `Style=list`, a plain right-click opens the list; with another app listed, it stays a pie.
+- **Open (interpretation, not built):** as the list, Dolphin's item menu shows the file pie's categories as nested lists (as with Shift today), not Dolphin's own menu in its own order. For screen-reader users on `Style=list`, the app's own menu may serve better. To decide with the artbook (rule 2.41 says "readable menus can also show as a themed list").
 
 ## Remembered zoom keys (tick-tock-pie-engine#10): branch `m5-zoom-keys`
 
@@ -354,7 +364,7 @@ Items the rules already settle (no decision needed), in order:
 4. **Labels that change**, such as "Pause sync" and "Resume sync" with no object name, are two keys: each keeps its own slot, and one is always dimmed. Avoidable only where the source names its items.
 5. **Fans do not anchor Copy and Paste**: a fan has no left and right of a hub (interpretation; rule 2.31 speaks of rings).
 6. **Verb roles from English labels** are a fallback only; names and icons come first.
-7. **Where the slot memory is stored** waits on the settings storage decision (plan section 10).
+7. **Where the slot memory is stored.** Decision 45/18 puts settings in `ticktockrc`. The slot memory is remembered state, not a setting, so it stays in its own file, `~/.local/state/tick-tock/context-pie-slots`. Recommended default: keep it there.
 8. **The Timepiece's tray app pie** (tick-tock-timepiece `src/host/dbusmenu.cpp`) uses ids `m<DBusMenu id>`, which change when the app restarts. It should use this translator; the DBusMenu reader is in `TickTock::ContextPiesHost` (Interface needs).
 9. *(Settled: decision 5b puts KWin's leftover window-menu items inside the window pie's categories.)*
 10. *(Settled: decisions 3, 4 and 7 put service menu actions into the file pie's categories, the rest in More.)*
@@ -362,7 +372,7 @@ Items the rules already settle (no decision needed), in order:
 12. **The pie opens as if clicked** (the mouse row's node chain), as in the Table, until the input layer reports how it was summoned (tick-tock-table open point 1).
 13. Placeholder names from M0 still stand: package `TickTockContextPies`, target `TickTock::ContextPiesCore`, QML URI `org.ticktock.contextpies`.
 14. **Share…, Favorite and Compress in Dolphin's file pie (needs a decision).** Dolphin's menu has none of them as its own action, and the host cannot run ours there: Share… and Favorite are PLACEHOLDERS with no service behind them, and the bridge sends file names, not URLs. Today they are left out, and the categories fill from Dolphin's and the service menus' actions (Share gets Purpose's or KDE Connect's share actions when installed; Organize gets Ark's Compress). **Recommended default:** keep it so, with Share's and Organize's first app actions as their defaults. For Mark, make Dolphin's **Add to Places** the default where it is offered (folders), since KDE has no file favorites store; a real Favorite waits until one is chosen (for example Baloo tags or a Tick-Tock store).
-15. **Where the classic-list settings are stored (needs a decision).** The shell settings list has "Context menu style" (pie, or the themed classic list), "Classic list scope" (per app, or system-wide) and "Screen readers: classic list system-wide" (rule 2.43). It names no config file or keys, and plan section 10's settings storage is not decided either. **Recommended default:** the host reads `ticktockrc`, group `[ContextMenus]`, with `Style=pie|list` (system-wide) and `ListApps=<desktop file ids>` (per app). With `Style=list` or the caller's app in `ListApps`, every readable menu opens as the list. The shell's settings UI writes these keys, and the screen-reader setting sets `Style=list`. Until this is decided, only Shift+right-click opens the list.
+15. *(Settled: decision 45/18 of 2026-12-01. The settings live in `ticktockrc` `[ContextMenus]`, `Style=pie|list` and `ListApps`, through KConfigXT; see "Per app and system-wide".)*
 
 ## Interface needs
 
