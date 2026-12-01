@@ -163,7 +163,10 @@ int main()
         CHECK(!fileItemMenu(notFiles));
     }
     const auto target = fileItemMenu(dolphin);
-    CHECK(target && target->appOnly && !target->folder);
+    CHECK(target && target->appOnly && !target->folder && target->image);
+    // Each pie remembers its own zoom (tick-tock-pie-engine docs/zoom.md).
+    CHECK(std::string(zoomKeyFor(*target)) == "image");
+    CHECK(std::string(zoomKeyFor(note())) == "file" && std::string(zoomKeyFor(folder)) == "folder");
     const Slice d = filePie(*target);
     CHECK(d.id == "file" && d.label == "Pictures â Dolphin" && ids(d) == ids(pie));
     // Open: Dolphin's preferred app, then its Open With menu.
@@ -192,7 +195,7 @@ int main()
                            app("Cut", "edit_cut"), app("Copy", "edit_copy"), app("Paste Into Folder", {}, "edit-paste"),
                            app("Renameâ¦", "renamefile"), app("Move to Trash", "movetotrash"), app("Properties", "properties")};
     const auto ft = fileItemMenu(dolphinFolder);
-    CHECK(ft && ft->folder);
+    CHECK(ft && ft->folder && !ft->image && std::string(zoomKeyFor(*ft)) == "folder");
     const Slice df = filePie(*ft);
     CHECK(df.id == "folder" && df.items[0].items.size() == 2 && find(df.items[0], "open-new-window") && find(df.items[0], "action:open-in-new-tab"));
     CHECK(df.items[0].items[0].id == "open-new-window"); // the default, toward the top

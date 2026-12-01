@@ -78,6 +78,7 @@ struct FileTarget {
     std::string description; ///< The hub's metadata: type and size, or item count.
     std::string urls; ///< The targets, one URL per line (args.urls).
     bool folder = false; ///< One folder (the folder pie, atlas p. 66).
+    bool image = false; ///< An image (the image pie: Set as wallpaper leads Organize).
     bool canWrite = true; ///< Rename, Cut, Move to…, Remove.
     bool canTrash = true; ///< The trash is there for these files.
     bool canPaste = false; ///< Folders: the clipboard has something to paste.
@@ -94,6 +95,22 @@ struct FileTarget {
     /// have is left out, since the host cannot run it without the files.
     bool appOnly = false;
 };
+
+/// The pie engine's remembered-zoom keys of this project's pies
+/// (tick-tock-pie-engine docs/zoom.md): each pie keeps its own size, an
+/// accessibility setting. Root ids are not stable keys, so every summon
+/// passes one of these.
+namespace zoomkeys
+{
+inline constexpr const char *File = "file";
+inline constexpr const char *Folder = "folder";
+inline constexpr const char *Image = "image";
+inline constexpr const char *Context = "context"; ///< The dynamic pie, and any menu read from an app.
+inline constexpr const char *Window = "window"; ///< The window pie from a title bar.
+}
+
+/// The zoom key of the file pie for `target`: folder, image or file.
+const char *zoomKeyFor(const FileTarget &target);
 
 /// The built-in slice one of the app's own actions stands for, by its name
 /// (KStandardAction's and Dolphin's action names, KIO's Copy To and Move To
