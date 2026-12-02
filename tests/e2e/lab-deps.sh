@@ -25,5 +25,11 @@ for repo in tick-tock-pie-engine tick-tock-controls tick-tock-input tick-tock-th
     [ "$repo" = tick-tock-controls ] && host=ON
     cmake -S "$deps/src/$repo" -B "$deps/$image/$repo" -G Ninja -DBUILD_TESTING=OFF -DTICKTOCK_BUILD_HOST=$host >/dev/null
     cmake --build "$deps/$image/$repo" >/dev/null
+    # The pie engine's core, installed, so the core tests validate every
+    # document with the engine's reader: configure with
+    # -DCMAKE_PREFIX_PATH=<this project>/build-lab/deps/<image>/prefix.
+    if [ "$repo" = tick-tock-pie-engine ]; then
+        cmake --install "$deps/$image/$repo" --prefix "$PWD/$deps/$image/prefix" >/dev/null
+    fi
     echo "built $repo $(git -C "$deps/src/$repo" rev-parse --short HEAD) for $image"
 done

@@ -84,6 +84,7 @@ int main()
     CHECK(!l.items[1].enabled && !l.items[2].enabled);
     CHECK(l.items[4].items.size() == 2 && l.items[4].items[0].id == "action:link-copy");
     CHECK((ids(l.items[3]) == std::vector<std::string>{"action:select-all"}));
+    CHECK(l.label == "Link"); // untitled: PLACEHOLDER name, as the engine wants every level named
     CHECK(engineAccepts(linkPieDocument(*tv)));
 
     // No way to copy a link: not a link menu.

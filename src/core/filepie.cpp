@@ -370,7 +370,9 @@ Slice filePie(const FileTarget &t)
 
     Slice root;
     root.id = t.folder ? "folder" : "file";
-    root.label = t.title;
+    // The engine wants every level named: an untitled target gets a
+    // PLACEHOLDER name, as the translator's "Menu".
+    root.label = t.title.empty() ? std::string(t.folder ? "Folder" : "File") : t.title;
     root.description = t.description;
     for (std::size_t c = 0; c < categoryCount; ++c) {
         Slice cat;

@@ -119,6 +119,14 @@ int main()
           && ls.items[0].items[0].actionArgs.at("text") == "hello ring"); // two slots: 0 and 180, Search at 0
     CHECK(engineAccepts(textPieDocument(*st)));
 
+    // An untitled text menu still names its hub (the engine wants every level
+    // named): PLACEHOLDER "Text".
+    SourceMenu untitled = lineEdit(false);
+    untitled.title.clear();
+    const Slice ut = textPie(*textItemMenu(untitled));
+    CHECK(ut.label == "Text");
+    CHECK(engineAccepts(textPieDocument(*textItemMenu(untitled))));
+
     // Not a text menu: no Select all (a tray menu), or no Copy.
     SourceMenu tray;
     tray.items = {app("Open"), app("Copy", "edit-copy"), app("Quit")};

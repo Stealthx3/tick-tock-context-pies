@@ -161,6 +161,12 @@ The tests run only when the container has the render node (Lab finding below). P
 - **The hub leads home:** a deliberate click on any context pie's hub (the engine's `homeRequested`) calls `org.ticktock.Home SummonAt(i x, i y)` there (rule 1.4). Home opening closes the context pie.
 - **Tests:** e2e `context` (new). With the pointer elsewhere, `ShowContextAt` at a point in the Qt test app opens its menu as a pie at that point. A click on the hub calls the stand-in Home's `SummonAt` there. For the keyboard, the pie opens at the focused field. With no window at the point, the call returns false and no pie opens.
 
+## Untitled targets get a name (tick-tock-shell#37, round 8)
+
+- **What failed:** round 8 failed `core.linkpie` on every job (`engine refused: link: no label`). The engine at main requires every level to be named, and a link pie for an untitled menu (Qt's text browser) had an empty hub.
+- **The fix:** an untitled target's hub gets a PLACEHOLDER name, as the translator's "Menu" already did: "Link", "Text", and "File" or "Folder".
+- **Why the lab missed it:** the lab build had no engine package, so the core tests never validated with the engine's reader. `tests/e2e/lab-deps.sh` now installs the engine's core into `build-lab/deps/<image>/prefix`. Configure with `-DCMAKE_PREFIX_PATH` set there, and CMake says "the core tests validate with the pie engine".
+
 ## Remembered zoom keys (tick-tock-pie-engine#10): branch `m5-zoom-keys`
 
 - Every summon passes a zoom key (`zoomkeys` in `src/core/filepie.h`, `zoomKeyFor()`): `file`, `folder`, `image`, `context` (the dynamic pie and tray menus) and `window` (the title bar's window pie). So each pie remembers its own size per device, and `ticktockrc` never fills with `file:<path>`-style entries.
