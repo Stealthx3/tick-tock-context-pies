@@ -113,6 +113,7 @@ inline constexpr const char *Context = "context"; ///< The dynamic pie, and any 
 inline constexpr const char *Window = "window"; ///< The window pie from a title bar.
 inline constexpr const char *Text = "text"; ///< The text-selection pie (textpie.h).
 inline constexpr const char *Link = "link"; ///< The link pie (linkpie.h).
+inline constexpr const char *App = "app"; ///< The app-icon pie (appiconpie.h).
 }
 
 /// The zoom key of the file pie for `target`: folder, image or file.

@@ -167,6 +167,24 @@ The tests run only when the container has the render node (Lab finding below). P
 - **The fix:** an untitled target's hub gets a PLACEHOLDER name, as the translator's "Menu" already did: "Link", "Text", and "File" or "Folder".
 - **Why the lab missed it:** the lab build had no engine package, so the core tests never validated with the engine's reader. `tests/e2e/lab-deps.sh` now installs the engine's core into `build-lab/deps/<image>/prefix`. Configure with `-DCMAKE_PREFIX_PATH` set there, and CMake says "the core tests validate with the pie engine".
 
+## The app-icon pie (atlas p. 70, `docs/decisions.md` 21): branch `m5-app-icon-pie`
+
+- **The call:** `ShowAppActions(s app, i x, i y) → b` opens the pie for an app by its desktop file id (`.desktop` optional), from its desktop entry (KService). Zoom key `app`. Callers are those that show app icons, for example home-search's app slices and the Table's launchers (Interface needs).
+- **The layout:** six categories in fixed places (rule 2.30): Open, Pin, Info, Remove, Edit and More. Each default is in line with its category.
+  - **Open:** Open, then the entry's own actions (its jump list, New window among them).
+  - **Info:** Info (the desktop file's properties), and Version and source (Discover's page for it).
+  - **Remove:** Uninstall… pulled past the rim, which opens Discover's page, as Plasma's own "Uninstall or Manage Add-Ons…" does.
+  - **Edit:** Edit application… (KMenuEdit), Copy launcher (the desktop file to the clipboard).
+- **Left out until something offers them** (decision 33):
+  - Add to Favorites and Add to Table: no favorites store or Table call yet (Interface needs).
+  - Permissions: no safe per-app call yet.
+  - Reset settings: no safe way to find an app's settings.
+  - The Discover and KMenuEdit items show only where those are installed.
+  - A category with nothing stays dimmed in its slot: Pin and More today, and Remove without Discover.
+- **Tests:**
+  - `core.appiconpie`: what is offered, everything offered, and an unnamed app;
+  - e2e `app` (new): a test desktop entry opens the pie; Open launches the app on two clicks; its New Window action runs; an unknown app returns false.
+
 ## Remembered zoom keys (tick-tock-pie-engine#10): branch `m5-zoom-keys`
 
 - Every summon passes a zoom key (`zoomkeys` in `src/core/filepie.h`, `zoomKeyFor()`): `file`, `folder`, `image`, `context` (the dynamic pie and tray menus) and `window` (the title bar's window pie). So each pie remembers its own size per device, and `ticktockrc` never fills with `file:<path>`-style entries.
@@ -497,6 +515,8 @@ Built from the earlier list: the themed list and its settings, keyboard-opened m
 - **tick-tock-windows:** `Grouped(s) → b` on `org.ticktock.Windows` (tick-tock-windows#18) for Ungroup; until it is merged, Ungroup stays dimmed.
 - **tick-tock-shell (integration):** install tick-tock-home-search's `org.ticktock.homesearch` QML module beside this host, for typing into context pies.
 - *(Done: tick-tock-home-search#27's `Search(s text, i x, i y)` opens the search overlay with a query; Look up's Search uses it.)*
+- **tick-tock-home-search:** for the app-icon pie, call `ShowAppActions(app, x, y)` on an app slice's context trigger. Also a favorites call for Pin's Add to Favorites, for example `org.ticktock.Home SetFavorite(s app, b on)` and a way to read it.
+- **tick-tock-table:** for the app-icon pie's Add to Table, a call that puts an app's launcher on the Table; and `ShowAppActions` for the Table's own launchers.
 - **tick-tock-shell (session):** keep Plasma's kded `appmenu` module loaded. It owns `com.canonical.AppMenu.Registrar`, which makes Qt export menu bars, and `org.kde.kappmenu`, without which KWin reports no app menu. Enable tick-tock-input's `tick-tock-menubar-alt` script. The integration build needs plasma-workspace's LibTaskManager for the menu-bar pie (`libtaskmanager` headers on Ubuntu).
 - **tick-tock-shell (integration):** install tick-tock-controls' host QML module `org.ticktock.controls.desktop` beside this host, so the pies follow the shared animation speed.
 - **tick-tock-shell (lab and integration):**
