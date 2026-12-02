@@ -114,6 +114,7 @@ inline constexpr const char *Window = "window"; ///< The window pie from a title
 inline constexpr const char *Text = "text"; ///< The text-selection pie (textpie.h).
 inline constexpr const char *Link = "link"; ///< The link pie (linkpie.h).
 inline constexpr const char *App = "app"; ///< The app-icon pie (appiconpie.h).
+inline constexpr const char *Game = "game"; ///< The game-tile pie (gamepie.h).
 }
 
 /// The zoom key of the file pie for `target`: folder, image or file.

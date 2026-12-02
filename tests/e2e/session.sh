@@ -130,6 +130,16 @@ menu)
     click Open
     waitfor "$h/tray.log" open
     check open-reached-the-app "open" "$(grep -x open "$h/tray.log")"
+    # A game library's tile menu (target kind "game") opens as the game-tile
+    # pie (atlas p. 71): eight categories; this menu's items fit none, so
+    # they wait in More and the rest are dimmed in place.
+    sleep 0.5
+    check game-opens "true" "$(ask ShowMenu "string:$tray" "string:$menu" string:ticktock-test-tray "string:Orbit Cafe" string:game "int32:$X" "int32:$Y")"
+    check game-categories "Play|Details|Mark|Controls|Remove|Share|Manage|More" "$(prop Slices)"
+    check game-zoom-key game "$(prop ZoomKey)"
+    checkmatch game-hub "Orbit Cafe*" "$(prop Hub)"
+    ask Dismiss >/dev/null
+    sleep 0.5
     # The shared animation speed (tick-tock-controls' AnimationSpeed, from
     # ticktockrc): standard is 1, slower 2; ControlsSpeed wins over it.
     # Written with --notify, as the shell's settings page writes, so it

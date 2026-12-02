@@ -25,6 +25,7 @@
 #include <slotmemory.h>
 #include <filepie.h>
 #include <appiconpie.h>
+#include <gamepie.h>
 #include <linkpie.h>
 #include <textpie.h>
 #include <windowpie.h>
@@ -952,6 +953,17 @@ private:
                 ring = m_content;
             }
             return openDocument(QString::fromStdString(filePieDocument(*files)), x, y, QLatin1String(zoomKeyFor(*files)), ring);
+        }
+        // A game library's tile menu (ShowMenu's target kind "game") opens as
+        // the game-tile pie (atlas p. 71, approved 2026-12-02), a hollow ring
+        // around the tile when the library says where it is (rule 2.32).
+        if (options.targetKind == "game") {
+            qInfo("tick-tock-context-pies: a game tile: the game-tile pie");
+            std::optional<QRect> ring;
+            if (m_content && m_content->width() <= maxRingContent && m_content->height() <= maxRingContent) {
+                ring = m_content;
+            }
+            return openDocument(QString::fromStdString(gamePieDocument(gameTarget(menu))), x, y, QLatin1String(zoomkeys::Game), ring);
         }
         // A menu for a link opens as the link pie (atlas p. 68, approved
         // 2026-12-01): its own kind of target, five categories. It comes

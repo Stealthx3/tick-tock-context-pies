@@ -185,6 +185,18 @@ The tests run only when the container has the render node (Lab finding below). P
   - `core.appiconpie`: what is offered, everything offered, and an unnamed app;
   - e2e `app` (new): a test desktop entry opens the pie; Open launches the app on two clicks; its New Window action runs; an unknown app returns false.
 
+## The game-tile pie (atlas p. 71, `docs/decisions.md` 22): branch `m5-game-tile-pie`
+
+- **The call:** a game library exports a tile's menu over DBusMenu and calls `ShowMenu` with the target kind `"game"`. The menu opens as this pie, a hollow ring around the tile when the library sends its rectangle (`x-ticktock-target`, rule 2.32). Zoom key `game`.
+- **The layout:** eight categories in fixed places: Play, Details, Mark, Controls, Remove, Share, Manage and More.
+  - Each is filled from the library's own actions, by words (PLACEHOLDER: English), with its default in line: Play, Details, Favorite (a flip slice), Controller layout, Uninstall, Share clip and Files.
+  - Remove's actions are pulled past the rim. More holds the rest, A to Z.
+- **What is not offered:** left out, and a category with nothing stays dimmed in its slot.
+- **No caller yet:** no Tick-Tock component shows game tiles, and Steam's library is not readable. So the pie is ready for whichever library comes first (Interface needs).
+- **Tests:**
+  - `core.gamepie`: a full library menu and a Play-only one;
+  - e2e `menu`: `ShowMenu` with the target kind `game` opens the eight categories.
+
 ## Remembered zoom keys (tick-tock-pie-engine#10): branch `m5-zoom-keys`
 
 - Every summon passes a zoom key (`zoomkeys` in `src/core/filepie.h`, `zoomKeyFor()`): `file`, `folder`, `image`, `context` (the dynamic pie and tray menus) and `window` (the title bar's window pie). So each pie remembers its own size per device, and `ticktockrc` never fills with `file:<path>`-style entries.
@@ -517,6 +529,7 @@ Built from the earlier list: the themed list and its settings, keyboard-opened m
 - *(Done: tick-tock-home-search#27's `Search(s text, i x, i y)` opens the search overlay with a query; Look up's Search uses it.)*
 - **tick-tock-home-search:** for the app-icon pie, call `ShowAppActions(app, x, y)` on an app slice's context trigger. Also a favorites call for Pin's Add to Favorites, for example `org.ticktock.Home SetFavorite(s app, b on)` and a way to read it.
 - **tick-tock-table:** for the app-icon pie's Add to Table, a call that puts an app's launcher on the Table; and `ShowAppActions` for the Table's own launchers.
+- **A game library (none in release 1 yet):** for the game-tile pie, export a tile's menu over DBusMenu and call `ShowMenu(service, path, app, title, "game", x, y)`, with the tile's rectangle as `x-ticktock-target`.
 - **tick-tock-shell (session):** keep Plasma's kded `appmenu` module loaded. It owns `com.canonical.AppMenu.Registrar`, which makes Qt export menu bars, and `org.kde.kappmenu`, without which KWin reports no app menu. Enable tick-tock-input's `tick-tock-menubar-alt` script. The integration build needs plasma-workspace's LibTaskManager for the menu-bar pie (`libtaskmanager` headers on Ubuntu).
 - **tick-tock-shell (integration):** install tick-tock-controls' host QML module `org.ticktock.controls.desktop` beside this host, so the pies follow the shared animation speed.
 - **tick-tock-shell (lab and integration):**
