@@ -35,6 +35,10 @@
 // org.kde.kappmenu name, without which KWin reports no window's app menu.
 // Logs "ready".
 //
+// contextpies-test-trayapp <log file> table: a stand-in for tick-tock-table's
+// org.ticktock.Table on org.kde.plasmashell (/org/ticktock/Table):
+// AddLauncher(s app) logs "launcher <app>". Logs "ready".
+//
 // contextpies-test-trayapp <log file> home: a stand-in for tick-tock-home's
 // org.ticktock.Home (/Home): SummonAt(i x, i y) logs "summon <x> <y>",
 // Search(s text, i x, i y) logs "search <text> <x> <y>". Logs
@@ -264,6 +268,33 @@ private:
     QHash<uint, std::pair<QString, QDBusObjectPath>> m_menus;
 };
 
+// A stand-in for tick-tock-table's org.ticktock.Table on plasmashell:
+// AddLauncher(s app) logs "launcher <app>".
+class FakeTable : public QObject
+{
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.ticktock.Table")
+
+public:
+    explicit FakeTable(QString logPath)
+        : m_log(std::move(logPath))
+    {
+    }
+
+public Q_SLOTS:
+    bool AddLauncher(const QString &app)
+    {
+        QFile f(m_log);
+        if (f.open(QIODevice::Append)) {
+            f.write("launcher " + app.toUtf8() + '\n');
+        }
+        return true;
+    }
+
+private:
+    QString m_log;
+};
+
 // A stand-in for tick-tock-home's org.ticktock.Home: the home pie's SummonAt.
 class FakeHome : public QObject
 {
@@ -372,6 +403,19 @@ ApplicationWindow {
 )");
         if (engine.rootObjects().isEmpty()) {
             return 1;
+        }
+        return app.exec();
+    }
+    if (qstrcmp(argv[2], "table") == 0) {
+        FakeTable table(logPath);
+        QDBusConnection bus = QDBusConnection::sessionBus();
+        if (!bus.registerObject(QStringLiteral("/org/ticktock/Table"), &table, QDBusConnection::ExportAllSlots)
+            || !bus.registerService(QStringLiteral("org.kde.plasmashell"))) {
+            return 1;
+        }
+        QFile f(logPath);
+        if (f.open(QIODevice::Append)) {
+            f.write("ready\n");
         }
         return app.exec();
     }

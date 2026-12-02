@@ -176,11 +176,12 @@ The tests run only when the container has the render node (Lab finding below). P
   - **Remove:** Uninstall… pulled past the rim, which opens Discover's page, as Plasma's own "Uninstall or Manage Add-Ons…" does.
   - **Edit:** Edit application… (KMenuEdit), Copy launcher (the desktop file to the clipboard).
 - **Left out until something offers them** (decision 33):
-  - Add to Favorites and Add to Table: no favorites store or Table call yet (Interface needs).
+  - Add to Favorites: waits on home-search's IsFavorite and SetFavorite, which are agreed (Interface needs).
+- **Pin ▸ Add to Table** (branch `m5-pin-table`): it shows while plasmashell offers tick-tock-table's `AddLauncher` on `/org/ticktock/Table`, checked by introspection, and calls it. e2e `app`: with a stand-in Table, Pin then Add to Table reaches it.
   - Permissions: no safe per-app call yet.
   - Reset settings: no safe way to find an app's settings.
   - The Discover and KMenuEdit items show only where those are installed.
-  - A category with nothing stays dimmed in its slot: Pin and More today, and Remove without Discover.
+  - A category with nothing stays dimmed in its slot: More, Pin without the Table, and Remove without Discover.
 - **Tests:**
   - `core.appiconpie`: what is offered, everything offered, and an unnamed app;
   - e2e `app` (new): a test desktop entry opens the pie; Open launches the app on two clicks; its New Window action runs; an unknown app returns false.

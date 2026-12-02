@@ -492,8 +492,10 @@ public Q_SLOTS:
                 t.actions.push_back({a.name().toStdString(), a.text().toStdString(), a.icon().toStdString()});
             }
         }
-        // PLACEHOLDER until the favorites store and the Table take apps
-        // (docs/status.md, Interface needs): Pin is left out.
+        // Pin: Add to Table while the Table offers it (tick-tock-table's
+        // AddLauncher on plasmashell). PLACEHOLDER: Add to Favorites waits
+        // on home-search's favorites calls (docs/status.md, Interface needs).
+        t.canAddToTable = tableTakesLaunchers();
         const bool discover = KService::serviceByDesktopName(u"org.kde.discover"_s) != nullptr;
         t.canVersionSource = discover;
         t.canUninstall = discover;
@@ -621,6 +623,16 @@ private:
         QDBusConnection::sessionBus().asyncCall(m);
     }
 
+    /// The Table takes launchers: plasmashell's /org/ticktock/Table has
+    /// AddLauncher (tick-tock-table#46).
+    static bool tableTakesLaunchers()
+    {
+        QDBusMessage m = QDBusMessage::createMethodCall(u"org.kde.plasmashell"_s, u"/org/ticktock/Table"_s, u"org.freedesktop.DBus.Introspectable"_s,
+                                                        u"Introspect"_s);
+        const QDBusMessage reply = QDBusConnection::sessionBus().call(m, QDBus::Block, 300);
+        return reply.type() == QDBusMessage::ReplyMessage && !reply.arguments().isEmpty()
+            && reply.arguments().first().toString().contains(u"name=\"AddLauncher\""_s);
+    }
     /// The app-icon pie's actions (appiconpie.h); args.app is the app.
     void runAppAction(const QString &type, const QVariantMap &args)
     {
@@ -649,6 +661,12 @@ private:
             auto *job = new KIO::CommandLauncherJob(u"kmenuedit"_s, {service->menuId()});
             job->setDesktopName(u"org.kde.kmenuedit"_s);
             job->start();
+        } else if (type == QLatin1String(appactions::AddToTable)) {
+            // The Table puts the app's launcher on the Table in use, at its
+            // next free place; a launcher it has already stays as it is.
+            QDBusMessage m = QDBusMessage::createMethodCall(u"org.kde.plasmashell"_s, u"/org/ticktock/Table"_s, u"org.ticktock.Table"_s, u"AddLauncher"_s);
+            m << args.value(u"app"_s).toString();
+            QDBusConnection::sessionBus().asyncCall(m);
         } else if (type == QLatin1String(appactions::CopyLauncher)) {
             auto *data = new QMimeData;
             data->setUrls({QUrl::fromLocalFile(service->entryPath())});

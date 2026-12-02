@@ -687,6 +687,17 @@ app)
     waitfor "$h/app-runs.log" "app new-window"
     check jump-list-action-ran "app new-window" "$(grep -x 'app new-window' "$h/app-runs.log")"
     check no-such-app false "$(ask ShowAppActions string:tt-no-such-app "int32:$X" "int32:$Y")"
+    # Pin ▸ Add to Table, once the Table offers it (tick-tock-table's
+    # AddLauncher; here a stand-in on org.kde.plasmashell).
+    : >"$h/table.log"
+    "$TT_TRAYAPP" "$h/table.log" table >>"$h/app.log" 2>&1 &
+    waitfor "$h/table.log" ready
+    ask ShowAppActions string:tt-app "int32:$X" "int32:$Y" >/dev/null
+    click Pin
+    check pin-holds-add-to-table "Add to Table" "$(prop Slices)"
+    click "Add to Table"
+    waitfor "$h/table.log" "launcher tt-app"
+    check add-to-table-reached-the-table "launcher tt-app" "$(grep launcher "$h/table.log")"
     ;;
 context)
     # The Context slice (rule 1.5): ShowContextAt opens the context pie of
