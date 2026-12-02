@@ -197,6 +197,25 @@ The tests run only when the container has the render node (Lab finding below). P
   - `core.gamepie`: a full library menu and a Play-only one;
   - e2e `menu`: `ShowMenu` with the target kind `game` opens the eight categories.
 
+## The image pie inside apps (atlas p. 69, `docs/decisions.md` 23): branch `m5-image-pie`
+
+- **When:** an app's menu for an image it shows opens as this pie. Such a menu can copy or save the image: a browser's "Copy Image" and "Save Image As…", a gallery's, a chat's (`imageItemMenu()`, `src/core/imagepie.h`). An image file keeps opening as the file pie's image variant. Zoom key `image`, as for image files.
+- **The layout:** the file pie's eight categories, so a direction means the same on every image.
+  - Each is filled from the app's image actions (PLACEHOLDER: English words): Save image as… leads Organize, Copy image leads Edit (on the left, rule 2.31), and Open image leads Open.
+  - Share… is a child pie (decision 33). More holds the rest, A to Z.
+  - With nothing to delete (a web image), Remove stays dimmed in its slot. A gallery's Delete is pulled past the rim.
+- **Interpretation:** an image that is also a link (a browser's image link has both kinds of action) opens as the link pie, which the host checks first. The image actions then wait in the link pie's More. Recommended default: keep it so; the link is what a click on it follows.
+- **Tests:**
+  - `core.imagepie`: a web image, a gallery's image, a non-image menu, and an image link;
+  - e2e `qtbridge`: the test app's image with a browser's image menu opens the eight categories with Remove dimmed; Organize, then Save Image As…, runs.
+
+## Hand checks for the next test sheet (the Dell is offline; the lab covers the rest)
+
+- **Alt mnemonics beside the menu-bar pie** (tick-tock-input's open point 18): apps that show mnemonics or focus their menu bar on Alt do so too. See whether that is acceptable.
+- **Real Dolphin:** the file pie's hollow ring over an icon; Shift+right-click opens Dolphin's own menu as the list; typing into the file pie opens the search with the file as the chip.
+- **The title bar on real KWin:** Shift+right-click opens the window pie as the list.
+- **The selection ring** around text selected in a real app (Kate, KWrite).
+
 ## Remembered zoom keys (tick-tock-pie-engine#10): branch `m5-zoom-keys`
 
 - Every summon passes a zoom key (`zoomkeys` in `src/core/filepie.h`, `zoomKeyFor()`): `file`, `folder`, `image`, `context` (the dynamic pie and tray menus) and `window` (the title bar's window pie). So each pie remembers its own size per device, and `ticktockrc` never fills with `file:<path>`-style entries.

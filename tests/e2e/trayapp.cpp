@@ -62,7 +62,9 @@
 #include <QHash>
 #include <QMainWindow>
 #include <QMenu>
+#include <QLabel>
 #include <QLineEdit>
+#include <QPixmap>
 #include <QTextBrowser>
 #include <QMenuBar>
 #include <QQmlApplicationEngine>
@@ -122,12 +124,45 @@ private:
     QStringList m_items;
 };
 
+// An image an app shows, with a browser's image menu: Open Image in New Tab,
+// Save Image As…, Copy Image. Logs "chose <objectName>" or "chose none".
+class ImageLabel : public QLabel
+{
+public:
+    explicit ImageLabel(QWidget *parent)
+        : QLabel(parent)
+    {
+        setObjectName(QStringLiteral("image"));
+        QPixmap pixmap(100, 60);
+        pixmap.fill(Qt::darkCyan);
+        setPixmap(pixmap);
+    }
+
+protected:
+    void contextMenuEvent(QContextMenuEvent *event) override
+    {
+        QMenu menu;
+        const auto add = [&](const char *label, const char *name) {
+            menu.addAction(QString::fromUtf8(label))->setObjectName(QString::fromLatin1(name));
+        };
+        add("Open Image in New Tab", "open-image");
+        add("Save Image As\xe2\x80\xa6", "save-image");
+        add("Copy Image", "copy-image");
+        QAction *chosen = menu.exec(event->globalPos());
+        QFile f(window()->property("logPath").toString());
+        if (f.open(QIODevice::Append)) {
+            f.write("chose " + (chosen ? chosen->objectName().toUtf8() : QByteArray("none")) + '\n');
+        }
+    }
+};
+
 class MenuWindow : public QWidget
 {
 public:
     explicit MenuWindow(QString logPath)
         : m_log(std::move(logPath))
     {
+        setProperty("logPath", m_log); // for the image's own menu (ImageLabel)
         setWindowTitle(QStringLiteral("TT Qt app"));
         resize(600, 400);
         // A focused field at a known place, for menus opened from the
@@ -150,6 +185,10 @@ public:
         browser->setOpenLinks(false);
         browser->setHtml(QStringLiteral("<p style=\"font-size:24pt\"><a href=\"https://ticktock.invalid/\">a link</a></p>"));
         browser->setGeometry(300, 290, 200, 70);
+        // An image with its own menu, as a browser or a chat shows one, for
+        // the image pie (atlas p. 69).
+        auto *image = new ImageLabel(this);
+        image->setGeometry(40, 200, 100, 60);
     }
     void log(const QByteArray &line) const
     {

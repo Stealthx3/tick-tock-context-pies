@@ -309,6 +309,21 @@ qtbridge)
     checkmatch text-pie-copy-ran "dbusmenu.event *edit-copy*" "$(prop LastAction)"
     ask Dismiss >/dev/null
     sleep 0.8
+    # An image the app shows (atlas p. 69): the image at (40, 200), 100 x 60,
+    # has a browser's image menu; a right-click opens it as the image pie,
+    # the file pie's eight categories, Remove dimmed (nothing deletes it).
+    # Organize opens on a click; Save Image As…, its default, runs on a second.
+    before=$(grep -c chose "$h/qt.log")
+    "$TT_FAKE" move $((qx + 90)) $((qy + 230)) sleep 200 click right sleep 1500
+    check image-pie-opens "boolean true" "$(prop PieOpen)"
+    check image-pie-categories "Open|Share|Organize|Mark|Remove|Info|Edit|More" "$(prop Slices)"
+    check image-pie-zoom-key image "$(prop ZoomKey)"
+    checkmatch image-pie-remove-dimmed '*"id":"remove","label":"Remove","icon":"edit-delete","enabled":false*' "$(prop MenuDocument)"
+    click Organize
+    click "Save Image As…"
+    i=0; while [ "$i" -lt 30 ] && [ "$(grep -c chose "$h/qt.log")" = "$before" ]; do sleep 0.1; i=$((i + 1)); done
+    check image-pie-save-ran "chose save-image" "$(grep chose "$h/qt.log" | tail -n 1)"
+    sleep 0.5
     # A link (atlas p. 68): the app's text browser at (300, 290) shows "a
     # link" at 24 pt; a right-click on it opens QTextBrowser's own menu as the
     # link pie, five categories. Copy opens on a click, Copy Link Location
