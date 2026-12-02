@@ -145,7 +145,9 @@ Slice linkPie(const LinkTarget &t)
 
     Slice root;
     root.id = "link";
-    root.label = t.title;
+    // The engine wants every level named: an untitled target gets a
+    // PLACEHOLDER name, as the translator's "Menu".
+    root.label = t.title.empty() ? std::string("Link") : t.title;
     root.description = t.description;
     for (std::size_t c = 0; c < categoryCount; ++c) {
         Slice cat;

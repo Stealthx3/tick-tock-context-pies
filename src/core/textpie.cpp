@@ -168,7 +168,9 @@ Slice textPie(const TextTarget &t)
 
     Slice root;
     root.id = "text";
-    root.label = t.title;
+    // The engine wants every level named: an untitled target gets a
+    // PLACEHOLDER name, as the translator's "Menu".
+    root.label = t.title.empty() ? std::string("Text") : t.title;
     root.description = t.description;
     for (std::size_t c = 0; c < categoryCount; ++c) {
         Slice cat;
