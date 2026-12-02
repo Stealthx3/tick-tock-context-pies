@@ -35,6 +35,11 @@
 // org.kde.kappmenu name, without which KWin reports no window's app menu.
 // Logs "ready".
 //
+// contextpies-test-trayapp <log file> dialog <folder>: a file dialog on the
+// folder (QFileDialog; under Plasma's theme KDE's KFileWidget), whose first
+// file gets a right-click in-process once it shows. Logs "ready", the view
+// and item, and "menu asked".
+//
 // contextpies-test-trayapp <log file> home: a stand-in for tick-tock-home's
 // org.ticktock.Home (/Home): SummonAt(i x, i y) logs "summon <x> <y>",
 // Search(s text, i x, i y) logs "search <text> <x> <y>". Logs
@@ -62,7 +67,11 @@
 #include <QHash>
 #include <QMainWindow>
 #include <QMenu>
+#include <QAbstractItemView>
+#include <QFileDialog>
+#include <QItemSelectionModel>
 #include <QLabel>
+#include <QTimer>
 #include <QLineEdit>
 #include <QPixmap>
 #include <QTextBrowser>
@@ -413,6 +422,57 @@ ApplicationWindow {
             return 1;
         }
         return app.exec();
+    }
+    if (qstrcmp(argv[2], "dialog") == 0 && argc > 3) {
+        // A file dialog on the folder argv[3], as apps open one (QFileDialog;
+        // under Plasma's theme, KDE's KFileWidget). Once it shows, its first
+        // file is selected and its view gets a right-click there, in this
+        // process, so the item menu goes through the bridge as any other.
+        // Logs "ready" and "menu asked".
+        const QString logPath2 = logPath;
+        QFileDialog dialog(nullptr, QStringLiteral("TT Open"), QString::fromLocal8Bit(argv[3]));
+        // The theme's own dialog (KDE's) is a window of its own, so look in
+        // every window, until the folder has loaded (at most 10 s).
+        auto *poll = new QTimer(&dialog);
+        int tries = 0;
+        QObject::connect(poll, &QTimer::timeout, &dialog, [poll, &tries, logPath2] {
+            QFile f(logPath2);
+            f.open(QIODevice::Append);
+            const QWidgetList tops = QApplication::topLevelWidgets();
+            for (QWidget *top : tops) {
+                const QList<QAbstractItemView *> views = top->findChildren<QAbstractItemView *>();
+                for (QAbstractItemView *view : views) {
+                    // The folder's view, not the Places panel beside it.
+                    if (!view->isVisible() || !view->model() || view->model()->rowCount(view->rootIndex()) == 0
+                        || QByteArray(view->metaObject()->className()).contains("Places")) {
+                        continue;
+                    }
+                    const QModelIndex first = view->model()->index(0, 0, view->rootIndex());
+                    view->setFocus();
+                    view->setCurrentIndex(first);
+                    view->selectionModel()->select(first, QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+                    const QPoint at = view->visualRect(first).center();
+                    f.write("view " + QByteArray(view->metaObject()->className()) + " item " + first.data().toString().toUtf8() + '\n');
+                    f.flush();
+                    QCoreApplication::postEvent(view->viewport(),
+                                                new QContextMenuEvent(QContextMenuEvent::Mouse, at, view->viewport()->mapToGlobal(at)));
+                    f.write("menu asked\n");
+                    poll->stop();
+                    return;
+                }
+            }
+            if (++tries >= 20) {
+                f.write("no view\n");
+                poll->stop();
+            }
+        });
+        poll->start(500);
+        QFile f(logPath);
+        if (f.open(QIODevice::Append)) {
+            f.write("ready\n");
+        }
+        dialog.exec();
+        return 0;
     }
     if (qstrcmp(argv[2], "home") == 0) {
         FakeHome home(logPath);
