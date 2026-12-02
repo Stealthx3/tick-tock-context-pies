@@ -503,6 +503,21 @@ public Q_SLOTS:
 
     bool ShowFileActions(const QStringList &urls, int x, int y)
     {
+        return openFileActions(urls, x, y, std::nullopt);
+    }
+    /// The same, for files whose icon is at (x, y, w, h) on screen (the
+    /// Table's folder card, agreed with tick-tock-table): a hollow ring
+    /// around the icon when it is at most 200 px each way (rule 2.32;
+    /// decision 35), else the full pie at its middle.
+    bool ShowFileActionsAround(const QStringList &urls, int x, int y, int w, int h)
+    {
+        const QRect icon(x, y, w, h);
+        return openFileActions(urls, x + w / 2, y + h / 2, icon);
+    }
+
+private:
+    bool openFileActions(const QStringList &urls, int x, int y, std::optional<QRect> icon)
+    {
         QList<QUrl> list;
         for (const QString &u : urls) {
             list << QUrl::fromUserInput(u);
@@ -528,9 +543,14 @@ public Q_SLOTS:
         t.appActionType = own.actionType;
         m_files = std::move(files);
         m_nextTargetUrls = lines; // for typing into the pie: "Open with" (rule 2.48)
-        return openDocument(QString::fromStdString(filePieDocument(t)), x, y, QLatin1String(zoomKeyFor(t)));
+        std::optional<QRect> ring;
+        if (icon && icon->width() > 0 && icon->height() > 0 && icon->width() <= maxRingContent && icon->height() <= maxRingContent) {
+            ring = icon;
+        }
+        return openDocument(QString::fromStdString(filePieDocument(t)), x, y, QLatin1String(zoomKeyFor(t)), ring);
     }
 
+public Q_SLOTS:
     void Dismiss()
     {
         if (m_window) {
