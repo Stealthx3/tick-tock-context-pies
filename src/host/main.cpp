@@ -24,6 +24,7 @@
 #include <classiclist.h>
 #include <slotmemory.h>
 #include <filepie.h>
+#include <appiconpie.h>
 #include <linkpie.h>
 #include <textpie.h>
 #include <windowpie.h>
@@ -63,6 +64,7 @@
 #include <KIO/OpenUrlJob>
 #include <KService>
 #include <KIO/Paste>
+#include <KIO/CommandLauncherJob>
 #include <KPropertiesDialog>
 #include <LayerShellQt/Window>
 #if TICKTOCK_HAVE_TASKMANAGER
@@ -136,6 +138,8 @@ public:
             }
         } else if (actionType.startsWith(u"file."_s)) {
             runFileAction(actionType, args.value(u"urls"_s).toString());
+        } else if (actionType.startsWith(u"app."_s)) {
+            runAppAction(actionType, args);
         } else if (actionType == QLatin1String(TextSearchAction)) {
             searchFor(args.value(u"text"_s).toString());
         } else if (actionType.startsWith(u"window."_s)) {
@@ -460,6 +464,42 @@ public Q_SLOTS:
         return ok;
     }
 
+    /// The app-icon pie (atlas p. 70, decisions.md 21) for the app whose
+    /// desktop file id is `app` (".desktop" optional), from its desktop entry
+    /// (KService): Open and its jump list, Info, and what the session offers
+    /// (Discover: Version and source, Uninstall…; KMenuEdit: Edit
+    /// application…). False when no such app is installed.
+    bool ShowAppActions(const QString &app, int x, int y)
+    {
+        QString id = app;
+        if (id.endsWith(u".desktop"_s)) {
+            id.chop(8);
+        }
+        const KService::Ptr service = KService::serviceByDesktopName(id);
+        if (!service) {
+            qInfo("tick-tock-context-pies: no app %s", qPrintable(app));
+            return false;
+        }
+        AppTarget t;
+        t.desktopId = id.toStdString();
+        t.name = service->name().toStdString();
+        t.description = service->genericName().toStdString();
+        t.icon = service->icon().toStdString();
+        const QList<KServiceAction> actions = service->actions();
+        for (const KServiceAction &a : actions) {
+            if (!a.noDisplay()) {
+                t.actions.push_back({a.name().toStdString(), a.text().toStdString(), a.icon().toStdString()});
+            }
+        }
+        // PLACEHOLDER until the favorites store and the Table take apps
+        // (docs/status.md, Interface needs): Pin is left out.
+        const bool discover = KService::serviceByDesktopName(u"org.kde.discover"_s) != nullptr;
+        t.canVersionSource = discover;
+        t.canUninstall = discover;
+        t.canEdit = KService::serviceByDesktopName(u"org.kde.kmenuedit"_s) != nullptr;
+        return openDocument(QString::fromStdString(appIconPieDocument(t)), x, y, QLatin1String(zoomkeys::App));
+    }
+
     bool ShowFileActions(const QStringList &urls, int x, int y)
     {
         QList<QUrl> list;
@@ -578,6 +618,41 @@ private:
         QDBusMessage m = QDBusMessage::createMethodCall(service, u"/Windows"_s, service, u"RunAction"_s);
         m << QString::fromUtf8(QJsonDocument(action).toJson(QJsonDocument::Compact));
         QDBusConnection::sessionBus().asyncCall(m);
+    }
+
+    /// The app-icon pie's actions (appiconpie.h); args.app is the app.
+    void runAppAction(const QString &type, const QVariantMap &args)
+    {
+        const KService::Ptr service = KService::serviceByDesktopName(args.value(u"app"_s).toString());
+        if (!service) {
+            return;
+        }
+        if (type == QLatin1String(appactions::Open)) {
+            (new KIO::ApplicationLauncherJob(service))->start();
+        } else if (type == QLatin1String(appactions::Action)) {
+            const QString name = args.value(u"action"_s).toString();
+            const QList<KServiceAction> actions = service->actions();
+            for (const KServiceAction &a : actions) {
+                if (a.name() == name) {
+                    (new KIO::ApplicationLauncherJob(a))->start();
+                    break;
+                }
+            }
+        } else if (type == QLatin1String(appactions::Info)) {
+            KPropertiesDialog::showDialog(QUrl::fromLocalFile(service->entryPath()));
+        } else if (type == QLatin1String(appactions::VersionSource) || type == QLatin1String(appactions::Uninstall)) {
+            // Discover's page for the app: its version and source, and
+            // Remove (as Plasma's own "Uninstall or Manage Add-Ons…").
+            (new KIO::OpenUrlJob(QUrl(u"appstream://"_s + service->storageId())))->start();
+        } else if (type == QLatin1String(appactions::Edit)) {
+            auto *job = new KIO::CommandLauncherJob(u"kmenuedit"_s, {service->menuId()});
+            job->setDesktopName(u"org.kde.kmenuedit"_s);
+            job->start();
+        } else if (type == QLatin1String(appactions::CopyLauncher)) {
+            auto *data = new QMimeData;
+            data->setUrls({QUrl::fromLocalFile(service->entryPath())});
+            QGuiApplication::clipboard()->setMimeData(data);
+        }
     }
 
     /// Copy to…, Paste into, Rename and Duplicate are only

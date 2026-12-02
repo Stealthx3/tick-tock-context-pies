@@ -648,6 +648,36 @@ ungroup)
     checkmatch ungrouped-ungroup-dim '*"enabled"' "$(ungroupSlice)"
     ask Dismiss >/dev/null
     ;;
+app)
+    # The app-icon pie (atlas p. 70): ShowAppActions on an app's desktop file
+    # id opens six categories from its desktop entry. Open opens on a click,
+    # and its default, Open, launches the app on a second; the entry's own
+    # action (New Window) is inside Open.
+    mkdir -p "$XDG_DATA_HOME/applications"
+    printf '#!/bin/sh\necho "app $*" >>"%s/app-runs.log"\n' "$h" >"$h/tt-app.sh"
+    chmod +x "$h/tt-app.sh"
+    printf '[Desktop Entry]\nType=Application\nName=TT App\nGenericName=Test app\nIcon=applications-other\nExec=%s open\nActions=new-window;\nStartupNotify=false\n\n[Desktop Action new-window]\nName=New Window\nExec=%s new-window\n' \
+        "$h/tt-app.sh" "$h/tt-app.sh" >"$XDG_DATA_HOME/applications/tt-app.desktop"
+    kbuildsycoca6 --noincremental >>"$h/app.log" 2>&1
+    : >"$h/app-runs.log"
+    start_host
+    check opens true "$(ask ShowAppActions string:tt-app "int32:$X" "int32:$Y")"
+    checkmatch hub-names-the-app "TT App*" "$(prop Hub)"
+    check categories "Open|Pin|Info|Remove|Edit|More" "$(prop Slices)"
+    check zoom-key app "$(prop ZoomKey)"
+    checkmatch nothing-to-pin '*"id":"pin","label":"Pin","icon":"window-pin","enabled":false*' "$(prop MenuDocument)"
+    click Open
+    check open-holds-the-jump-list "Open|New Window" "$(prop Slices)"
+    click Open
+    waitfor "$h/app-runs.log" "app open"
+    check open-launched "app open" "$(grep -x 'app open' "$h/app-runs.log")"
+    check with-.desktop-too true "$(ask ShowAppActions string:tt-app.desktop "int32:$X" "int32:$Y")"
+    click Open
+    click "New Window"
+    waitfor "$h/app-runs.log" "app new-window"
+    check jump-list-action-ran "app new-window" "$(grep -x 'app new-window' "$h/app-runs.log")"
+    check no-such-app false "$(ask ShowAppActions string:tt-no-such-app "int32:$X" "int32:$Y")"
+    ;;
 context)
     # The Context slice (rule 1.5): ShowContextAt opens the context pie of
     # what is at a point, through KWin (which window) and the Qt bridge in

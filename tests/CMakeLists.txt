@@ -14,7 +14,7 @@ add_test(NAME tick-tock-context-pies.core.version COMMAND contextpies_core_versi
 if(NOT TARGET TickTock::PieEngineCore)
     find_package(TickTockPieEngine 0.1 QUIET)
 endif()
-foreach(_t translation windowpie filepie classiclist textpie linkpie)
+foreach(_t translation windowpie filepie classiclist textpie linkpie appiconpie)
     add_executable(contextpies_${_t}_test ${_t}_test.cpp)
     target_link_libraries(contextpies_${_t}_test PRIVATE TickTock::ContextPiesCore)
     if(TARGET TickTock::PieEngineCore)
@@ -78,7 +78,7 @@ if(TICKTOCK_BUILD_HOST AND KWIN_WAYLAND_EXECUTABLE AND TARGET KF6::StatusNotifie
     target_link_libraries(contextpies-fake-input PRIVATE Wayland::Client m)
     add_executable(contextpies-test-trayapp e2e/trayapp.cpp)
     target_link_libraries(contextpies-test-trayapp PRIVATE Qt6::Widgets Qt6::DBus Qt6::Qml Qt6::Quick KF6::StatusNotifierItem)
-    set(_cases tray menu files ungroup)
+    set(_cases tray menu files ungroup app)
     if(TARGET PW::LibTaskManager)
         list(APPEND _cases menubar) # the host reads app menus through LibTaskManager
     endif()
