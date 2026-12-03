@@ -209,9 +209,20 @@ The tests run only when the container has the render node (Lab finding below). P
   - `core.imagepie`: a web image, a gallery's image, a non-image menu, and an image link;
   - e2e `qtbridge`: the test app's image with a browser's image menu opens the eight categories with Remove dimmed; Organize, then Save Image As…, runs.
 
+## Files in KDE's file dialog (atlas pp. 65, 66; exit check 5.5): branch `m5-file-dialog`
+
+- **What was found:** checked in the lab, since the Dell is offline. QFileDialog under Plasma's theme is KDE's KFileWidget. Its item menu (KDirOperator) has Open With (KIO's `openwith`), Rename, Move to Trash and Properties, but no Copy. So it opened as the dynamic pie, not the file pie.
+- **The fix:** a file menu is now one with Copy, or Open With, and one of Rename, Move to Trash and Delete (`fileItemMenu()`). The dialog's file opens as the file pie, with the app's own Trash (pulled), Rename and Properties in place.
+- **Also fixed:** the bridge counted a tree's or table's selected cells, one per column, so one file in the dialog's detail view read "7 items" on the hub. It now counts rows, through the accessibility table interface, and names each by its first cell.
+- **Not covered:** a folder in the dialog opens as the file pie, not the folder pie. The dialog's menu has none of Dolphin's folder actions that mark a folder.
+- **Tests:**
+  - `core.filepie`: the dialog's menu, and that Open With alone is not a file menu;
+  - e2e `dialog` (new): a QFileDialog in the test app; its first file gets a right-click in-process and opens as the file pie, the hub naming the file.
+
 ## Hand checks for the next test sheet (the Dell is offline; the lab covers the rest)
 
 - **Alt mnemonics beside the menu-bar pie** (tick-tock-input's open point 18): apps that show mnemonics or focus their menu bar on Alt do so too. See whether that is acceptable.
+- **KDE's file dialog in a real app** (File > Open in Kate): a file's right-click opens the file pie.
 - **Real Dolphin:** the file pie's hollow ring over an icon; Shift+right-click opens Dolphin's own menu as the list; typing into the file pie opens the search with the file as the chip.
 - **The title bar on real KWin:** Shift+right-click opens the window pie as the list.
 - **The selection ring** around text selected in a real app (Kate, KWrite).

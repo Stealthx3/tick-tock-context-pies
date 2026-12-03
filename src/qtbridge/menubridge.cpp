@@ -117,9 +117,25 @@ Selection selectionOf(QWidget *widget)
         if (QAccessibleSelectionInterface *selection = iface->selectionInterface()) {
             Selection out;
             out.count = selection->selectedItemCount();
-            for (int i = 0; i < out.count && out.names.size() < MenuExport::maxSelectionNames; ++i) {
-                if (QAccessibleInterface *item = selection->selectedItem(i)) {
-                    out.names << item->text(QAccessible::Name);
+            // A tree or table (a file dialog's detail view) selects every
+            // cell of a row: count rows, and name each by its first cell.
+            QAccessibleTableInterface *table = iface->tableInterface();
+            if (table && table->columnCount() > 1 && table->selectedRowCount() > 0) {
+                out.count = table->selectedRowCount();
+                const QList<int> rows = table->selectedRows();
+                for (int row : rows) {
+                    if (out.names.size() >= MenuExport::maxSelectionNames) {
+                        break;
+                    }
+                    if (QAccessibleInterface *cell = table->cellAt(row, 0)) {
+                        out.names << cell->text(QAccessible::Name);
+                    }
+                }
+            } else {
+                for (int i = 0; i < out.count && out.names.size() < MenuExport::maxSelectionNames; ++i) {
+                    if (QAccessibleInterface *item = selection->selectedItem(i)) {
+                        out.names << item->text(QAccessible::Name);
+                    }
                 }
             }
             // The item the menu is for: the current one when it is selected

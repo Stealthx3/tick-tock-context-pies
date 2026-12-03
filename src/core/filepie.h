@@ -132,9 +132,10 @@ std::string builtinFor(const SourceItem &item);
 bool isWallpaperAction(const SourceItem &item);
 
 /// A file manager's context menu on files or a folder, read from the app (the
-/// Qt bridge exports Dolphin's): it has Copy and one of Rename, Move to trash
-/// and Delete. Then the file pie opens in its place (maintainer decision
-/// 2026-11-30), with appOnly set and the menu's items as the app's actions;
+/// Qt bridge exports Dolphin's), or a file dialog's (KDE's KDirOperator): it
+/// has Copy, or KIO's Open With (a file dialog's has no Copy), and one of
+/// Rename, Move to trash and Delete. Then the file pie opens in its place
+/// (maintainer decision 2026-11-30), with appOnly set and the menu's items as the app's actions;
 /// `folder` when it has Dolphin's folder actions (Open in new tab or window,
 /// Create New). Empty when the menu is anything else: the dynamic pie stays.
 std::optional<FileTarget> fileItemMenu(const SourceMenu &menu);

@@ -673,6 +673,26 @@ ungroup)
     checkmatch ungrouped-ungroup-dim '*"enabled"' "$(ungroupSlice)"
     ask Dismiss >/dev/null
     ;;
+dialog)
+    # A file in KDE's file dialog (atlas pp. 65, 66: "in a file manager, a
+    # dialog or on the Table"): QFileDialog under Plasma's theme is KDE's
+    # KFileWidget; its item menu, through the bridge, opens as the file pie.
+    mkdir -p "$h/dialog"
+    echo hello >"$h/dialog/a.txt"
+    start_host
+    : >"$h/dialog.log"
+    QT_QPA_PLATFORMTHEME=ticktock TICKTOCK_QPA_BASE_THEME=kde QT_PLUGIN_PATH="$TT_QTPLUGINS" QT_LOGGING_RULES="ticktock.qtbridge.info=true" \
+        "$TT_TRAYAPP" "$h/dialog.log" dialog "$h/dialog" >>"$h/app.log" 2>&1 &
+    waitfor "$h/dialog.log" "menu asked" 80
+    info "$(grep -E '^view|no view' "$h/dialog.log")"
+    i=0; while [ "$i" -lt 30 ] && [ "$(prop PieOpen)" != "boolean true" ]; do sleep 0.1; i=$((i + 1)); done
+    check dialog-menu-opens "boolean true" "$(prop PieOpen)"
+    info "dialog slices: $(prop SliceIds)"
+    check dialog-file-pie "Open|Share|Organize|Mark|Remove|Info|Edit|More" "$(prop Slices)"
+    # The hub names the file (one row selected, not one per column).
+    checkmatch dialog-hub-names-the-file '*"id":"file","label":"a.txt"*' "$(prop MenuDocument)"
+    ask Dismiss >/dev/null
+    ;;
 app)
     # The app-icon pie (atlas p. 70): ShowAppActions on an app's desktop file
     # id opens six categories from its desktop entry. Open opens on a click,
