@@ -20,6 +20,9 @@ target_link_libraries(tick_tock_contextpies_host
 add_executable(tick-tock-context-pies main.cpp pieinvoke.h)
 # The settings in ticktockrc (KConfigXT; decision 45/18 of 2026-12-01).
 kconfig_add_kcfg_files(tick-tock-context-pies contextmenusettings.kcfgc)
+# The schema, installed, so the Tick-Tock modules in System Settings can read
+# and write [ContextMenus] through it (tick-tock-themes docs/settings-conventions.md).
+install(FILES contextmenusettings.kcfg DESTINATION ${KDE_INSTALL_KCFGDIR})
 qt_add_resources(tick-tock-context-pies contextpieshost_qml
     PREFIX "/qt/qml/org/ticktock/contextpieshost"
     FILES ContextPieSurface.qml ContextPieSearch.qml)
