@@ -26,6 +26,7 @@
 #include <filepie.h>
 #include <appiconpie.h>
 #include <gamepie.h>
+#include <imagepie.h>
 #include <linkpie.h>
 #include <textpie.h>
 #include <windowpie.h>
@@ -972,6 +973,18 @@ private:
         if (const auto link = linkItemMenu(menu)) {
             qInfo("tick-tock-context-pies: a link menu: the link pie");
             return openDocument(QString::fromStdString(linkPieDocument(*link)), x, y, QLatin1String(zoomkeys::Link));
+        }
+        // An app's menu for an image it shows (a gallery, a chat, a web page)
+        // opens as the image pie (atlas p. 69, approved 2026-12-02): the file
+        // pie's eight categories. After the link pie: an image that is a link
+        // opens as the link pie.
+        if (const auto image = imageItemMenu(menu)) {
+            qInfo("tick-tock-context-pies: an image menu: the image pie");
+            std::optional<QRect> ring;
+            if (m_content && m_content->width() <= maxRingContent && m_content->height() <= maxRingContent) {
+                ring = m_content;
+            }
+            return openDocument(QString::fromStdString(imagePieDocument(*image)), x, y, QLatin1String(zoomkeys::Image), ring);
         }
         // A text widget's menu opens as the text-selection pie (atlas p. 67,
         // approved 2026-12-01), filled with the app's own actions; around
