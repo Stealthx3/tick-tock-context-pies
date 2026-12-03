@@ -39,6 +39,11 @@
 // org.ticktock.Table on org.kde.plasmashell (/org/ticktock/Table):
 // AddLauncher(s app) logs "launcher <app>". Logs "ready".
 //
+// contextpies-test-trayapp <log file> dialog <folder>: a file dialog on the
+// folder (QFileDialog; under Plasma's theme KDE's KFileWidget), whose first
+// file gets a right-click in-process once it shows. Logs "ready", the view
+// and item, and "menu asked".
+//
 // contextpies-test-trayapp <log file> home: a stand-in for tick-tock-home's
 // org.ticktock.Home (/Home): SummonAt(i x, i y) logs "summon <x> <y>",
 // Search(s text, i x, i y) logs "search <text> <x> <y>". Logs
@@ -66,7 +71,13 @@
 #include <QHash>
 #include <QMainWindow>
 #include <QMenu>
+#include <QAbstractItemView>
+#include <QFileDialog>
+#include <QItemSelectionModel>
+#include <QLabel>
+#include <QTimer>
 #include <QLineEdit>
+#include <QPixmap>
 #include <QTextBrowser>
 #include <QMenuBar>
 #include <QQmlApplicationEngine>
@@ -126,12 +137,45 @@ private:
     QStringList m_items;
 };
 
+// An image an app shows, with a browser's image menu: Open Image in New Tab,
+// Save Image As…, Copy Image. Logs "chose <objectName>" or "chose none".
+class ImageLabel : public QLabel
+{
+public:
+    explicit ImageLabel(QWidget *parent)
+        : QLabel(parent)
+    {
+        setObjectName(QStringLiteral("image"));
+        QPixmap pixmap(100, 60);
+        pixmap.fill(Qt::darkCyan);
+        setPixmap(pixmap);
+    }
+
+protected:
+    void contextMenuEvent(QContextMenuEvent *event) override
+    {
+        QMenu menu;
+        const auto add = [&](const char *label, const char *name) {
+            menu.addAction(QString::fromUtf8(label))->setObjectName(QString::fromLatin1(name));
+        };
+        add("Open Image in New Tab", "open-image");
+        add("Save Image As\xe2\x80\xa6", "save-image");
+        add("Copy Image", "copy-image");
+        QAction *chosen = menu.exec(event->globalPos());
+        QFile f(window()->property("logPath").toString());
+        if (f.open(QIODevice::Append)) {
+            f.write("chose " + (chosen ? chosen->objectName().toUtf8() : QByteArray("none")) + '\n');
+        }
+    }
+};
+
 class MenuWindow : public QWidget
 {
 public:
     explicit MenuWindow(QString logPath)
         : m_log(std::move(logPath))
     {
+        setProperty("logPath", m_log); // for the image's own menu (ImageLabel)
         setWindowTitle(QStringLiteral("TT Qt app"));
         resize(600, 400);
         // A focused field at a known place, for menus opened from the
@@ -154,6 +198,10 @@ public:
         browser->setOpenLinks(false);
         browser->setHtml(QStringLiteral("<p style=\"font-size:24pt\"><a href=\"https://ticktock.invalid/\">a link</a></p>"));
         browser->setGeometry(300, 290, 200, 70);
+        // An image with its own menu, as a browser or a chat shows one, for
+        // the image pie (atlas p. 69).
+        auto *image = new ImageLabel(this);
+        image->setGeometry(40, 200, 100, 60);
     }
     void log(const QByteArray &line) const
     {
@@ -282,6 +330,14 @@ public:
     }
 
 public Q_SLOTS:
+    bool ShowWidgetPie(const QString &app)
+    {
+        QFile f(m_log);
+        if (f.open(QIODevice::Append)) {
+            f.write("widgetpie " + app.toUtf8() + '\n');
+        }
+        return true;
+    }
     bool AddLauncher(const QString &app)
     {
         QFile f(m_log);
@@ -418,6 +474,57 @@ ApplicationWindow {
             f.write("ready\n");
         }
         return app.exec();
+    }
+    if (qstrcmp(argv[2], "dialog") == 0 && argc > 3) {
+        // A file dialog on the folder argv[3], as apps open one (QFileDialog;
+        // under Plasma's theme, KDE's KFileWidget). Once it shows, its first
+        // file is selected and its view gets a right-click there, in this
+        // process, so the item menu goes through the bridge as any other.
+        // Logs "ready" and "menu asked".
+        const QString logPath2 = logPath;
+        QFileDialog dialog(nullptr, QStringLiteral("TT Open"), QString::fromLocal8Bit(argv[3]));
+        // The theme's own dialog (KDE's) is a window of its own, so look in
+        // every window, until the folder has loaded (at most 10 s).
+        auto *poll = new QTimer(&dialog);
+        int tries = 0;
+        QObject::connect(poll, &QTimer::timeout, &dialog, [poll, &tries, logPath2] {
+            QFile f(logPath2);
+            f.open(QIODevice::Append);
+            const QWidgetList tops = QApplication::topLevelWidgets();
+            for (QWidget *top : tops) {
+                const QList<QAbstractItemView *> views = top->findChildren<QAbstractItemView *>();
+                for (QAbstractItemView *view : views) {
+                    // The folder's view, not the Places panel beside it.
+                    if (!view->isVisible() || !view->model() || view->model()->rowCount(view->rootIndex()) == 0
+                        || QByteArray(view->metaObject()->className()).contains("Places")) {
+                        continue;
+                    }
+                    const QModelIndex first = view->model()->index(0, 0, view->rootIndex());
+                    view->setFocus();
+                    view->setCurrentIndex(first);
+                    view->selectionModel()->select(first, QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+                    const QPoint at = view->visualRect(first).center();
+                    f.write("view " + QByteArray(view->metaObject()->className()) + " item " + first.data().toString().toUtf8() + '\n');
+                    f.flush();
+                    QCoreApplication::postEvent(view->viewport(),
+                                                new QContextMenuEvent(QContextMenuEvent::Mouse, at, view->viewport()->mapToGlobal(at)));
+                    f.write("menu asked\n");
+                    poll->stop();
+                    return;
+                }
+            }
+            if (++tries >= 20) {
+                f.write("no view\n");
+                poll->stop();
+            }
+        });
+        poll->start(500);
+        QFile f(logPath);
+        if (f.open(QIODevice::Append)) {
+            f.write("ready\n");
+        }
+        dialog.exec();
+        return 0;
     }
     if (qstrcmp(argv[2], "home") == 0) {
         FakeHome home(logPath);

@@ -198,6 +198,42 @@ The tests run only when the container has the render node (Lab finding below). P
   - `core.gamepie`: a full library menu and a Play-only one;
   - e2e `menu`: `ShowMenu` with the target kind `game` opens the eight categories.
 
+## The image pie inside apps (atlas p. 69, `docs/decisions.md` 23): branch `m5-image-pie`
+
+- **When:** an app's menu for an image it shows opens as this pie. Such a menu can copy or save the image: a browser's "Copy Image" and "Save Image As…", a gallery's, a chat's (`imageItemMenu()`, `src/core/imagepie.h`). An image file keeps opening as the file pie's image variant. Zoom key `image`, as for image files.
+- **The layout:** the file pie's eight categories, so a direction means the same on every image.
+  - Each is filled from the app's image actions (PLACEHOLDER: English words): Save image as… leads Organize, Copy image leads Edit (on the left, rule 2.31), and Open image leads Open.
+  - Share… is a child pie (decision 33). More holds the rest, A to Z.
+  - With nothing to delete (a web image), Remove stays dimmed in its slot. A gallery's Delete is pulled past the rim.
+- **Interpretation:** an image that is also a link (a browser's image link has both kinds of action) opens as the link pie, which the host checks first. The image actions then wait in the link pie's More. Recommended default: keep it so; the link is what a click on it follows.
+- **Tests:**
+  - `core.imagepie`: a web image, a gallery's image, a non-image menu, and an image link;
+  - e2e `qtbridge`: the test app's image with a browser's image menu opens the eight categories with Remove dimmed; Organize, then Save Image As…, runs.
+
+## Files in KDE's file dialog (atlas pp. 65, 66; exit check 5.5): branch `m5-file-dialog`
+
+- **What was found:** checked in the lab, since the Dell is offline. QFileDialog under Plasma's theme is KDE's KFileWidget. Its item menu (KDirOperator) has Open With (KIO's `openwith`), Rename, Move to Trash and Properties, but no Copy. So it opened as the dynamic pie, not the file pie.
+- **The fix:** a file menu is now one with Copy, or Open With, and one of Rename, Move to Trash and Delete (`fileItemMenu()`). The dialog's file opens as the file pie, with the app's own Trash (pulled), Rename and Properties in place.
+- **Also fixed:** the bridge counted a tree's or table's selected cells, one per column, so one file in the dialog's detail view read "7 items" on the hub. It now counts rows, through the accessibility table interface, and names each by its first cell.
+- **Not covered:** a folder in the dialog opens as the file pie, not the folder pie. The dialog's menu has none of Dolphin's folder actions that mark a folder.
+- **Tests:**
+  - `core.filepie`: the dialog's menu, and that Open With alone is not a file menu;
+  - e2e `dialog` (new): a QFileDialog in the test app; its first file gets a right-click in-process and opens as the file pie, the hub naming the file.
+
+## Hand checks for the next test sheet (the Dell is offline; the lab covers the rest)
+
+- **Alt mnemonics beside the menu-bar pie** (tick-tock-input's open point 18): apps that show mnemonics or focus their menu bar on Alt do so too. See whether that is acceptable.
+- **KDE's file dialog in a real app** (File > Open in Kate): a file's right-click opens the file pie.
+- **Real Dolphin:** the file pie's hollow ring over an icon; Shift+right-click opens Dolphin's own menu as the list; typing into the file pie opens the search with the file as the chip.
+- **The title bar on real KWin:** Shift+right-click opens the window pie as the list.
+- **The selection ring** around text selected in a real app (Kate, KWrite).
+
+## A Table launcher's pie: branch `m5-launcher-pie`
+
+- **The choice** (the maintainer's, relayed by tick-tock-table on 2026-12-03): a launcher's right-click opens the app-icon pie, with its widget pie reachable from More. This settles rule 2.39 against atlas p. 70 for launchers; the artbook should say so (for the integration session).
+- **`ShowLauncherActions(s app, i x, i y)`:** the app-icon pie plus More ▸ Widget actions (PLACEHOLDER label), which calls the Table's `ShowWidgetPie(app)`.
+- **Tests:** `core.appiconpie`; e2e `app` with a stand-in Table.
+
 ## Remembered zoom keys (tick-tock-pie-engine#10): branch `m5-zoom-keys`
 
 - Every summon passes a zoom key (`zoomkeys` in `src/core/filepie.h`, `zoomKeyFor()`): `file`, `folder`, `image`, `context` (the dynamic pie and tray menus) and `window` (the title bar's window pie). So each pie remembers its own size per device, and `ticktockrc` never fills with `file:<path>`-style entries.
@@ -529,6 +565,7 @@ Built from the earlier list: the themed list and its settings, keyboard-opened m
 - **tick-tock-shell (integration):** install tick-tock-home-search's `org.ticktock.homesearch` QML module beside this host, for typing into context pies.
 - *(Done: tick-tock-home-search#27's `Search(s text, i x, i y)` opens the search overlay with a query; Look up's Search uses it.)*
 - **tick-tock-home-search:** for the app-icon pie, call `ShowAppActions(app, x, y)` on an app slice's context trigger. Also a favorites call for Pin's Add to Favorites, for example `org.ticktock.Home SetFavorite(s app, b on)` and a way to read it.
+- **tick-tock-table:** call `ShowFileActionsAround(urls, x, y, w, h)` for the folder card's items, so the file pie is a ring around the icon (built, branch `m5-file-ring-around`). Agreed: its `AddLauncher(s app) → b` on `org.kde.plasmashell /org/ticktock/Table` (`org.ticktock.Table`) for Pin's Add to Table.
 - **tick-tock-table:** for the app-icon pie's Add to Table, a call that puts an app's launcher on the Table; and `ShowAppActions` for the Table's own launchers.
 - **A game library (none in release 1 yet):** for the game-tile pie, export a tile's menu over DBusMenu and call `ShowMenu(service, path, app, title, "game", x, y)`, with the tile's rectangle as `x-ticktock-target`.
 - **tick-tock-shell (session):** keep Plasma's kded `appmenu` module loaded. It owns `com.canonical.AppMenu.Registrar`, which makes Qt export menu bars, and `org.kde.kappmenu`, without which KWin reports no app menu. Enable tick-tock-input's `tick-tock-menubar-alt` script. The integration build needs plasma-workspace's LibTaskManager for the menu-bar pie (`libtaskmanager` headers on Ubuntu).

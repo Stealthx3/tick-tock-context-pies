@@ -43,6 +43,7 @@ inline constexpr const char *VersionSource = "app.version-source";
 inline constexpr const char *Uninstall = "app.uninstall"; ///< Pulled past the rim.
 inline constexpr const char *Edit = "app.edit";
 inline constexpr const char *CopyLauncher = "app.copy-launcher";
+inline constexpr const char *WidgetActions = "app.widget-actions"; ///< A Table launcher's widget pie; args.app as the caller wrote it.
 }
 
 /// One of the app's own actions, from its desktop entry's Actions.
@@ -68,6 +69,9 @@ struct AppTarget {
     bool canUninstall = false; ///< ... and to remove it.
     bool canEdit = false; ///< A menu editor (KMenuEdit).
     bool canCopyLauncher = true;
+    /// For a launcher on the Table: the app string the Table gave, or empty.
+    /// More then holds "Widget actions", which opens the launcher's widget pie.
+    std::string launcher;
 };
 
 /// The app-icon pie as six categories. The root is the hub.

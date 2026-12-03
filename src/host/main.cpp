@@ -26,6 +26,7 @@
 #include <filepie.h>
 #include <appiconpie.h>
 #include <gamepie.h>
+#include <imagepie.h>
 #include <linkpie.h>
 #include <textpie.h>
 #include <windowpie.h>
@@ -472,6 +473,20 @@ public Q_SLOTS:
     /// application…). False when no such app is installed.
     bool ShowAppActions(const QString &app, int x, int y)
     {
+        return openAppActions(app, x, y, {});
+    }
+
+    /// The same for a launcher on the Table (agreed with tick-tock-table):
+    /// More also holds "Widget actions", which asks the Table for the
+    /// launcher's widget pie with `app` unchanged.
+    bool ShowLauncherActions(const QString &app, int x, int y)
+    {
+        return openAppActions(app, x, y, app);
+    }
+
+private:
+    bool openAppActions(const QString &app, int x, int y, const QString &launcher)
+    {
         QString id = app;
         if (id.endsWith(u".desktop"_s)) {
             id.chop(8);
@@ -483,6 +498,7 @@ public Q_SLOTS:
         }
         AppTarget t;
         t.desktopId = id.toStdString();
+        t.launcher = launcher.toStdString();
         t.name = service->name().toStdString();
         t.description = service->genericName().toStdString();
         t.icon = service->icon().toStdString();
@@ -503,7 +519,24 @@ public Q_SLOTS:
         return openDocument(QString::fromStdString(appIconPieDocument(t)), x, y, QLatin1String(zoomkeys::App));
     }
 
+public Q_SLOTS:
+
     bool ShowFileActions(const QStringList &urls, int x, int y)
+    {
+        return openFileActions(urls, x, y, std::nullopt);
+    }
+    /// The same, for files whose icon is at (x, y, w, h) on screen (the
+    /// Table's folder card, agreed with tick-tock-table): a hollow ring
+    /// around the icon when it is at most 200 px each way (rule 2.32;
+    /// decision 35), else the full pie at its middle.
+    bool ShowFileActionsAround(const QStringList &urls, int x, int y, int w, int h)
+    {
+        const QRect icon(x, y, w, h);
+        return openFileActions(urls, x + w / 2, y + h / 2, icon);
+    }
+
+private:
+    bool openFileActions(const QStringList &urls, int x, int y, std::optional<QRect> icon)
     {
         QList<QUrl> list;
         for (const QString &u : urls) {
@@ -530,9 +563,14 @@ public Q_SLOTS:
         t.appActionType = own.actionType;
         m_files = std::move(files);
         m_nextTargetUrls = lines; // for typing into the pie: "Open with" (rule 2.48)
-        return openDocument(QString::fromStdString(filePieDocument(t)), x, y, QLatin1String(zoomKeyFor(t)));
+        std::optional<QRect> ring;
+        if (icon && icon->width() > 0 && icon->height() > 0 && icon->width() <= maxRingContent && icon->height() <= maxRingContent) {
+            ring = icon;
+        }
+        return openDocument(QString::fromStdString(filePieDocument(t)), x, y, QLatin1String(zoomKeyFor(t)), ring);
     }
 
+public Q_SLOTS:
     void Dismiss()
     {
         if (m_window) {
@@ -636,6 +674,15 @@ private:
     /// The app-icon pie's actions (appiconpie.h); args.app is the app.
     void runAppAction(const QString &type, const QVariantMap &args)
     {
+        // The launcher's widget pie is the Table's to open; no app needed.
+        if (type == QLatin1String(appactions::WidgetActions)) {
+            QDBusMessage m = QDBusMessage::createMethodCall(u"org.kde.plasmashell"_s, u"/org/ticktock/Table"_s, u"org.ticktock.Table"_s,
+                                                            u"ShowWidgetPie"_s);
+            m << args.value(u"app"_s).toString();
+            // After this pie has closed, so the widget pie is the newest.
+            QTimer::singleShot(0, this, [m] { QDBusConnection::sessionBus().asyncCall(m); });
+            return;
+        }
         const KService::Ptr service = KService::serviceByDesktopName(args.value(u"app"_s).toString());
         if (!service) {
             return;
@@ -990,6 +1037,18 @@ private:
         if (const auto link = linkItemMenu(menu)) {
             qInfo("tick-tock-context-pies: a link menu: the link pie");
             return openDocument(QString::fromStdString(linkPieDocument(*link)), x, y, QLatin1String(zoomkeys::Link));
+        }
+        // An app's menu for an image it shows (a gallery, a chat, a web page)
+        // opens as the image pie (atlas p. 69, approved 2026-12-02): the file
+        // pie's eight categories. After the link pie: an image that is a link
+        // opens as the link pie.
+        if (const auto image = imageItemMenu(menu)) {
+            qInfo("tick-tock-context-pies: an image menu: the image pie");
+            std::optional<QRect> ring;
+            if (m_content && m_content->width() <= maxRingContent && m_content->height() <= maxRingContent) {
+                ring = m_content;
+            }
+            return openDocument(QString::fromStdString(imagePieDocument(*image)), x, y, QLatin1String(zoomkeys::Image), ring);
         }
         // A text widget's menu opens as the text-selection pie (atlas p. 67,
         // approved 2026-12-01), filled with the app's own actions; around

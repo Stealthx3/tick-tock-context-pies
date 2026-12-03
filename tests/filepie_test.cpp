@@ -161,6 +161,26 @@ int main()
                          wallpaper, app("Zeta Tool"), app("Alpha Tool"), copyTo, moveTo, sep, app("Properties", "properties", "document-properties")};
     }
     {
+        // KDE's file dialog (KDirOperator), as the e2e case dialog reads it:
+        // Open With and Rename, no Copy. It opens as the file pie too.
+        SourceMenu dialog;
+        dialog.title = "TT Open";
+        dialog.actionType = "dbusmenu.event";
+        dialog.selection = {"a.txt"};
+        dialog.selectionCount = 1;
+        dialog.items = {app("Open With\xe2\x80\xa6", "openwith", "system-run"), app("Rename\xe2\x80\xa6", "renamefile", "edit-rename"),
+                        app("Move to Trash", {}, "user-trash"), app("Sorting"), app("Properties", "properties", "document-properties")};
+        const auto dt = fileItemMenu(dialog);
+        CHECK(dt && dt->appOnly && dt->title == "a.txt");
+        const Slice dp = filePie(*dt);
+        CHECK(dp.items[4].enabled && dp.items[4].items[0].id == "trash" && dp.items[4].items[0].control == "pull");
+        CHECK(engineAccepts(filePieDocument(*dt)));
+        // Open With alone (no Rename, Trash or Delete) is not a file menu.
+        SourceMenu openOnly;
+        openOnly.items = {app("Open With\xe2\x80\xa6", "openwith")};
+        CHECK(!fileItemMenu(openOnly));
+    }
+    {
         SourceMenu notFiles; // Dolphin's menu on the view's background
         notFiles.items = {app("Paste", "edit_paste"), app("Properties", "properties")};
         CHECK(!fileItemMenu(notFiles));

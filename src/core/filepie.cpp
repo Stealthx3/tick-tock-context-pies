@@ -169,10 +169,13 @@ const char *zoomKeyFor(const FileTarget &target)
 
 std::optional<FileTarget> fileItemMenu(const SourceMenu &menu)
 {
+    // A file manager's (Dolphin's: Copy) or a file dialog's (KDE's
+    // KDirOperator: KIO's Open With, no Copy) item menu, with something that
+    // changes the file.
     bool copy = false, change = false, folder = false;
     for (const auto &i : menu.items) {
         const std::string name = lower(i.name);
-        copy = copy || name == "edit_copy";
+        copy = copy || name == "edit_copy" || name == "openwith";
         change = change || name == "renamefile" || name == "movetotrash" || name == "deletefile";
         folder = folder || name == "open_in_new_tab" || name == "open_in_new_window" || name == "open_in_split_view"
             || (i.icon == "list-add" && !i.children.empty() && i.name.empty());

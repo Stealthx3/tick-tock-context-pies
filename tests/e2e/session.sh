@@ -309,6 +309,21 @@ qtbridge)
     checkmatch text-pie-copy-ran "dbusmenu.event *edit-copy*" "$(prop LastAction)"
     ask Dismiss >/dev/null
     sleep 0.8
+    # An image the app shows (atlas p. 69): the image at (40, 200), 100 x 60,
+    # has a browser's image menu; a right-click opens it as the image pie,
+    # the file pie's eight categories, Remove dimmed (nothing deletes it).
+    # Organize opens on a click; Save Image As…, its default, runs on a second.
+    before=$(grep -c chose "$h/qt.log")
+    "$TT_FAKE" move $((qx + 90)) $((qy + 230)) sleep 200 click right sleep 1500
+    check image-pie-opens "boolean true" "$(prop PieOpen)"
+    check image-pie-categories "Open|Share|Organize|Mark|Remove|Info|Edit|More" "$(prop Slices)"
+    check image-pie-zoom-key image "$(prop ZoomKey)"
+    checkmatch image-pie-remove-dimmed '*"id":"remove","label":"Remove","icon":"edit-delete","enabled":false*' "$(prop MenuDocument)"
+    click Organize
+    click "Save Image As…"
+    i=0; while [ "$i" -lt 30 ] && [ "$(grep -c chose "$h/qt.log")" = "$before" ]; do sleep 0.1; i=$((i + 1)); done
+    check image-pie-save-ran "chose save-image" "$(grep chose "$h/qt.log" | tail -n 1)"
+    sleep 0.5
     # A link (atlas p. 68): the app's text browser at (300, 290) shows "a
     # link" at 24 pt; a right-click on it opens QTextBrowser's own menu as the
     # link pie, five categories. Copy opens on a click, Copy Link Location
@@ -612,6 +627,19 @@ files)
     click Open
     waitfor "$h/files.log" "viewer note.txt"
     check viewer-ran "viewer note.txt" "$(grep viewer "$h/files.log")"
+    # On the Table's folder card (ShowFileActionsAround): a hollow ring around
+    # the file's icon, 64 x 64 at (600, 370), centred on it (rule 2.32); an
+    # icon over 200 px gets the full pie at its middle.
+    check around-opens true "$(ask ShowFileActionsAround "array:string:$url" int32:600 int32:370 int32:64 int32:64)"
+    check around-hollow-ring "boolean true" "$(prop PieHollow)"
+    check around-centred-on-the-icon "632,402" "$(prop PieCenter)"
+    ask Dismiss >/dev/null
+    sleep 0.5
+    check around-large-opens true "$(ask ShowFileActionsAround "array:string:$url" int32:400 int32:200 int32:400 int32:300)"
+    check around-large-full-pie "boolean false" "$(prop PieHollow)"
+    check around-large-at-its-middle "600,350" "$(prop PieCenter)"
+    ask Dismiss >/dev/null
+    sleep 0.5
     # Typing into the pie (rules 2.44, 2.48): tick-tock-home-search's overlay
     # takes its place, the file as the chip; Esc brings the pie back (rule
     # 2.49); the target's own actions come first, so "tt h" and Enter run the
@@ -658,6 +686,26 @@ ungroup)
     checkmatch ungrouped-ungroup-dim '*"enabled"' "$(ungroupSlice)"
     ask Dismiss >/dev/null
     ;;
+dialog)
+    # A file in KDE's file dialog (atlas pp. 65, 66: "in a file manager, a
+    # dialog or on the Table"): QFileDialog under Plasma's theme is KDE's
+    # KFileWidget; its item menu, through the bridge, opens as the file pie.
+    mkdir -p "$h/dialog"
+    echo hello >"$h/dialog/a.txt"
+    start_host
+    : >"$h/dialog.log"
+    QT_QPA_PLATFORMTHEME=ticktock TICKTOCK_QPA_BASE_THEME=kde QT_PLUGIN_PATH="$TT_QTPLUGINS" QT_LOGGING_RULES="ticktock.qtbridge.info=true" \
+        "$TT_TRAYAPP" "$h/dialog.log" dialog "$h/dialog" >>"$h/app.log" 2>&1 &
+    waitfor "$h/dialog.log" "menu asked" 80
+    info "$(grep -E '^view|no view' "$h/dialog.log")"
+    i=0; while [ "$i" -lt 30 ] && [ "$(prop PieOpen)" != "boolean true" ]; do sleep 0.1; i=$((i + 1)); done
+    check dialog-menu-opens "boolean true" "$(prop PieOpen)"
+    info "dialog slices: $(prop SliceIds)"
+    check dialog-file-pie "Open|Share|Organize|Mark|Remove|Info|Edit|More" "$(prop Slices)"
+    # The hub names the file (one row selected, not one per column).
+    checkmatch dialog-hub-names-the-file '*"id":"file","label":"a.txt"*' "$(prop MenuDocument)"
+    ask Dismiss >/dev/null
+    ;;
 app)
     # The app-icon pie (atlas p. 70): ShowAppActions on an app's desktop file
     # id opens six categories from its desktop entry. Open opens on a click,
@@ -698,6 +746,15 @@ app)
     click "Add to Table"
     waitfor "$h/table.log" "launcher tt-app"
     check add-to-table-reached-the-table "launcher tt-app" "$(grep launcher "$h/table.log")"
+    # A Table launcher: More ▸ Widget actions asks the Table for its widget
+    # pie, with the app string unchanged.
+    ask Dismiss >/dev/null; sleep 0.5
+    check launcher-opens true "$(ask ShowLauncherActions string:tt-app.desktop "int32:$X" "int32:$Y")"
+    click More
+    check more-holds-widget-actions "Widget actions" "$(prop Slices)"
+    click "Widget actions"
+    waitfor "$h/table.log" "widgetpie tt-app.desktop"
+    check widget-pie-asked "widgetpie tt-app.desktop" "$(grep widgetpie "$h/table.log")"
     ;;
 context)
     # The Context slice (rule 1.5): ShowContextAt opens the context pie of
