@@ -627,6 +627,19 @@ files)
     click Open
     waitfor "$h/files.log" "viewer note.txt"
     check viewer-ran "viewer note.txt" "$(grep viewer "$h/files.log")"
+    # On the Table's folder card (ShowFileActionsAround): a hollow ring around
+    # the file's icon, 64 x 64 at (600, 370), centred on it (rule 2.32); an
+    # icon over 200 px gets the full pie at its middle.
+    check around-opens true "$(ask ShowFileActionsAround "array:string:$url" int32:600 int32:370 int32:64 int32:64)"
+    check around-hollow-ring "boolean true" "$(prop PieHollow)"
+    check around-centred-on-the-icon "632,402" "$(prop PieCenter)"
+    ask Dismiss >/dev/null
+    sleep 0.5
+    check around-large-opens true "$(ask ShowFileActionsAround "array:string:$url" int32:400 int32:200 int32:400 int32:300)"
+    check around-large-full-pie "boolean false" "$(prop PieHollow)"
+    check around-large-at-its-middle "600,350" "$(prop PieCenter)"
+    ask Dismiss >/dev/null
+    sleep 0.5
     # Typing into the pie (rules 2.44, 2.48): tick-tock-home-search's overlay
     # takes its place, the file as the chip; Esc brings the pie back (rule
     # 2.49); the target's own actions come first, so "tt h" and Enter run the
