@@ -31,6 +31,13 @@ checkmatch() { # name pattern actual
     esac
 }
 info() { echo "info $*" >>"$r"; }
+# Write a ticktockrc key and send KConfig's change signal ourselves:
+# kwriteconfig6 --notify can lose it (tick-tock-timepiece#76).
+write_notify() { # group key value|--delete
+    g="$1"; k="$2"; shift 2
+    kwriteconfig6 --file ticktockrc --group "$g" --key "$k" "$@"
+    gdbus emit --session --object-path /ticktockrc --signal org.kde.kconfig.notify.ConfigChanged "{'$g': [b'$k']}"
+}
 waitfor() { # file line [tenths]
     i=0
     while [ "$i" -lt "${3:-50}" ]; do
@@ -130,6 +137,19 @@ menu)
     click Open
     waitfor "$h/tray.log" open
     check open-reached-the-app "open" "$(grep -x open "$h/tray.log")"
+    # The close motion (PieView.closeFinished): at standard speed twice slower
+    # the surface stays up after the pie closes, then goes.
+    sleep 1
+    write_notify Animation AllEffects slower
+    sleep 0.3
+    ask ShowMenu "string:$tray" "string:$menu" string:ticktock-test-tray "string:Test element" string:element "int32:$X" "int32:$Y" >/dev/null
+    sleep 1
+    ask Dismiss >/dev/null
+    check fold-pie-closed "boolean false" "$(prop PieOpen)"
+    check fold-surface-still-up "boolean true" "$(prop SurfaceClosing)"
+    sleep 2.5
+    check fold-surface-gone "boolean false" "$(prop SurfaceClosing)"
+    write_notify Animation AllEffects --delete
     # A game library's tile menu (target kind "game") opens as the game-tile
     # pie (atlas p. 71): eight categories; this menu's items fit none, so
     # they wait in More and the rest are dimmed in place.
@@ -142,15 +162,15 @@ menu)
     sleep 0.5
     # The shared animation speed (tick-tock-controls' AnimationSpeed, from
     # ticktockrc): standard is 1, slower 2; ControlsSpeed wins over it.
-    # Written with --notify, as the shell's settings page writes, so it
+    # Written and then announced, as the shell's settings page does, so it
     # applies to the running host.
     sleep 0.5
     for speed in "standard 1" "slower 2" "faster 0.5"; do
         set -- $speed
         if [ "$1" = faster ]; then
-            kwriteconfig6 --file ticktockrc --group Controls --key ControlsSpeed --notify faster
+            write_notify Controls ControlsSpeed faster
         else
-            kwriteconfig6 --file ticktockrc --group Animation --key AllEffects --notify "$1"
+            write_notify Animation AllEffects "$1"
         fi
         ask ShowMenu "string:$tray" "string:$menu" string:ticktock-test-tray "string:Test element" string:element "int32:$X" "int32:$Y" >/dev/null
         # The change arrives over D-Bus (KConfigWatcher), and the open pie's

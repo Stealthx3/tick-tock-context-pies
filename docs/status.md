@@ -252,6 +252,10 @@ The window pie and the fixed category slices name the artbook's icons (`tt-<key>
 - **Limits:** "target gone" is checked for local files and app menus; a closed window or a file deleted inside an app's menu is not noticed. A ringed pie comes back as a full pie.
 - e2e `context`: reopen runs the app's action; home closing tells the app "closed"; a deleted file returns false.
 
+## The close motion (tick-tock-pie-engine#57): branch `m5-close-motion`
+
+The host settles a close at once (the app's "closed", state) and keeps the surface, with no input, until `PieView.closeFinished`; a new pie replaces it right away. e2e `menu` (`fold-*`).
+
 ## Remembered zoom keys (tick-tock-pie-engine#10): branch `m5-zoom-keys`
 
 - Every summon passes a zoom key (`zoomkeys` in `src/core/filepie.h`, `zoomKeyFor()`): `file`, `folder`, `image`, `context` (the dynamic pie and tray menus) and `window` (the title bar's window pie). So each pie remembers its own size per device, and `ticktockrc` never fills with `file:<path>`-style entries.

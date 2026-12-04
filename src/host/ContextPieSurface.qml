@@ -24,6 +24,7 @@ Window {
         onActivated: (path, actionType, args) => win.host.run(path, actionType, args, false, false)
         onToggled: (path, checked, actionType, args) => win.host.run(path, actionType, args, true, checked)
         onClosed: win.host.pieClosed(win)
+        onCloseFinished: win.host.pieFolded(win)
         onHomeRequested: (x, y) => win.host.goHome(x, y)
     }
     // Typing into the pie opens tick-tock-home-search's search overlay in its
