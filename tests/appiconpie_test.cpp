@@ -78,6 +78,15 @@ int main()
     CHECK((ids(full.items[4]) == std::vector<std::string>{"copy-launcher", "edit"}));
     CHECK(engineAccepts(appIconPieDocument(all)));
 
+    // A Table launcher: More holds Widget actions, with the Table's own
+    // app string.
+    AppTarget launcher = kate();
+    launcher.launcher = "org.kde.kate.desktop";
+    const Slice l = appIconPie(launcher);
+    CHECK(l.items[5].enabled && (ids(l.items[5]) == std::vector<std::string>{"widget-actions"}));
+    CHECK(l.items[5].items[0].actionType == appactions::WidgetActions && l.items[5].items[0].actionArgs.at("app") == "org.kde.kate.desktop");
+    CHECK(engineAccepts(appIconPieDocument(launcher)));
+
     // An app with no name still names the hub (the engine wants it).
     AppTarget unnamed;
     unnamed.desktopId = "tt-tool";

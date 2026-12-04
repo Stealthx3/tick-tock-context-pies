@@ -83,7 +83,13 @@ Slice appIconPie(const AppTarget &t)
     if (t.canCopyLauncher) {
         items[4].push_back(leaf("copy-launcher", "Copy launcher", "edit-copy", appactions::CopyLauncher, t));
     }
-    // More: nothing of its own yet.
+    // More: a Table launcher's widget pie (the maintainer's choice, relayed
+    // by tick-tock-table: its right-click opens this pie, not the widget's).
+    if (!t.launcher.empty()) {
+        Slice w = leaf("widget-actions", "Widget actions", "configure", appactions::WidgetActions, t); // PLACEHOLDER label
+        w.actionArgs["app"] = t.launcher;
+        items[5].push_back(std::move(w));
+    }
 
     Slice root;
     root.id = "app";
