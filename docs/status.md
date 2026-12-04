@@ -238,7 +238,7 @@ The tests run only when the container has the render node (Lab finding below). P
 
 - Descriptors `window` and `window.move-to` installed; `[Layouts]` applied at each opening (`docs/window-pie.md`).
 - Interpretations: no fixed slices; an unknown entry is a gap rather than closing up; rule 2.40's fixed order is now the default only (for the artbook).
-- **Open:** whether the category pies with fixed slots (app-icon, and the file, folder, text, link, image and game pies, which are filled from app menus) count as static. Built: not editable.
+- **Category pies** (maintainer, 2026-12-04; branch `m5-category-layouts`): descriptors `file`, `folder`, `image`, `text`, `link`, `app`, `game`, their categories as items; `[Layouts]` applied at each opening. A moved category's default turns to its new direction (decision 3; interpretation). `image` covers image files and in-app images.
 - **tick-tock-windows:** the overview's window pie should pass the same `[Layouts]` entries to `windowPieDocument`.
 
 ## Remembered zoom keys (tick-tock-pie-engine#10): branch `m5-zoom-keys`

@@ -1,0 +1,59 @@
+{
+  "format": "org.ticktock.pie-descriptor",
+  "version": 1,
+  "id": "game",
+  "name": "Game tile",
+  "maxSlices": 8,
+  "items": [
+    {
+      "id": "play",
+      "label": "Play",
+      "icon": "media-playback-start"
+    },
+    {
+      "id": "details",
+      "label": "Details",
+      "icon": "documentinfo"
+    },
+    {
+      "id": "mark",
+      "label": "Mark",
+      "icon": "starred-symbolic"
+    },
+    {
+      "id": "controls",
+      "label": "Controls",
+      "icon": "input-gamepad"
+    },
+    {
+      "id": "remove",
+      "label": "Remove",
+      "icon": "edit-delete"
+    },
+    {
+      "id": "share",
+      "label": "Share",
+      "icon": "document-share"
+    },
+    {
+      "id": "manage",
+      "label": "Manage",
+      "icon": "folder"
+    },
+    {
+      "id": "more",
+      "label": "More",
+      "icon": "view-more-symbolic"
+    }
+  ],
+  "layout": [
+    "item:play",
+    "item:details",
+    "item:mark",
+    "item:controls",
+    "item:remove",
+    "item:share",
+    "item:manage",
+    "item:more"
+  ]
+}

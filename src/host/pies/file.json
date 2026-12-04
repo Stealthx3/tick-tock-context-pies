@@ -1,0 +1,59 @@
+{
+  "format": "org.ticktock.pie-descriptor",
+  "version": 1,
+  "id": "file",
+  "name": "File",
+  "maxSlices": 8,
+  "items": [
+    {
+      "id": "open",
+      "label": "Open",
+      "icon": "document-open"
+    },
+    {
+      "id": "share",
+      "label": "Share",
+      "icon": "document-share"
+    },
+    {
+      "id": "organize",
+      "label": "Organize",
+      "icon": "folder-move"
+    },
+    {
+      "id": "mark",
+      "label": "Mark",
+      "icon": "tag"
+    },
+    {
+      "id": "remove",
+      "label": "Remove",
+      "icon": "edit-delete"
+    },
+    {
+      "id": "info",
+      "label": "Info",
+      "icon": "documentinfo"
+    },
+    {
+      "id": "edit",
+      "label": "Edit",
+      "icon": "edit-copy"
+    },
+    {
+      "id": "more",
+      "label": "More",
+      "icon": "view-more-symbolic"
+    }
+  ],
+  "layout": [
+    "item:open",
+    "item:share",
+    "item:organize",
+    "item:mark",
+    "item:remove",
+    "item:info",
+    "item:edit",
+    "item:more"
+  ]
+}

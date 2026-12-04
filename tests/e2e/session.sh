@@ -741,6 +741,13 @@ app)
     click "New Window"
     waitfor "$h/app-runs.log" "app new-window"
     check jump-list-action-ran "app new-window" "$(grep -x 'app new-window' "$h/app-runs.log")"
+    # Categories arranged in System Settings (ticktockrc [Layouts] app).
+    ask Dismiss >/dev/null; sleep 0.5
+    kwriteconfig6 --file ticktockrc --group Layouts --key app item:info,item:open
+    ask ShowAppActions string:tt-app "int32:$X" "int32:$Y" >/dev/null
+    check arranged-app-pie "info|open" "$(prop SliceIds)"
+    ask Dismiss >/dev/null; sleep 0.5
+    kwriteconfig6 --file ticktockrc --group Layouts --key app --delete
     check no-such-app false "$(ask ShowAppActions string:tt-no-such-app "int32:$X" "int32:$Y")"
     # Pin ▸ Add to Table, once the Table offers it (tick-tock-table's
     # AddLauncher; here a stand-in on org.kde.plasmashell).

@@ -1,0 +1,47 @@
+{
+  "format": "org.ticktock.pie-descriptor",
+  "version": 1,
+  "id": "app",
+  "name": "App icon",
+  "maxSlices": 8,
+  "items": [
+    {
+      "id": "open",
+      "label": "Open",
+      "icon": "system-run"
+    },
+    {
+      "id": "pin",
+      "label": "Pin",
+      "icon": "window-pin"
+    },
+    {
+      "id": "info",
+      "label": "Info",
+      "icon": "documentinfo"
+    },
+    {
+      "id": "remove",
+      "label": "Remove",
+      "icon": "edit-delete"
+    },
+    {
+      "id": "edit",
+      "label": "Edit",
+      "icon": "document-edit"
+    },
+    {
+      "id": "more",
+      "label": "More",
+      "icon": "view-more-symbolic"
+    }
+  ],
+  "layout": [
+    "item:open",
+    "item:pin",
+    "item:info",
+    "item:remove",
+    "item:edit",
+    "item:more"
+  ]
+}
