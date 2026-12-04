@@ -42,6 +42,18 @@ WindowState editor()
 
 int main()
 {
+    {
+        // The arrangement from System Settings (pie-layouts.md): moved
+        // slices, an action from inside a category, a gap, an unknown entry.
+        const WindowLayout layout{{"item:close", "empty", "item:fullscreen", "item:nonsense", "item:move-to"}, {"item:ungroup", "item:all-desktops"}};
+        const Slice p = windowPie(editor(), layout);
+        CHECK((ids(p) == std::vector<std::string>{"close", "gap-1", "fullscreen", "gap-3", "move-to"}));
+        CHECK(!p.items[1].enabled && p.items[2].control == "flip" && p.items[0].items.size() == 2);
+        CHECK((ids(p.items[4]) == std::vector<std::string>{"ungroup", "all-desktops"}));
+        CHECK(engineAccepts(windowPieDocument(editor(), layout)));
+        // Nothing of the pie's own: the default.
+        CHECK(windowPie(editor(), WindowLayout{{"empty", "item:nonsense"}, {}}).items.size() == 8);
+    }
     const Slice pie = windowPie(editor());
     CHECK(pie.label == "notes.md" && pie.description == "Editor");
     CHECK((ids(pie) == std::vector<std::string>{"maximize", "keep-on-top", "tile-right", "move-to", "close", "minimize", "tile-left", "new-window"}));

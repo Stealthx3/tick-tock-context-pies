@@ -234,6 +234,13 @@ The tests run only when the container has the render node (Lab finding below). P
 - **`ShowLauncherActions(s app, i x, i y)`:** the app-icon pie plus More ▸ Widget actions (PLACEHOLDER label), which calls the Table's `ShowWidgetPie(app)`.
 - **Tests:** `core.appiconpie`; e2e `app` with a stand-in Table.
 
+## Editable window pie (maintainer, 2026-12-04): branch `m5-pie-layouts`
+
+- Descriptors `window` and `window.move-to` installed; `[Layouts]` applied at each opening (`docs/window-pie.md`).
+- Interpretations: no fixed slices; an unknown entry is a gap rather than closing up; rule 2.40's fixed order is now the default only (for the artbook).
+- **Open:** whether the category pies with fixed slots (app-icon, and the file, folder, text, link, image and game pies, which are filled from app menus) count as static. Built: not editable.
+- **tick-tock-windows:** the overview's window pie should pass the same `[Layouts]` entries to `windowPieDocument`.
+
 ## Remembered zoom keys (tick-tock-pie-engine#10): branch `m5-zoom-keys`
 
 - Every summon passes a zoom key (`zoomkeys` in `src/core/filepie.h`, `zoomKeyFor()`): `file`, `folder`, `image`, `context` (the dynamic pie and tray menus) and `window` (the title bar's window pie). So each pie remembers its own size per device, and `ticktockrc` never fills with `file:<path>`-style entries.

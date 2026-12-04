@@ -158,9 +158,69 @@ Slice windowPie(const WindowState &w)
     return root;
 }
 
-std::string windowPieDocument(const WindowState &state)
+namespace
 {
-    return toMenuDocument(windowPie(state));
+const Slice *findSlice(const std::vector<Slice> &slices, const std::string &id)
+{
+    for (const Slice &s : slices) {
+        if (s.id == id) {
+            return &s;
+        }
+    }
+    for (const Slice &s : slices) {
+        if (const Slice *inside = findSlice(s.items, id)) {
+            return inside;
+        }
+    }
+    return nullptr;
+}
+
+/// `level`'s slices in the layout's order, taken from `catalog`.
+void arrange(std::vector<Slice> &level, const std::vector<Slice> &catalog, const std::vector<std::string> &entries)
+{
+    if (entries.empty() || entries.size() > 8) {
+        return;
+    }
+    std::vector<Slice> out;
+    std::vector<std::string> used;
+    for (std::size_t i = 0; i < entries.size(); ++i) {
+        const Slice *s = entries[i].rfind("item:", 0) == 0 ? findSlice(catalog, entries[i].substr(5)) : nullptr;
+        if (s && std::find(used.begin(), used.end(), s->id) == used.end()) {
+            used.push_back(s->id);
+            out.push_back(*s);
+        } else {
+            // PLACEHOLDER for a gap until the engine can express one.
+            Slice gap;
+            gap.id = "gap-" + std::to_string(i);
+            gap.label = "Empty";
+            gap.enabled = false;
+            out.push_back(std::move(gap));
+        }
+    }
+    if (!used.empty()) {
+        level = std::move(out);
+    }
+}
+} // namespace
+
+Slice windowPie(const WindowState &state, const WindowLayout &layout)
+{
+    Slice root = windowPie(state);
+    // Move to… first, so the top level places the arranged one.
+    for (Slice &s : root.items) {
+        if (s.id == "move-to") {
+            const std::vector<Slice> own = s.items;
+            arrange(s.items, own, layout.moveTo);
+        }
+    }
+    const std::vector<Slice> catalog = root.items;
+    arrange(root.items, catalog, layout.window);
+    return root;
+}
+
+std::string windowPieDocument(const WindowState &state, const WindowLayout &layout)
+{
+    return toMenuDocument(windowPie(state, layout));
 }
 
 Slice menuBarPie(const SourceMenu &menuBar, TranslateOptions options)

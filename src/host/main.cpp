@@ -64,7 +64,9 @@
 #include <KIO/DeleteJob>
 #include <KIO/ApplicationLauncherJob>
 #include <KIO/OpenUrlJob>
+#include <KConfigGroup>
 #include <KService>
+#include <KSharedConfig>
 #include <KIO/Paste>
 #include <KIO/CommandLauncherJob>
 #include <KPropertiesDialog>
@@ -1463,9 +1465,27 @@ private:
             const QDBusPendingReply<bool> reply = *call;
             w.grouped = reply.isValid() && reply.value();
             call->deleteLater();
-            m_host->openDocument(QString::fromStdString(windowPieDocument(w)), qRound(x), qRound(y), QLatin1String(zoomkeys::Window), std::nullopt, list,
+            m_host->openDocument(QString::fromStdString(windowPieDocument(w, windowLayout())), qRound(x), qRound(y), QLatin1String(zoomkeys::Window), std::nullopt, list,
                                  list);
         });
+    }
+
+    /// The window pie's arrangement from System Settings, read at each
+    /// opening so a change applies to the next pie (ticktockrc [Layouts]).
+    static WindowLayout windowLayout()
+    {
+        const KSharedConfig::Ptr config = KSharedConfig::openConfig(u"ticktockrc"_s);
+        config->reparseConfiguration();
+        const KConfigGroup group = config->group(u"Layouts"_s);
+        const auto entries = [&group](const char *key) {
+            std::vector<std::string> out;
+            const QStringList list = group.readEntry(key, QStringList());
+            for (const QString &e : list) {
+                out.push_back(e.trimmed().toStdString());
+            }
+            return out;
+        };
+        return {entries("window"), entries("window.move-to")};
     }
 
     /// How long the window pie waits for Grouped before it opens without it.

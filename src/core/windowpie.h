@@ -100,8 +100,25 @@ struct WindowState {
 /// The window pie for this window. The root is the hub.
 Slice windowPie(const WindowState &state);
 
-/// Shorthand: toMenuDocument(windowPie(state)).
-std::string windowPieDocument(const WindowState &state);
+/// The arrangement from System Settings (tick-tock-themes
+/// docs/pie-layouts.md; ticktockrc [Layouts] "window" and "window.move-to"):
+/// "item:<id>" or "empty" per slot, clockwise from the top. An empty list
+/// keeps the default.
+struct WindowLayout {
+    std::vector<std::string> window;
+    std::vector<std::string> moveTo;
+};
+
+/// The window pie for this window, arranged as `layout` says. A slice keeps
+/// what it does and whether it can be done now; a category placed in the pie
+/// keeps its inside, and a single action from inside one may be placed on its
+/// own. "empty", an unknown entry or a repeat leaves a disabled slot, so the
+/// other slices keep their directions. A layout with none of the pie's own
+/// slices, or more than eight entries, is ignored.
+Slice windowPie(const WindowState &state, const WindowLayout &layout);
+
+/// Shorthand: toMenuDocument(windowPie(state, layout)).
+std::string windowPieDocument(const WindowState &state, const WindowLayout &layout = {});
 
 /// The menu-bar pie (rule 2.36): one slice per top-level menu in the app's
 /// order, each opening as a node; the menus inside are translated like any

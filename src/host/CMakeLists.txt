@@ -23,6 +23,8 @@ kconfig_add_kcfg_files(tick-tock-context-pies contextmenusettings.kcfgc)
 # The schema, installed, so the Tick-Tock modules in System Settings can read
 # and write [ContextMenus] through it (tick-tock-themes docs/settings-conventions.md).
 install(FILES contextmenusettings.kcfg DESTINATION ${KDE_INSTALL_KCFGDIR})
+# The fixed pies System Settings may arrange (tick-tock-themes docs/pie-layouts.md).
+install(FILES pies/window.json pies/window.move-to.json DESTINATION ${KDE_INSTALL_DATADIR}/tick-tock/pies)
 qt_add_resources(tick-tock-context-pies contextpieshost_qml
     PREFIX "/qt/qml/org/ticktock/contextpieshost"
     FILES ContextPieSurface.qml ContextPieSearch.qml)
