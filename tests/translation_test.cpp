@@ -102,7 +102,7 @@ void trayPie()
     // Four slices at 12, 3, 6 and 9: Quit takes the bottom (rule 2.29).
     CHECK((ids(root) == std::vector<std::string>{"action:open-folder", "action:pause-sync", "action:quit", "action:settings"}));
     const Slice *quit = find(root, "action:quit");
-    CHECK(quit && quit->control == "pull" && quit->icon == "application-exit");
+    CHECK(quit && quit->control == "pull" && quit->icon == "tt-quit");
     CHECK(quit && quit->actionType == "dbusmenu.event" && quit->actionArgs.at("ref") == "104" && quit->actionArgs.at("service") == ":1.42");
     const Slice *pause = find(root, "action:pause-sync");
     CHECK(pause && pause->control == "flip" && !pause->checked);
@@ -126,7 +126,7 @@ void anchoredVerbs()
     // top, destructive at the bottom, Copy and Paste on the slot nearest 9
     // and 3 o'clock (rule 2.31); Rename and Info fill the rest in order.
     CHECK((ids(root) == std::vector<std::string>{"action:open", "action:edit-paste", "action:rename", "action:move-to-trash", "action:copy", "action:info"}));
-    CHECK(root.items[1].icon == "edit-paste" && root.items[4].icon == "edit-copy");
+    CHECK(root.items[1].icon == "edit-paste" && root.items[4].icon == "tt-copy");
     CHECK(root.items[3].control == "pull");
 
     // Eight slices: exactly 3 and 9 o'clock.

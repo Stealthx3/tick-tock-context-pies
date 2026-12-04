@@ -155,7 +155,7 @@ Slice textPie(const TextTarget &t)
         Slice search;
         search.id = "search";
         search.label = "Search";
-        search.icon = "edit-find";
+        search.icon = "tt-search";
         search.actionType = TextSearchAction;
         search.actionArgs = {{"text", t.selectedText}};
         auto &lookUp = items[std::size_t(TextCategory::LookUp)];
@@ -182,7 +182,7 @@ Slice textPie(const TextTarget &t)
         if (c == std::size_t(TextCategory::Share)) {
             // Share… (decision 33): one slice opening a child pie of the
             // share targets, its first in line with the category.
-            std::optional<Slice> share = group("share-targets", "Share\xe2\x80\xa6", "document-share", std::move(list), direction);
+            std::optional<Slice> share = group("share-targets", "Share\xe2\x80\xa6", "tt-share", std::move(list), direction);
             list.clear();
             if (share) {
                 list.push_back(std::move(*share));

@@ -552,13 +552,13 @@ std::string verbIcon(Role role, const SourceItem &item)
 {
     switch (role) {
     case Role::Copy:
-        return "edit-copy";
+        return "tt-copy";
     case Role::Cut:
         return "edit-cut";
     case Role::Paste:
         return "edit-paste";
     case Role::Destructive:
-        return isQuit(item) ? "application-exit" : "edit-delete";
+        return isQuit(item) ? "tt-quit" : "tt-delete";
     default:
         return {};
     }

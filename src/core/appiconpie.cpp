@@ -65,14 +65,14 @@ Slice appIconPie(const AppTarget &t)
     }
     // Info: Info, Version and source.
     if (t.canInfo) {
-        items[2].push_back(leaf("info", "Info", "documentinfo", appactions::Info, t));
+        items[2].push_back(leaf("info", "Info", "tt-info", appactions::Info, t));
     }
     if (t.canVersionSource) {
         items[2].push_back(leaf("version-source", "Version and source", "plasmadiscover", appactions::VersionSource, t));
     }
     // Remove: Uninstall…, pulled past the rim (rules 2.14, 2.29).
     if (t.canUninstall) {
-        Slice u = leaf("uninstall", "Uninstall\xe2\x80\xa6", "edit-delete", appactions::Uninstall, t);
+        Slice u = leaf("uninstall", "Uninstall\xe2\x80\xa6", "tt-uninstall", appactions::Uninstall, t);
         u.control = "pull";
         items[3].push_back(std::move(u));
     }
