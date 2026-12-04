@@ -30,7 +30,7 @@ Item {
         contextPie.focusInput()
     }
 
-    Component.onCompleted: contextPie.isSearchKey = (text, modifiers) => search.isSearchKey(text, modifiers)
+    Component.onCompleted: contextPie.isSearchKey = (text, modifiers) => root.host.typeToSearch() && search.isSearchKey(text, modifiers)
 
     Connections {
         target: root.contextPie
