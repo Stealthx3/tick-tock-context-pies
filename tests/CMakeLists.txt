@@ -100,7 +100,7 @@ if(TICKTOCK_BUILD_HOST AND KWIN_WAYLAND_EXECUTABLE AND TARGET KF6::StatusNotifie
                 $<TARGET_FILE:tick-tock-context-pies> "${_qml_path}"
                 $<TARGET_FILE:contextpies-fake-input> $<TARGET_FILE:contextpies-test-trayapp>
                 "${CMAKE_CURRENT_SOURCE_DIR}/e2e")
-        set_tests_properties(tick-tock-context-pies.e2e.${_case} PROPERTIES LABELS e2e TIMEOUT 180
+        set_tests_properties(tick-tock-context-pies.e2e.${_case} PROPERTIES LABELS e2e TIMEOUT 180 SKIP_RETURN_CODE 77
             ENVIRONMENT "TICKTOCK_INPUT_MATRIX=${TICKTOCK_INPUT_MATRIX};TICKTOCK_KWIN_PLUGINS=${_kwin_plugins};TICKTOCK_QT_PLUGINS=${_qt_plugins}")
     endforeach()
 elseif(TICKTOCK_BUILD_HOST)

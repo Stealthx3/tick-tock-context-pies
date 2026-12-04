@@ -82,6 +82,12 @@ if [ -s "$home/result" ] && ! grep -q '^check .* FAIL' "$home/result" && grep -q
     echo "ok: $CASE"
     exit 0
 fi
+# KIO's file actions need FUSE (the file case); without it (CI containers) the
+# case is skipped, not failed.
+if [ "$CASE" = files ] && grep -q 'fuse init failed' "$home/app.log" "$home/kwin.log" 2>/dev/null; then
+    echo "skip: $CASE: no FUSE here"
+    exit 77
+fi
 echo "--- app"; tail -n 30 "$home/app.log" 2>/dev/null
 echo "--- kwin"; grep -v '^dbus-daemon' "$home/kwin.log" | tail -n 15
 exit 1
