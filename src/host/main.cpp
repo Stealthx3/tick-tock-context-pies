@@ -193,6 +193,14 @@ public:
         QDBusConnection::sessionBus().asyncCall(m);
     }
     // ---- Typing into the pie (ContextPieSearch.qml, rules 2.44 to 2.48) ----
+    /// Typing into a pie searches unless turned off: the shell's shared key,
+    /// ticktockrc [Home] TypeToSearch (default on), read at each key.
+    Q_INVOKABLE bool typeToSearch() const
+    {
+        const KSharedConfig::Ptr config = KSharedConfig::openConfig(u"ticktockrc"_s);
+        config->reparseConfiguration();
+        return config->group(u"Home"_s).readEntry("TypeToSearch", true);
+    }
     /// The chip: the pie's hub, its root's label.
     Q_INVOKABLE QString targetLabel() const
     {

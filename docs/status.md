@@ -146,6 +146,7 @@ The tests run only when the container has the render node (Lab finding below). P
   - Esc brings the pie back, still open;
   - typing "tt h" and Enter runs the service menu's TT Hello (the target's own action), and the pie closes.
   - `tests/e2e/lab-deps.sh` now also builds tick-tock-home-search's renderer (`TICKTOCK_HOMESEARCH_QML_DIR`).
+- **Turned off** by the shared key `ticktockrc` `[Home] TypeToSearch` (default on; tick-tock-home-search#34), read at each key; e2e `files`.
 - **Not yet:** for Dolphin's file pie (over the bridge), the bridge sends file names, not URLs, so "Open with" shows only for `ShowFileActions`.
 
 ## The Context slice and the hub to home (rules 1.4, 1.5): branch `m5-show-context-at`

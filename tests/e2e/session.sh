@@ -664,6 +664,15 @@ files)
     i=0; while [ "$i" -lt 30 ] && [ "$(grep -c hello "$h/files.log")" = "$before" ]; do sleep 0.1; i=$((i + 1)); done
     check search-runs-the-targets-action "$((before + 1))" "$(grep -c hello "$h/files.log")"
     check search-closed-the-pie "boolean false" "$(prop PieOpen)"
+    # Turned off (ticktockrc [Home] TypeToSearch): typing stays with the pie.
+    kwriteconfig6 --file ticktockrc --group Home --key TypeToSearch false
+    ask ShowFileActions "array:string:$url" "int32:$X" "int32:$Y" >/dev/null
+    sleep 0.5
+    "$TT_FAKE" key 20 sleep 600
+    check type-to-search-off "boolean false" "$(prop SearchActive)"
+    ask Dismiss >/dev/null
+    kwriteconfig6 --file ticktockrc --group Home --key TypeToSearch --delete
+    sleep 0.5
     ;;
 ungroup)
     # The window pie's Ungroup asks tick-tock-windows' Grouped(s) → b (here a
