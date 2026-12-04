@@ -100,7 +100,7 @@ tray)
     start_tray first
     check opens "true" "$(ask ShowTrayMenu "string:$tray" string:/StatusNotifierItem "int32:$X" "int32:$Y")"
     check open "boolean true" "$(prop PieOpen)"
-    checkmatch tray-idle-hub "0 on · Click to flip*" "$(prop Hub)"
+    checkmatch tray-idle-hub "Test tray*" "$(prop Hub)"
     checkmatch tray-target "Test tray*" "$(target)"
     aimed_hub tray-aimed-hub "Open"
     first=$(prop SliceAngles)
@@ -142,7 +142,7 @@ menu)
         string:org.kde.StatusNotifierItem string:Menu 2>/dev/null | sed 's/^ *variant *//; s/^ *object path *//; s/^ *//; s/ *$//')
     info "menu path $menu"
     check opens "true" "$(ask ShowMenu "string:$tray" "string:$menu" string:ticktock-test-tray "string:Test element" string:element "int32:$X" "int32:$Y")"
-    checkmatch menu-idle-hub "0 on · Click to flip*" "$(prop Hub)"
+    checkmatch menu-idle-hub "Test element*" "$(prop Hub)"
     checkmatch menu-target "Test element*" "$(target)"
     aimed_hub menu-aimed-hub "Open"
     check zoom-key context "$(prop ZoomKey)" # its own remembered zoom (pie-engine docs/zoom.md)
@@ -215,9 +215,13 @@ quickbridge)
     "$TT_FAKE" move "$px" "$py" sleep 200 click right sleep 1500
     check quick-menu-asked "menu" "$(grep -x menu "$h/quick.log" | tail -n 1)"
     check quick-opens "boolean true" "$(prop PieOpen)"
-    checkmatch quick-idle-hub "Home*" "$(prop Hub)"
+    checkmatch quick-idle-hub "TT Quick app*" "$(prop Hub)"
     checkmatch quick-target "TT Quick app*" "$(target)"
     aimed_hub quick-aimed-hub "Open"
+    # Back into the hub, having left it: now it leads home (rule 1.5).
+    c=$(prop PieCenter)
+    "$TT_FAKE" move "$(px "$c")" "$(py "$c")" sleep 400
+    checkmatch quick-returned-hub-is-home "Home*" "$(prop Hub)"
     checkmatch quick-slices "*action:open*" "$(prop SliceIds)"
     checkmatch quick-quit-is-pulled '*"id":"action:quit"*"control":{"type":"pull"}*' "$(prop MenuDocument)"
     check quick-at-the-pointer "$px,$py" "$(prop PieCenter)"
@@ -255,7 +259,7 @@ qtbridge)
     "$TT_FAKE" move "$px" "$py" sleep 200 click right sleep 1200
     check opens "boolean true" "$(prop PieOpen)"
     check a-pie-not-the-list "boolean false" "$(prop ListForm)"
-    checkmatch idle-hub "Home*" "$(prop Hub)"
+    checkmatch idle-hub "TT Qt app*" "$(prop Hub)"
     checkmatch target-is-the-window "TT Qt app*" "$(target)"
     first=$(prop SliceAngles)
     info "slices: $(prop Slices) / $first"
@@ -573,7 +577,7 @@ titlebar)
     # A right-click on the title bar (rule 2.40): just below the frame's top edge.
     "$TT_FAKE" move "$tx" "$ty" sleep 200 click right sleep 800
     check opens-on-right-click "boolean true" "$(prop PieOpen)"
-    checkmatch idle-hub "Home*" "$(prop Hub)"
+    checkmatch idle-hub "TT Window*" "$(prop Hub)"
     checkmatch target-is-the-window "TT Window*" "$(target)"
     aimed_hub aimed-hub "Close"
     check window-pie "maximize|keep-on-top|tile-right|move-to|close|minimize|tile-left|new-window" "$(prop SliceIds)"
