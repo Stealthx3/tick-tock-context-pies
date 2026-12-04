@@ -1,0 +1,41 @@
+{
+  "format": "org.ticktock.pie-descriptor",
+  "version": 1,
+  "id": "link",
+  "name": "Link",
+  "maxSlices": 8,
+  "items": [
+    {
+      "id": "open",
+      "label": "Open",
+      "icon": "quickopen"
+    },
+    {
+      "id": "share",
+      "label": "Share",
+      "icon": "document-share"
+    },
+    {
+      "id": "save",
+      "label": "Save",
+      "icon": "document-save-as"
+    },
+    {
+      "id": "more",
+      "label": "More",
+      "icon": "view-more-symbolic"
+    },
+    {
+      "id": "copy",
+      "label": "Copy",
+      "icon": "edit-copy"
+    }
+  ],
+  "layout": [
+    "item:open",
+    "item:share",
+    "item:save",
+    "item:more",
+    "item:copy"
+  ]
+}

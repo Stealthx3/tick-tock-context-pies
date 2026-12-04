@@ -1,0 +1,59 @@
+{
+  "format": "org.ticktock.pie-descriptor",
+  "version": 1,
+  "id": "text",
+  "name": "Text selection",
+  "maxSlices": 8,
+  "items": [
+    {
+      "id": "look-up",
+      "label": "Look up",
+      "icon": "edit-find"
+    },
+    {
+      "id": "share",
+      "label": "Share",
+      "icon": "document-share"
+    },
+    {
+      "id": "paste",
+      "label": "Paste",
+      "icon": "edit-paste"
+    },
+    {
+      "id": "format",
+      "label": "Format",
+      "icon": "format-text-bold"
+    },
+    {
+      "id": "cut",
+      "label": "Cut",
+      "icon": "edit-cut"
+    },
+    {
+      "id": "select",
+      "label": "Select",
+      "icon": "edit-select-all"
+    },
+    {
+      "id": "copy",
+      "label": "Copy",
+      "icon": "edit-copy"
+    },
+    {
+      "id": "more",
+      "label": "More",
+      "icon": "view-more-symbolic"
+    }
+  ],
+  "layout": [
+    "item:look-up",
+    "item:share",
+    "item:paste",
+    "item:format",
+    "item:cut",
+    "item:select",
+    "item:copy",
+    "item:more"
+  ]
+}

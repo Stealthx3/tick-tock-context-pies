@@ -13,6 +13,7 @@ add_library(tick_tock_contextpies_core STATIC
     appiconpie.cpp appiconpie.h
     gamepie.cpp gamepie.h
     imagepie.cpp imagepie.h
+    layout.cpp layout.h
     classiclist.cpp classiclist.h
 )
 add_library(TickTock::ContextPiesCore ALIAS tick_tock_contextpies_core)
@@ -39,6 +40,7 @@ install(FILES
     appiconpie.h
     gamepie.h
     imagepie.h
+    layout.h
     classiclist.h
     "${CMAKE_CURRENT_BINARY_DIR}/ticktock_contextpies_version.h"
     DESTINATION "${KDE_INSTALL_INCLUDEDIR}/TickTock/ContextPies"

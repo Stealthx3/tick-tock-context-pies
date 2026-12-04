@@ -27,6 +27,7 @@
 #include <appiconpie.h>
 #include <gamepie.h>
 #include <imagepie.h>
+#include <layout.h>
 #include <linkpie.h>
 #include <textpie.h>
 #include <windowpie.h>
@@ -87,6 +88,31 @@
 
 using namespace Qt::StringLiterals;
 using namespace ticktock::contextpies;
+
+namespace
+{
+/// A fixed pie's arrangement (ticktockrc [Layouts] <pie id>), read at each
+/// opening so a change in System Settings applies to the next pie.
+std::vector<std::string> layoutEntries(const char *id)
+{
+    const KSharedConfig::Ptr config = KSharedConfig::openConfig(u"ticktockrc"_s);
+    config->reparseConfiguration();
+    std::vector<std::string> out;
+    const QStringList list = config->group(u"Layouts"_s).readEntry(id, QStringList());
+    for (const QString &e : list) {
+        out.push_back(e.trimmed().toStdString());
+    }
+    return out;
+}
+
+/// A category pie's document, its categories arranged as `id` says.
+QString arrangedDocument(Slice pie, const char *id)
+{
+    const std::vector<Slice> catalog = pie.items;
+    arrangeSlices(pie.items, catalog, layoutEntries(id));
+    return QString::fromStdString(toMenuDocument(pie));
+}
+} // namespace
 
 class ContextPieHost : public QObject, protected QDBusContext
 {
@@ -518,7 +544,7 @@ private:
         t.canVersionSource = discover;
         t.canUninstall = discover;
         t.canEdit = KService::serviceByDesktopName(u"org.kde.kmenuedit"_s) != nullptr;
-        return openDocument(QString::fromStdString(appIconPieDocument(t)), x, y, QLatin1String(zoomkeys::App));
+        return openDocument(arrangedDocument(appIconPie(t), zoomkeys::App), x, y, QLatin1String(zoomkeys::App));
     }
 
 public Q_SLOTS:
@@ -569,7 +595,7 @@ private:
         if (icon && icon->width() > 0 && icon->height() > 0 && icon->width() <= maxRingContent && icon->height() <= maxRingContent) {
             ring = icon;
         }
-        return openDocument(QString::fromStdString(filePieDocument(t)), x, y, QLatin1String(zoomKeyFor(t)), ring);
+        return openDocument(arrangedDocument(filePie(t), zoomKeyFor(t)), x, y, QLatin1String(zoomKeyFor(t)), ring);
     }
 
 public Q_SLOTS:
@@ -1019,7 +1045,7 @@ private:
             if (m_content && m_content->width() <= maxRingContent && m_content->height() <= maxRingContent) {
                 ring = m_content;
             }
-            return openDocument(QString::fromStdString(filePieDocument(*files)), x, y, QLatin1String(zoomKeyFor(*files)), ring);
+            return openDocument(arrangedDocument(filePie(*files), zoomKeyFor(*files)), x, y, QLatin1String(zoomKeyFor(*files)), ring);
         }
         // A game library's tile menu (ShowMenu's target kind "game") opens as
         // the game-tile pie (atlas p. 71, approved 2026-12-02), a hollow ring
@@ -1030,7 +1056,7 @@ private:
             if (m_content && m_content->width() <= maxRingContent && m_content->height() <= maxRingContent) {
                 ring = m_content;
             }
-            return openDocument(QString::fromStdString(gamePieDocument(gameTarget(menu))), x, y, QLatin1String(zoomkeys::Game), ring);
+            return openDocument(arrangedDocument(gamePie(gameTarget(menu)), zoomkeys::Game), x, y, QLatin1String(zoomkeys::Game), ring);
         }
         // A menu for a link opens as the link pie (atlas p. 68, approved
         // 2026-12-01): its own kind of target, five categories. It comes
@@ -1038,7 +1064,7 @@ private:
         // text actions too.
         if (const auto link = linkItemMenu(menu)) {
             qInfo("tick-tock-context-pies: a link menu: the link pie");
-            return openDocument(QString::fromStdString(linkPieDocument(*link)), x, y, QLatin1String(zoomkeys::Link));
+            return openDocument(arrangedDocument(linkPie(*link), zoomkeys::Link), x, y, QLatin1String(zoomkeys::Link));
         }
         // An app's menu for an image it shows (a gallery, a chat, a web page)
         // opens as the image pie (atlas p. 69, approved 2026-12-02): the file
@@ -1050,7 +1076,7 @@ private:
             if (m_content && m_content->width() <= maxRingContent && m_content->height() <= maxRingContent) {
                 ring = m_content;
             }
-            return openDocument(QString::fromStdString(imagePieDocument(*image)), x, y, QLatin1String(zoomkeys::Image), ring);
+            return openDocument(arrangedDocument(imagePie(*image), zoomkeys::Image), x, y, QLatin1String(zoomkeys::Image), ring);
         }
         // A text widget's menu opens as the text-selection pie (atlas p. 67,
         // approved 2026-12-01), filled with the app's own actions; around
@@ -1061,7 +1087,7 @@ private:
             if (m_content && m_content->width() <= maxRingContent && m_content->height() <= maxRingContent) {
                 ring = m_content;
             }
-            return openDocument(QString::fromStdString(textPieDocument(*text)), x, y, QLatin1String(zoomkeys::Text), ring);
+            return openDocument(arrangedDocument(textPie(*text), zoomkeys::Text), x, y, QLatin1String(zoomkeys::Text), ring);
         }
         // Slot memory (rule 2.30), shared with other processes under a lock.
         QString document;
@@ -1470,22 +1496,10 @@ private:
         });
     }
 
-    /// The window pie's arrangement from System Settings, read at each
-    /// opening so a change applies to the next pie (ticktockrc [Layouts]).
+    /// The window pie's arrangement from System Settings.
     static WindowLayout windowLayout()
     {
-        const KSharedConfig::Ptr config = KSharedConfig::openConfig(u"ticktockrc"_s);
-        config->reparseConfiguration();
-        const KConfigGroup group = config->group(u"Layouts"_s);
-        const auto entries = [&group](const char *key) {
-            std::vector<std::string> out;
-            const QStringList list = group.readEntry(key, QStringList());
-            for (const QString &e : list) {
-                out.push_back(e.trimmed().toStdString());
-            }
-            return out;
-        };
-        return {entries("window"), entries("window.move-to")};
+        return {layoutEntries("window"), layoutEntries("window.move-to")};
     }
 
     /// How long the window pie waits for Grouped before it opens without it.
