@@ -1,22 +1,22 @@
 # Artbook walk: context pies (release plan 7.5)
 
-2026-12-04. Plates `cp-*` (mockups v2) against this project's menu documents, rendered in Ember with tick-tock-themes' `render-state` (themes#66 branch, in the lab, offscreen, 600 × 600). A written rule wins over a plate. Rendered: file pie, folder background menu, window pie. The other plates are judged from the rules, code and tests, not seen side by side. The game-tile render failed to produce a picture.
+2026-12-04. Plates `cp-*` (mockups v2) against this project's menu documents, rendered in Ember with tick-tock-themes' `render-state` (themes main, in the lab, offscreen, 600 × 600). A written rule wins over a plate. The tool draws no hollow ring and no list form, so those two were not rendered as such.
 
 ## Plates
 
-| Plate | Result |
-|---|---|
-| cp-translate | Differs, by decision: the file pie is eight categories (decisions 3, 4), not the app's items plus More. The artbook needs the update. |
-| cp-stable | Same difference. Slot stability itself matches (tests). |
-| cp-states | Matches: checks, radio group as one slice, dimmed item in its slot. Missing: section tick and amber arc (rule 2.25; the menu format work waits, decision 38). Look: see "Routed". |
-| cp-overflow | Differs, by rule: past eight is an A to Z reel (rule 2.21), not seven and More. Plate against rule 2.21: for the artbook. |
-| cp-menubar | Matches in behaviour (e2e `menubar`: pointer, one slice per menu, app order). Not rendered. |
-| cp-tray | Matches in model (checks, radio ring, Quit pulled at the bottom). The fan from the icon is The Timepiece's. Not rendered. |
-| cp-keys | Quick-select chips and arrow stepping are the engine's; shortcuts reach it in the documents. Not checked here: Alt+letter for slices without one. |
-| cp-phone | Child rings on small screens: release 4; not checked. |
-| cp-thumb | Hollow ring and layout match the approved game-tile pie (unit test). Not rendered. |
-| cp-fallback | Themed list on Shift+right-click matches (e2e). Header, tick rows and radio dots are the engine's and theme's. |
-| cp-sources | Diagram. Qt, DBusMenu, KFileItemActions, window and menu-bar sources are built; GTK and Electron stay their own lists. |
+| Plate | Rendered | Result |
+|---|---|---|
+| cp-translate | yes | Differs by rule: the file pie is eight categories (decisions 3, 4). |
+| cp-stable | yes | Differs by rule (decisions 3, 4). The two files keep every slot, as the plate means. |
+| cp-overflow | yes | Differs by rule 2.21: past eight opens as a list of every item, not seven and More. Rule 2.21 says an A to Z reel; the render tool shows a plain list in app order: to check in a live session. |
+| cp-states | yes | Checks, dimmed slot and radio group are there. Not done: section tick and arc (rule 2.25; menu format). Checked slices show as filled, not the plate's switch (themes). |
+| cp-keys | yes | Slots match in kind; no combination chips (opened by pointer in the tool). |
+| cp-menubar | yes | Matches: one slice per menu, app order. |
+| cp-tray | yes | Model matches, Quit at the bottom. The fan from the icon is The Timepiece's. |
+| cp-phone | yes (child ring) | Found and fixed: a radio-only submenu nested its choices one level too deep. |
+| cp-thumb | layout only | Eight game categories as approved; the hollow ring is tested (unit tests), not rendered. |
+| cp-fallback | no | The themed list is tested end to end (Shift+right-click), not rendered. |
+| cp-sources | no | A diagram. |
 
 ## Placeholders seen
 
@@ -32,19 +32,22 @@ Shell icons for standard verbs are the artbook's (`tt-copy`, `tt-delete`, `tt-qu
 - Themes: the plates label every slice under its icon; the render shows a label on the aimed slice only.
 - Themes: the plates draw a flip slice's switch and a radio hint on the slice; check the render of checked and radio slices.
 
-## Needs a decision
+## Decided
 
-- Icons for the categories with no `ICON_FOR` label. Recommended: Organize `tt-moveto`, Mark `tt-favorite`, Remove `tt-delete`, Edit `tt-copy`, Look up `tt-search`.
-- cp-translate, cp-stable and cp-overflow should be redrawn to the decisions and rule 2.21.
+- Categories with no artbook label (integration session's default, 2026-12-04, the maintainer can change it): Organize `tt-moveto`, Mark `tt-favorite`, Remove `tt-delete`, Edit `tt-copy`, Look up `tt-search`. The app-icon pie's Edit keeps its own (it edits the launcher).
+- cp-translate, cp-stable, cp-overflow are not redrawn: rules win.
 
 ## Motion
 
-This project draws no motion of its own: the pie engine and tick-tock-controls do. None was compared frame by frame here.
+This project draws no motion: the pie engine's look and tick-tock-controls do. Compared with `motion-brief.md` ("Timing", shown values) and `motion-studies.html`, by reading the engine's look.
 
-| Study | Owner | State here |
-|---|---|---|
-| Hollow ring over a thumbnail; the opening and the edge | engine | Used (ring calls tested) |
-| Check items | engine and controls | Used (flip slices, pie stays open) |
-| The themed list | engine | Used |
-| Actions a target can't do dim in place | engine | Used (dimmed slots) |
-| Animation speed setting | controls | Followed (`motionScale`, tested) |
+| Motion | Study | Built | Result |
+|---|---|---|---|
+| Bloom out of the hub | 280 ms, 55 % to 100 %, ease-out, fading in | 280 ms, 0.55 to 1, OutCubic, fade | matches |
+| Close (bloom in reverse) | 220 ms, ease-in | none; the pie vanishes | missing (engine; this host also removes the surface at once, so it must wait for the engine's close) |
+| Aimed fill / drain | 120 / 180 ms | 120 / 180 ms | matches |
+| Rim flash on crossing a slice | 320 ms | none found | missing (engine) |
+| Submenu / restored level | not in the brief's table | 200 ms pause, 280 ms bloom | not compared |
+| Flip (check items) | no number found | 360 ms, ease in then out | not compared |
+| Themed list; dim in place; hollow ring opening | no numbers found | engine | not compared |
+| Animation speed setting | each effect and a master | followed | matches |

@@ -18,7 +18,7 @@
     {
       "id": "mark",
       "label": "Mark",
-      "icon": "starred-symbolic"
+      "icon": "tt-favorite"
     },
     {
       "id": "controls",
@@ -28,7 +28,7 @@
     {
       "id": "remove",
       "label": "Remove",
-      "icon": "edit-delete"
+      "icon": "tt-delete"
     },
     {
       "id": "share",

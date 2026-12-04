@@ -318,7 +318,7 @@ qtbridge)
     check image-pie-opens "boolean true" "$(prop PieOpen)"
     check image-pie-categories "Open|Share|Organize|Mark|Remove|Info|Edit|More" "$(prop Slices)"
     check image-pie-zoom-key image "$(prop ZoomKey)"
-    checkmatch image-pie-remove-dimmed '*"id":"remove","label":"Remove","icon":"edit-delete","enabled":false*' "$(prop MenuDocument)"
+    checkmatch image-pie-remove-dimmed '*"id":"remove","label":"Remove","icon":"tt-delete","enabled":false*' "$(prop MenuDocument)"
     click Organize
     click "Save Image As…"
     i=0; while [ "$i" -lt 30 ] && [ "$(grep -c chose "$h/qt.log")" = "$before" ]; do sleep 0.1; i=$((i + 1)); done

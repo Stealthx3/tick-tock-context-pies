@@ -28,11 +28,11 @@ struct CategoryInfo {
 constexpr std::array<CategoryInfo, categoryCount> categories{{
     {"open", "Open", "tt-open"},
     {"share", "Share", "tt-share"},
-    {"organize", "Organize", "folder-move"},
-    {"mark", "Mark", "tag"},
-    {"remove", "Remove", "edit-delete"},
+    {"organize", "Organize", "tt-moveto"},
+    {"mark", "Mark", "tt-favorite"},
+    {"remove", "Remove", "tt-delete"},
     {"info", "Info", "tt-info"},
-    {"edit", "Edit", "edit-copy"},
+    {"edit", "Edit", "tt-copy"},
     {"more", "More", "view-more-symbolic"},
 }};
 

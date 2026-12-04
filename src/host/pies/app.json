@@ -23,7 +23,7 @@
     {
       "id": "remove",
       "label": "Remove",
-      "icon": "edit-delete"
+      "icon": "tt-delete"
     },
     {
       "id": "edit",
