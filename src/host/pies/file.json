@@ -18,17 +18,17 @@
     {
       "id": "organize",
       "label": "Organize",
-      "icon": "folder-move"
+      "icon": "tt-moveto"
     },
     {
       "id": "mark",
       "label": "Mark",
-      "icon": "tag"
+      "icon": "tt-favorite"
     },
     {
       "id": "remove",
       "label": "Remove",
-      "icon": "edit-delete"
+      "icon": "tt-delete"
     },
     {
       "id": "info",
@@ -38,7 +38,7 @@
     {
       "id": "edit",
       "label": "Edit",
-      "icon": "edit-copy"
+      "icon": "tt-copy"
     },
     {
       "id": "more",

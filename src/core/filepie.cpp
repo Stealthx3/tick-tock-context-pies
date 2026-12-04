@@ -32,11 +32,11 @@ struct CategoryInfo {
 constexpr std::array<CategoryInfo, categoryCount> categories{{
     {FileCategory::Open, "open", "Open", "tt-open"},
     {FileCategory::Share, "share", "Share", "tt-share"},
-    {FileCategory::Organize, "organize", "Organize", "folder-move"},
-    {FileCategory::Mark, "mark", "Mark", "tag"},
-    {FileCategory::Remove, "remove", "Remove", "edit-delete"},
+    {FileCategory::Organize, "organize", "Organize", "tt-moveto"},
+    {FileCategory::Mark, "mark", "Mark", "tt-favorite"},
+    {FileCategory::Remove, "remove", "Remove", "tt-delete"},
     {FileCategory::Info, "info", "Info", "tt-info"},
-    {FileCategory::Edit, "edit", "Edit", "edit-copy"},
+    {FileCategory::Edit, "edit", "Edit", "tt-copy"},
     {FileCategory::More, "more", "More", "view-more-symbolic"},
 }};
 

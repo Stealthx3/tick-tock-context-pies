@@ -27,9 +27,9 @@ struct CategoryInfo {
 constexpr std::array<CategoryInfo, categoryCount> categories{{
     {"play", "Play", "tt-play"},
     {"details", "Details", "tt-info"},
-    {"mark", "Mark", "starred-symbolic"},
+    {"mark", "Mark", "tt-favorite"},
     {"controls", "Controls", "tt-controls"},
-    {"remove", "Remove", "edit-delete"},
+    {"remove", "Remove", "tt-delete"},
     {"share", "Share", "tt-share"},
     {"manage", "Manage", "folder"},
     {"more", "More", "view-more-symbolic"},

@@ -175,6 +175,14 @@ std::vector<Entry> entriesOf(const std::vector<SourceItem> &items, const SourceM
                 s.actionType.clear();
                 s.actionArgs.clear();
                 s.items = translateLevel(item.children, menu, o, path + '/' + id, true);
+                // A submenu that is only a radio group is that group's one
+                // slice (rule 2.27): its options are this ring, and the
+                // current choice is its hint.
+                if (s.items.size() == 1 && s.items.front().id.rfind("choice:", 0) == 0) {
+                    Slice group = std::move(s.items.front());
+                    s.description = group.description;
+                    s.items = std::move(group.items);
+                }
                 if (s.items.empty()) {
                     s.enabled = false; // an empty submenu: dimmed in its slot
                 }

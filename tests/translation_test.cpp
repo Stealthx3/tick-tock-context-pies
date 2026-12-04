@@ -311,6 +311,22 @@ void classicList()
 
 int main()
 {
+    {
+        // A submenu that is only a radio group: its options directly, the
+        // current choice its hint (rule 2.27).
+        SourceMenu m;
+        SourceItem status = item("Status");
+        for (const char *l : {"Online", "Away"}) {
+            SourceItem r = item(l);
+            r.toggle = Toggle::Radio;
+            r.checked = std::string(l) == "Online";
+            status.children.push_back(r);
+        }
+        m.items = {status};
+        const Slice pie = translate(m, {});
+        CHECK(pie.items[0].items.size() == 2 && pie.items[0].description == "Online");
+        CHECK(engineAccepts(toMenuDocument(pie)));
+    }
     mnemonicsAndKeys();
     trayPie();
     anchoredVerbs();
