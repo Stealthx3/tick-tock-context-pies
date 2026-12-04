@@ -8,17 +8,17 @@
     {
       "id": "open",
       "label": "Open",
-      "icon": "quickopen"
+      "icon": "tt-open"
     },
     {
       "id": "share",
       "label": "Share",
-      "icon": "document-share"
+      "icon": "tt-share"
     },
     {
       "id": "save",
       "label": "Save",
-      "icon": "document-save-as"
+      "icon": "tt-save"
     },
     {
       "id": "more",
@@ -28,7 +28,7 @@
     {
       "id": "copy",
       "label": "Copy",
-      "icon": "edit-copy"
+      "icon": "tt-copy"
     }
   ],
   "layout": [

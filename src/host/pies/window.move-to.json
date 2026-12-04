@@ -18,7 +18,7 @@
     {
       "id": "next-desktop",
       "label": "Next desktop",
-      "icon": "go-next"
+      "icon": "tt-nextdesk"
     },
     {
       "id": "new-desktop",
@@ -28,7 +28,7 @@
     {
       "id": "ungroup",
       "label": "Ungroup",
-      "icon": "object-ungroup"
+      "icon": "tt-ungroup"
     },
     {
       "id": "group-with",

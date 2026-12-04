@@ -8,17 +8,17 @@
     {
       "id": "open",
       "label": "Open",
-      "icon": "system-run"
+      "icon": "tt-open"
     },
     {
       "id": "pin",
       "label": "Pin",
-      "icon": "window-pin"
+      "icon": "tt-pin"
     },
     {
       "id": "info",
       "label": "Info",
-      "icon": "documentinfo"
+      "icon": "tt-info"
     },
     {
       "id": "remove",

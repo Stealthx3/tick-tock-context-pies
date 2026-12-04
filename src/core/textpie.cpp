@@ -26,12 +26,12 @@ struct CategoryInfo {
 // PLACEHOLDER names and icons, clockwise from the top (docs/status.md).
 constexpr std::array<CategoryInfo, categoryCount> categories{{
     {"look-up", "Look up", "edit-find"},
-    {"share", "Share", "document-share"},
+    {"share", "Share", "tt-share"},
     {"paste", "Paste", "edit-paste"},
     {"format", "Format", "format-text-bold"},
     {"cut", "Cut", "edit-cut"},
     {"select", "Select", "edit-select-all"},
-    {"copy", "Copy", "edit-copy"},
+    {"copy", "Copy", "tt-copy"},
     {"more", "More", "view-more-symbolic"},
 }};
 

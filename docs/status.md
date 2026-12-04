@@ -242,6 +242,10 @@ The tests run only when the container has the render node (Lab finding below). P
 - **Category pies** (maintainer, 2026-12-04; branch `m5-category-layouts`): descriptors `file`, `folder`, `image`, `text`, `link`, `app`, `game`, their categories as items; `[Layouts]` applied at each opening. A moved category's default turns to its new direction (decision 3; interpretation). `image` covers image files and in-app images.
 - **tick-tock-windows:** the overview's window pie should pass the same `[Layouts]` entries to `windowPieDocument`.
 
+## The artbook's icons: branch `m5-artbook-icons`
+
+The window pie and the fixed category slices name the artbook's icons (`tt-<key>`, tick-tock-themes `docs/icons.md`, themes#60) in the pies and their descriptors; a slice with no artbook icon, and app and file icons, are as before. Needs themes#60 installed.
+
 ## Remembered zoom keys (tick-tock-pie-engine#10): branch `m5-zoom-keys`
 
 - Every summon passes a zoom key (`zoomkeys` in `src/core/filepie.h`, `zoomKeyFor()`): `file`, `folder`, `image`, `context` (the dynamic pie and tray menus) and `window` (the title bar's window pie). So each pie remembers its own size per device, and `ticktockrc` never fills with `file:<path>`-style entries.

@@ -8,12 +8,12 @@
     {
       "id": "play",
       "label": "Play",
-      "icon": "media-playback-start"
+      "icon": "tt-play"
     },
     {
       "id": "details",
       "label": "Details",
-      "icon": "documentinfo"
+      "icon": "tt-info"
     },
     {
       "id": "mark",
@@ -23,7 +23,7 @@
     {
       "id": "controls",
       "label": "Controls",
-      "icon": "input-gamepad"
+      "icon": "tt-controls"
     },
     {
       "id": "remove",
@@ -33,7 +33,7 @@
     {
       "id": "share",
       "label": "Share",
-      "icon": "document-share"
+      "icon": "tt-share"
     },
     {
       "id": "manage",

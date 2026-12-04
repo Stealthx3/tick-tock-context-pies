@@ -22,9 +22,9 @@ struct CategoryInfo {
 
 // PLACEHOLDER names and icons, clockwise from the top (docs/status.md).
 constexpr std::array<CategoryInfo, categoryCount> categories{{
-    {"open", "Open", "system-run"},
-    {"pin", "Pin", "window-pin"},
-    {"info", "Info", "documentinfo"},
+    {"open", "Open", "tt-open"},
+    {"pin", "Pin", "tt-pin"},
+    {"info", "Info", "tt-info"},
     {"remove", "Remove", "edit-delete"},
     {"edit", "Edit", "document-edit"},
     {"more", "More", "view-more-symbolic"},
