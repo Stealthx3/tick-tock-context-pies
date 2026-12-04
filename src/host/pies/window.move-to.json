@@ -1,0 +1,59 @@
+{
+  "format": "org.ticktock.pie-descriptor",
+  "version": 1,
+  "id": "window.move-to",
+  "name": "Window: Move to…",
+  "maxSlices": 8,
+  "items": [
+    {
+      "id": "all-desktops",
+      "label": "All desktops",
+      "icon": "window-pin"
+    },
+    {
+      "id": "other-screen",
+      "label": "Other screen",
+      "icon": "video-display"
+    },
+    {
+      "id": "next-desktop",
+      "label": "Next desktop",
+      "icon": "go-next"
+    },
+    {
+      "id": "new-desktop",
+      "label": "New desktop",
+      "icon": "list-add"
+    },
+    {
+      "id": "ungroup",
+      "label": "Ungroup",
+      "icon": "object-ungroup"
+    },
+    {
+      "id": "group-with",
+      "label": "Group with…",
+      "icon": "object-group"
+    },
+    {
+      "id": "previous-desktop",
+      "label": "Previous desktop",
+      "icon": "go-previous"
+    },
+    {
+      "id": "choose-desktop",
+      "label": "Choose desktop…",
+      "icon": "virtual-desktops"
+    }
+  ],
+  "layout": [
+    "item:all-desktops",
+    "item:other-screen",
+    "item:next-desktop",
+    "item:new-desktop",
+    "item:ungroup",
+    "item:group-with",
+    "item:previous-desktop",
+    "item:choose-desktop"
+  ]
+}

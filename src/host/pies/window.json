@@ -1,0 +1,149 @@
+{
+  "format": "org.ticktock.pie-descriptor",
+  "version": 1,
+  "id": "window",
+  "name": "Window",
+  "maxSlices": 8,
+  "items": [
+    {
+      "id": "maximize",
+      "label": "Maximize",
+      "icon": "window-maximize"
+    },
+    {
+      "id": "keep-on-top",
+      "label": "Keep on top",
+      "icon": "window-keep-above"
+    },
+    {
+      "id": "tile-right",
+      "label": "Tile right",
+      "icon": "align-horizontal-right"
+    },
+    {
+      "id": "move-to",
+      "label": "Move to…",
+      "icon": "transform-move"
+    },
+    {
+      "id": "close",
+      "label": "Close",
+      "icon": "window-close"
+    },
+    {
+      "id": "minimize",
+      "label": "Minimize",
+      "icon": "window-minimize"
+    },
+    {
+      "id": "tile-left",
+      "label": "Tile left",
+      "icon": "align-horizontal-left"
+    },
+    {
+      "id": "new-window",
+      "label": "New window",
+      "icon": "window-new"
+    },
+    {
+      "id": "fullscreen",
+      "label": "Fullscreen",
+      "icon": "view-fullscreen"
+    },
+    {
+      "id": "no-border",
+      "label": "No border",
+      "icon": "edit-none-border"
+    },
+    {
+      "id": "keep-below",
+      "label": "Keep below",
+      "icon": "window-keep-below"
+    },
+    {
+      "id": "tile-top-right",
+      "label": "Top right quarter",
+      "icon": "align-vertical-top"
+    },
+    {
+      "id": "tile-bottom-right",
+      "label": "Bottom right quarter",
+      "icon": "align-vertical-bottom"
+    },
+    {
+      "id": "tile-top-left",
+      "label": "Top left quarter",
+      "icon": "align-vertical-top"
+    },
+    {
+      "id": "tile-bottom-left",
+      "label": "Bottom left quarter",
+      "icon": "align-vertical-bottom"
+    },
+    {
+      "id": "force-close",
+      "label": "Force close",
+      "icon": "process-stop"
+    },
+    {
+      "id": "shortcut",
+      "label": "Shortcut…",
+      "icon": "configure-shortcuts"
+    },
+    {
+      "id": "rules",
+      "label": "Window rules…",
+      "icon": "preferences-system-windows-actions"
+    },
+    {
+      "id": "all-desktops",
+      "label": "All desktops",
+      "icon": "window-pin"
+    },
+    {
+      "id": "other-screen",
+      "label": "Other screen",
+      "icon": "video-display"
+    },
+    {
+      "id": "next-desktop",
+      "label": "Next desktop",
+      "icon": "go-next"
+    },
+    {
+      "id": "new-desktop",
+      "label": "New desktop",
+      "icon": "list-add"
+    },
+    {
+      "id": "ungroup",
+      "label": "Ungroup",
+      "icon": "object-ungroup"
+    },
+    {
+      "id": "group-with",
+      "label": "Group with…",
+      "icon": "object-group"
+    },
+    {
+      "id": "previous-desktop",
+      "label": "Previous desktop",
+      "icon": "go-previous"
+    },
+    {
+      "id": "choose-desktop",
+      "label": "Choose desktop…",
+      "icon": "virtual-desktops"
+    }
+  ],
+  "layout": [
+    "item:maximize",
+    "item:keep-on-top",
+    "item:tile-right",
+    "item:move-to",
+    "item:close",
+    "item:minimize",
+    "item:tile-left",
+    "item:new-window"
+  ]
+}

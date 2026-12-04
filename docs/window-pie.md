@@ -107,3 +107,7 @@ With no owner of `org.ticktock.WindowPie`, KWin's own window menu opens as alway
 |---|---|
 | 2026-11-30 | First version (milestone M5). |
 | 2026-11-30 | Each slice is a category (maintainer decision): new state `fullscreen`, `canFullscreen`, `noBorder`, `canNoBorder`, `keepBelow`, `shaded`, `canShade`; new actions `window.fullscreen`, `window.no-border`, `window.keep-below`, `window.force-close`, `window.shortcut`, `window.rules` (and `window.shade`, unused); `window.tile` gains `top-right`, `bottom-right`, `top-left`, `bottom-left`. Paths of chosen items gain the category: `["close", "close"]`. |
+
+## Arranging it in System Settings
+
+The window pie and its Move to… ring are editable (maintainer, 2026-12-04; tick-tock-themes `docs/pie-layouts.md`). Descriptors: `share/tick-tock/pies/window.json` and `window.move-to.json`. The host reads `ticktockrc` `[Layouts]` `window` and `window.move-to` at each opening. `windowPieDocument(state, layout)` does the arranging, so the overview can use it too. No slice is fixed. A gap, unknown entry or repeat is a disabled "Empty" slot (PLACEHOLDER).

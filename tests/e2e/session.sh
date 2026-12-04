@@ -543,6 +543,13 @@ titlebar)
     ask Snapshot "string:$h/titlebar.png" >/dev/null
     ask Dismiss >/dev/null; sleep 0.5
     check dismissed "boolean false" "$(prop PieOpen)"
+    # Arranged in System Settings (ticktockrc [Layouts]): applies to the next
+    # pie of the running host.
+    kwriteconfig6 --file ticktockrc --group Layouts --key window item:close,empty,item:maximize
+    "$TT_FAKE" move "$tx" "$ty" sleep 200 click right sleep 800
+    check arranged-window-pie "close|gap-1|maximize" "$(prop SliceIds)"
+    ask Dismiss >/dev/null; sleep 0.5
+    kwriteconfig6 --file ticktockrc --group Layouts --key window --delete
     # With Shift held (42 = left Shift), the window pie opens as the themed
     # classic list (rule 2.41), the plugin reporting the modifier.
     "$TT_FAKE" move "$tx" "$ty" sleep 200 keydown 42 sleep 150 click right sleep 300 keyup 42 sleep 800
