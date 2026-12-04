@@ -25,12 +25,12 @@ struct CategoryInfo {
 
 // PLACEHOLDER names and icons, clockwise from the top (docs/status.md).
 constexpr std::array<CategoryInfo, categoryCount> categories{{
-    {"play", "Play", "media-playback-start"},
-    {"details", "Details", "documentinfo"},
+    {"play", "Play", "tt-play"},
+    {"details", "Details", "tt-info"},
     {"mark", "Mark", "starred-symbolic"},
-    {"controls", "Controls", "input-gamepad"},
+    {"controls", "Controls", "tt-controls"},
     {"remove", "Remove", "edit-delete"},
-    {"share", "Share", "document-share"},
+    {"share", "Share", "tt-share"},
     {"manage", "Manage", "folder"},
     {"more", "More", "view-more-symbolic"},
 }};

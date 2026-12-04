@@ -8,12 +8,12 @@
     {
       "id": "open",
       "label": "Open",
-      "icon": "document-open"
+      "icon": "tt-open"
     },
     {
       "id": "share",
       "label": "Share",
-      "icon": "document-share"
+      "icon": "tt-share"
     },
     {
       "id": "organize",
@@ -33,7 +33,7 @@
     {
       "id": "info",
       "label": "Info",
-      "icon": "documentinfo"
+      "icon": "tt-info"
     },
     {
       "id": "edit",

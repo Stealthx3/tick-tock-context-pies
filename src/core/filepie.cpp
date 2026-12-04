@@ -30,12 +30,12 @@ struct CategoryInfo {
 
 // PLACEHOLDER names and icons, clockwise from the top (docs/status.md).
 constexpr std::array<CategoryInfo, categoryCount> categories{{
-    {FileCategory::Open, "open", "Open", "document-open"},
-    {FileCategory::Share, "share", "Share", "document-share"},
+    {FileCategory::Open, "open", "Open", "tt-open"},
+    {FileCategory::Share, "share", "Share", "tt-share"},
     {FileCategory::Organize, "organize", "Organize", "folder-move"},
     {FileCategory::Mark, "mark", "Mark", "tag"},
     {FileCategory::Remove, "remove", "Remove", "edit-delete"},
-    {FileCategory::Info, "info", "Info", "documentinfo"},
+    {FileCategory::Info, "info", "Info", "tt-info"},
     {FileCategory::Edit, "edit", "Edit", "edit-copy"},
     {FileCategory::More, "more", "More", "view-more-symbolic"},
 }};

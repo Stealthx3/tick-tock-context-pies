@@ -96,13 +96,13 @@ Slice windowPie(const WindowState &w)
     Slice moveTo;
     moveTo.id = "move-to";
     moveTo.label = "Move to\xe2\x80\xa6";
-    moveTo.icon = "transform-move";
+    moveTo.icon = "tt-moveto";
     moveTo.items = {
         flip(leaf("all-desktops", "All desktops", "window-pin", windowactions::AllDesktops, with(w), w.canChangeDesktop), w.onAllDesktops),
         otherScreen,
-        leaf("next-desktop", "Next desktop", "go-next", windowactions::ToDesktop, with(w, {{"desktop", next ? next->id : std::string()}}), canMove && next),
+        leaf("next-desktop", "Next desktop", "tt-nextdesk", windowactions::ToDesktop, with(w, {{"desktop", next ? next->id : std::string()}}), canMove && next),
         leaf("new-desktop", "New desktop", "list-add", windowactions::ToNewDesktop, with(w), canMove && w.canCreateDesktop),
-        leaf("ungroup", "Ungroup", "object-ungroup", windowactions::Ungroup, with(w), w.grouped),
+        leaf("ungroup", "Ungroup", "tt-ungroup", windowactions::Ungroup, with(w), w.grouped),
         leaf("group-with", "Group with\xe2\x80\xa6", "object-group", windowactions::GroupWith, with(w), w.canGroup),
         leaf("previous-desktop", "Previous desktop", "go-previous", windowactions::ToDesktop, with(w, {{"desktop", previous ? previous->id : std::string()}}), canMove && previous),
         choose,
@@ -131,28 +131,28 @@ Slice windowPie(const WindowState &w)
     }
 
     root.items = {
-        category("maximize", w.maximized ? "Restore" : "Maximize", w.maximized ? "window-restore" : "window-maximize", 0,
-                 leaf("maximize", w.maximized ? "Restore" : "Maximize", w.maximized ? "window-restore" : "window-maximize", windowactions::Maximize, with(w), w.canMaximize),
-                 {flip(leaf("fullscreen", "Fullscreen", "view-fullscreen", windowactions::Fullscreen, with(w), w.canFullscreen), w.fullscreen),
+        category("maximize", w.maximized ? "Restore" : "Maximize", w.maximized ? "window-restore" : "tt-maximize", 0,
+                 leaf("maximize", w.maximized ? "Restore" : "Maximize", w.maximized ? "window-restore" : "tt-maximize", windowactions::Maximize, with(w), w.canMaximize),
+                 {flip(leaf("fullscreen", "Fullscreen", "tt-fullscreen", windowactions::Fullscreen, with(w), w.canFullscreen), w.fullscreen),
                   flip(leaf("no-border", "No border", "edit-none-border", windowactions::NoBorder, with(w), w.canNoBorder), w.noBorder)}),
-        category("keep-on-top", "Keep on top", "window-keep-above", 1,
-                 flip(leaf("keep-on-top", "Keep on top", "window-keep-above", windowactions::KeepOnTop, with(w), w.canKeepOnTop), w.keepOnTop),
+        category("keep-on-top", "Keep on top", "tt-pin", 1,
+                 flip(leaf("keep-on-top", "Keep on top", "tt-pin", windowactions::KeepOnTop, with(w), w.canKeepOnTop), w.keepOnTop),
                  {flip(leaf("keep-below", "Keep below", "window-keep-below", windowactions::KeepBelow, with(w), w.canKeepOnTop), w.keepBelow)}),
-        category("tile-right", "Tile right", "align-horizontal-right", 2,
-                 leaf("tile-right", "Tile right", "align-horizontal-right", windowactions::Tile, with(w, {{"side", "right"}}), w.canTile),
+        category("tile-right", "Tile right", "tt-snapright", 2,
+                 leaf("tile-right", "Tile right", "tt-snapright", windowactions::Tile, with(w, {{"side", "right"}}), w.canTile),
                  {leaf("tile-top-right", "Top right quarter", "align-vertical-top", windowactions::Tile, with(w, {{"side", "top-right"}}), w.canTile),
                   leaf("tile-bottom-right", "Bottom right quarter", "align-vertical-bottom", windowactions::Tile, with(w, {{"side", "bottom-right"}}), w.canTile)}),
         moveTo,
-        category("close", "Close", "window-close", 4, pulled(leaf("close", "Close", "window-close", windowactions::Close, with(w), w.canClose)),
+        category("close", "Close", "tt-close", 4, pulled(leaf("close", "Close", "tt-close", windowactions::Close, with(w), w.canClose)),
                  {pulled(leaf("force-close", "Force close", "process-stop", windowactions::ForceClose, with(w), w.canClose))}),
         // Minimize has nothing else inside: KWin 6 has no shading, so Shade was
         // dropped (docs/decisions.md 6), and a one-item category is a plain slice.
-        leaf("minimize", "Minimize", "window-minimize", windowactions::Minimize, with(w), w.canMinimize),
-        category("tile-left", "Tile left", "align-horizontal-left", 6,
-                 leaf("tile-left", "Tile left", "align-horizontal-left", windowactions::Tile, with(w, {{"side", "left"}}), w.canTile),
+        leaf("minimize", "Minimize", "tt-minimize", windowactions::Minimize, with(w), w.canMinimize),
+        category("tile-left", "Tile left", "tt-snapleft", 6,
+                 leaf("tile-left", "Tile left", "tt-snapleft", windowactions::Tile, with(w, {{"side", "left"}}), w.canTile),
                  {leaf("tile-top-left", "Top left quarter", "align-vertical-top", windowactions::Tile, with(w, {{"side", "top-left"}}), w.canTile),
                   leaf("tile-bottom-left", "Bottom left quarter", "align-vertical-bottom", windowactions::Tile, with(w, {{"side", "bottom-left"}}), w.canTile)}),
-        category("new-window", "New window", "window-new", 7, leaf("new-window", "New window", "window-new", windowactions::NewWindow, newWindowArgs, w.canOpenNewWindow),
+        category("new-window", "New window", "tt-newwindow", 7, leaf("new-window", "New window", "tt-newwindow", windowactions::NewWindow, newWindowArgs, w.canOpenNewWindow),
                  {leaf("shortcut", "Shortcut\xe2\x80\xa6", "configure-shortcuts", windowactions::Shortcut, with(w), true),
                   leaf("rules", "Window rules\xe2\x80\xa6", "preferences-system-windows-actions", windowactions::Rules, with(w), true)}),
     };

@@ -685,7 +685,7 @@ ungroup)
         i=0
         while [ "$i" -lt 30 ] && [ "$(prop PieOpen)" != "boolean true" ]; do sleep 0.1; i=$((i + 1)); done
     }
-    ungroupSlice() { prop MenuDocument | grep -o '"id":"ungroup","label":"Ungroup","icon":"object-ungroup","[a-z]*"'; }
+    ungroupSlice() { prop MenuDocument | grep -o '"id":"ungroup","label":"Ungroup","icon":"tt-ungroup","[a-z]*"'; }
     trigger "{tt-grouped}"
     check no-service-pie-opens "boolean true" "$(prop PieOpen)"
     checkmatch no-service-ungroup-dim '*"enabled"' "$(ungroupSlice)"
@@ -739,7 +739,7 @@ app)
     checkmatch hub-names-the-app "TT App*" "$(prop Hub)"
     check categories "Open|Pin|Info|Remove|Edit|More" "$(prop Slices)"
     check zoom-key app "$(prop ZoomKey)"
-    checkmatch nothing-to-pin '*"id":"pin","label":"Pin","icon":"window-pin","enabled":false*' "$(prop MenuDocument)"
+    checkmatch nothing-to-pin '*"id":"pin","label":"Pin","icon":"tt-pin","enabled":false*' "$(prop MenuDocument)"
     click Open
     check open-holds-the-jump-list "Open|New Window" "$(prop Slices)"
     click Open

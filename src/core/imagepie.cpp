@@ -26,12 +26,12 @@ struct CategoryInfo {
 // The file pie's ids, names and icons (filepie.cpp), so a direction means the
 // same on every image. PLACEHOLDER names and icons.
 constexpr std::array<CategoryInfo, categoryCount> categories{{
-    {"open", "Open", "document-open"},
-    {"share", "Share", "document-share"},
+    {"open", "Open", "tt-open"},
+    {"share", "Share", "tt-share"},
     {"organize", "Organize", "folder-move"},
     {"mark", "Mark", "tag"},
     {"remove", "Remove", "edit-delete"},
-    {"info", "Info", "documentinfo"},
+    {"info", "Info", "tt-info"},
     {"edit", "Edit", "edit-copy"},
     {"more", "More", "view-more-symbolic"},
 }};

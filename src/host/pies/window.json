@@ -8,47 +8,47 @@
     {
       "id": "maximize",
       "label": "Maximize",
-      "icon": "window-maximize"
+      "icon": "tt-maximize"
     },
     {
       "id": "keep-on-top",
       "label": "Keep on top",
-      "icon": "window-keep-above"
+      "icon": "tt-pin"
     },
     {
       "id": "tile-right",
       "label": "Tile right",
-      "icon": "align-horizontal-right"
+      "icon": "tt-snapright"
     },
     {
       "id": "move-to",
       "label": "Move to…",
-      "icon": "transform-move"
+      "icon": "tt-moveto"
     },
     {
       "id": "close",
       "label": "Close",
-      "icon": "window-close"
+      "icon": "tt-close"
     },
     {
       "id": "minimize",
       "label": "Minimize",
-      "icon": "window-minimize"
+      "icon": "tt-minimize"
     },
     {
       "id": "tile-left",
       "label": "Tile left",
-      "icon": "align-horizontal-left"
+      "icon": "tt-snapleft"
     },
     {
       "id": "new-window",
       "label": "New window",
-      "icon": "window-new"
+      "icon": "tt-newwindow"
     },
     {
       "id": "fullscreen",
       "label": "Fullscreen",
-      "icon": "view-fullscreen"
+      "icon": "tt-fullscreen"
     },
     {
       "id": "no-border",
@@ -108,7 +108,7 @@
     {
       "id": "next-desktop",
       "label": "Next desktop",
-      "icon": "go-next"
+      "icon": "tt-nextdesk"
     },
     {
       "id": "new-desktop",
@@ -118,7 +118,7 @@
     {
       "id": "ungroup",
       "label": "Ungroup",
-      "icon": "object-ungroup"
+      "icon": "tt-ungroup"
     },
     {
       "id": "group-with",
