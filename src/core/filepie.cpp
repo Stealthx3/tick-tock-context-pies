@@ -301,7 +301,7 @@ Slice filePie(const FileTarget &t)
     // window, which is the default when the app has no plain Open.
     {
         std::vector<Slice> apps = take(FileCategory::Open);
-        defaults[0] = builtin("open", "Open", "document-open", fileactions::Open, true);
+        defaults[0] = builtin("open", "Open", "tt-open", fileactions::Open, true);
         if (defaults[0]) { // the app's preferred app ("Open with …") is Open
             defaults[0]->label = "Open";
         }
@@ -315,10 +315,10 @@ Slice filePie(const FileTarget &t)
     }
     // Share: Share… (default), a child pie of the share targets the app and
     // the service menus offer (Purpose, KDE Connect, Bluetooth), or nothing.
-    defaults[1] = group("share-targets", "Share\xe2\x80\xa6", "document-share", std::move(shareTargets), slotAngle(1, categoryCount));
+    defaults[1] = group("share-targets", "Share\xe2\x80\xa6", "tt-share", std::move(shareTargets), slotAngle(1, categoryCount));
     // Organize: Move to… (default; on images Set as wallpaper, with Move
     // to… next), Copy to…, Compress, then archive actions.
-    defaults[2] = builtin("move-to", "Move to\xe2\x80\xa6", "folder-move", fileactions::MoveTo, w);
+    defaults[2] = builtin("move-to", "Move to\xe2\x80\xa6", "tt-moveto", fileactions::MoveTo, w);
     if (wallpaper) {
         add(items[2], std::move(defaults[2]));
         defaults[2] = std::move(wallpaper);
@@ -330,11 +330,11 @@ Slice filePie(const FileTarget &t)
     }
     // Mark: Favorite (default), a child pie with Add to Places as its own
     // default until a favorites store exists, then tags and activities.
-    defaults[3] = group("favorite", "Favorite", "starred-symbolic", std::move(favoriteTargets), slotAngle(3, categoryCount));
+    defaults[3] = group("favorite", "Favorite", "tt-favorite", std::move(favoriteTargets), slotAngle(3, categoryCount));
     items[3] = take(FileCategory::Mark);
     // Remove: Move to trash (default), Delete; all pulled past the rim.
-    defaults[4] = builtin("trash", "Move to trash", "user-trash", fileactions::Trash, w && t.canTrash);
-    add(items[4], builtin("delete", "Delete", "edit-delete", fileactions::Delete, w));
+    defaults[4] = builtin("trash", "Move to trash", "tt-delete", fileactions::Trash, w && t.canTrash);
+    add(items[4], builtin("delete", "Delete", "tt-delete", fileactions::Delete, w));
     for (auto &s : take(FileCategory::Remove)) {
         items[4].push_back(std::move(s));
     }
@@ -351,12 +351,12 @@ Slice filePie(const FileTarget &t)
     items[5] = take(FileCategory::Info);
     // Edit: Copy (default, on the left as rule 2.31 anchors it), Cut, Paste
     // (folders), Rename, Duplicate, then the app's editing actions.
-    defaults[6] = builtin("copy", "Copy", "edit-copy", fileactions::Copy, true);
+    defaults[6] = builtin("copy", "Copy", "tt-copy", fileactions::Copy, true);
     add(items[6], builtin("cut", "Cut", "edit-cut", fileactions::Cut, w));
     if (t.folder || own.count("paste")) {
         add(items[6], builtin("paste", "Paste into", "edit-paste", fileactions::Paste, w && t.canPaste));
     }
-    add(items[6], builtin("rename", "Rename", "edit-rename", fileactions::Rename, w));
+    add(items[6], builtin("rename", "Rename", "tt-rename", fileactions::Rename, w));
     add(items[6], builtin("duplicate", "Duplicate", "edit-duplicate", fileactions::Duplicate, w));
     for (auto &s : take(FileCategory::Edit)) {
         items[6].push_back(std::move(s));

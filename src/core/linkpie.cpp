@@ -159,7 +159,7 @@ Slice linkPie(const LinkTarget &t)
         if (c == std::size_t(LinkCategory::Share)) {
             // Share… (decision 33): one slice opening a child pie of the
             // share targets, its first in line with the category.
-            std::optional<Slice> share = group("share-targets", "Share\xe2\x80\xa6", "document-share", std::move(list), direction);
+            std::optional<Slice> share = group("share-targets", "Share\xe2\x80\xa6", "tt-share", std::move(list), direction);
             list.clear();
             if (share) {
                 list.push_back(std::move(*share));
