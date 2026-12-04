@@ -54,7 +54,12 @@ Item {
             compare(pie.controller.activeZoomKey, "file")
         }
         // The themed classic list (rule 2.41), with the same zoom keys.
-        function test_list() {
+        function test_closing_forwarded() {
+        verify(pie.closing !== undefined)
+        verify(pie.closeFinished !== undefined)
+    }
+
+    function test_list() {
             if (pie.controller.listForm === undefined)
                 skip("this pie engine has no List form (tick-tock-pie-engine#19)")
             verify(pie.openList(menu, 400, 300, "file", true))
