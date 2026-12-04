@@ -246,6 +246,12 @@ The tests run only when the container has the render node (Lab finding below). P
 
 The window pie and the fixed category slices name the artbook's icons (`tt-<key>`, tick-tock-themes `docs/icons.md`, themes#60) in the pies and their descriptors; a slice with no artbook icon, and app and file icons, are as before. Needs themes#60 installed.
 
+## The way back from home (release 1): branch `m5-reopen-last`
+
+- The hub calls `SummonFromContext`; `ReopenLast` brings the pie back (`docs/dbus-api.md`). Shared interface approved by the integration session; home-search builds its side.
+- **Limits:** "target gone" is checked for local files and app menus; a closed window or a file deleted inside an app's menu is not noticed. A ringed pie comes back as a full pie.
+- e2e `context`: reopen runs the app's action; home closing tells the app "closed"; a deleted file returns false.
+
 ## Remembered zoom keys (tick-tock-pie-engine#10): branch `m5-zoom-keys`
 
 - Every summon passes a zoom key (`zoomkeys` in `src/core/filepie.h`, `zoomKeyFor()`): `file`, `folder`, `image`, `context` (the dynamic pie and tray menus) and `window` (the title bar's window pie). So each pie remembers its own size per device, and `ticktockrc` never fills with `file:<path>`-style entries.

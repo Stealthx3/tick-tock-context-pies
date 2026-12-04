@@ -43,11 +43,13 @@
 #include <QDBusPendingCall>
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
+#include <QDBusServiceWatcher>
 #include <QDBusVariant>
 #include <QDateTime>
 #include <QDir>
 #include <QEventLoop>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -140,6 +142,14 @@ public:
         , m_engine(engine)
         , m_component(engine, QUrl(u"qrc:/qt/qml/org/ticktock/contextpieshost/ContextPieSurface.qml"_s))
     {
+        // Home is done when no pie is open any more (one pie at a time).
+        auto *activePie = new QDBusServiceWatcher(u"org.ticktock.ActivePie"_s, QDBusConnection::sessionBus(),
+                                                  QDBusServiceWatcher::WatchForUnregistration, this);
+        connect(activePie, &QDBusServiceWatcher::serviceUnregistered, this, [this] {
+            if (!m_window) {
+                releaseHeld();
+            }
+        });
         if (m_component.isError()) {
             qWarning().noquote() << m_component.errorString();
         }
@@ -188,9 +198,29 @@ public:
             qInfo("tick-tock-context-pies: hub clicked, but no home pie (%s) on the bus", qPrintable(service));
             return;
         }
-        QDBusMessage m = QDBusMessage::createMethodCall(service, u"/Home"_s, service, u"SummonAt"_s);
-        m << qRound(x) << qRound(y);
-        QDBusConnection::sessionBus().asyncCall(m);
+        // The home pie shows "← <target>" and can come back (ReopenLast), so
+        // keep what this pie was, and do not tell its app "closed" yet.
+        m_last = Last{m_document, m_zoomKey, m_targetUrls, m_menuService, m_menuPath, m_list};
+        m_goingHome = true;
+        QDBusMessage m = QDBusMessage::createMethodCall(service, u"/Home"_s, service, u"SummonFromContext"_s);
+        m << qRound(x) << qRound(y) << targetLabel();
+        auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(m), this);
+        connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, service, x, y](QDBusPendingCallWatcher *call) {
+            const QDBusPendingReply<bool> reply = *call;
+            call->deleteLater();
+            if (reply.isValid() && reply.value()) {
+                return;
+            }
+            // No way back: this pie's app hears "closed" as usual.
+            m_goingHome = false;
+            releaseHeld();
+            m_last.reset();
+            if (reply.isError() && reply.error().type() == QDBusError::UnknownMethod) {
+                QDBusMessage plain = QDBusMessage::createMethodCall(service, u"/Home"_s, service, u"SummonAt"_s);
+                plain << qRound(x) << qRound(y);
+                QDBusConnection::sessionBus().asyncCall(plain);
+            }
+        });
     }
     // ---- Typing into the pie (ContextPieSearch.qml, rules 2.44 to 2.48) ----
     /// Typing into a pie searches unless turned off: the shell's shared key,
@@ -276,10 +306,16 @@ public:
         // DBusMenu: a menu closed without a choice is "closed" on its root, so
         // an app waiting in QMenu::exec() (the Qt bridge) returns.
         if (!m_chose && !m_menuService.isEmpty()) {
-            QDBusMessage event = QDBusMessage::createMethodCall(m_menuService, m_menuPath, u"com.canonical.dbusmenu"_s, u"Event"_s);
-            event << 0 << u"closed"_s << QVariant::fromValue(QDBusVariant(0)) << uint(QDateTime::currentSecsSinceEpoch());
-            QDBusConnection::sessionBus().asyncCall(event);
+            if (m_goingHome) {
+                m_held = {m_menuService, m_menuPath}; // until home is done
+            } else {
+                sendClosed(m_menuService, m_menuPath);
+            }
         }
+        if (m_chose) {
+            m_last.reset();
+        }
+        m_goingHome = false;
         m_menuService.clear();
         if (m_window) {
             m_window->hide();
@@ -290,7 +326,69 @@ public:
         // still be starting its app.
     }
 
+private:
+    /// What the pie was before its hub led home.
+    struct Last {
+        QString document, zoomKey;
+        QStringList targetUrls;
+        QString menuService, menuPath; ///< An app's menu, kept open for it.
+        bool list = false;
+    };
+    static void sendClosed(const QString &service, const QString &path)
+    {
+        QDBusMessage event = QDBusMessage::createMethodCall(service, path, u"com.canonical.dbusmenu"_s, u"Event"_s);
+        event << 0 << u"closed"_s << QVariant::fromValue(QDBusVariant(0)) << uint(QDateTime::currentSecsSinceEpoch());
+        QDBusConnection::sessionBus().asyncCall(event);
+    }
+    /// Home is done without coming back: the held app menu hears "closed".
+    void releaseHeld()
+    {
+        if (m_held) {
+            sendClosed(m_held->first, m_held->second);
+            m_held.reset();
+            m_last.reset(); // its menu is gone
+        }
+    }
+    /// The last pie's target is still there: its files, its app's menu.
+    static bool targetThere(const Last &last)
+    {
+        for (const QString &u : last.targetUrls) {
+            const QUrl url(u);
+            if (url.isLocalFile() && !QFileInfo::exists(url.toLocalFile())) {
+                return false;
+            }
+        }
+        QDBusConnectionInterface *bus = QDBusConnection::sessionBus().interface();
+        return last.menuService.isEmpty() || (bus && bus->isServiceRegistered(last.menuService));
+    }
+
 public Q_SLOTS:
+    /// The home pie's "← <target>": the context pie its hub left, again, at
+    /// (x, y), at its top level. False when there is none, or its target is
+    /// gone (a deleted file, an app that quit).
+    bool ReopenLast(int x, int y)
+    {
+        if (!m_last) {
+            return false;
+        }
+        const Last last = *m_last;
+        if (!targetThere(last)) {
+            releaseHeld();
+            m_last.reset();
+            return false;
+        }
+        m_held.reset(); // the menu stays open: it is this pie's again
+        m_nextTargetUrls = last.targetUrls;
+        const bool ok = openDocument(last.document, x, y, last.zoomKey, std::nullopt, last.list);
+        if (ok) {
+            m_menuService = last.menuService;
+            m_menuPath = last.menuPath;
+        } else if (!last.menuService.isEmpty()) {
+            sendClosed(last.menuService, last.menuPath);
+        }
+        return ok;
+    }
+
     bool ShowMenu(const QString &service, const QString &path, const QString &app, const QString &title, const QString &targetKind, int x, int y)
     {
         const auto node = fetchDBusMenu(service, path);
@@ -913,6 +1011,11 @@ private:
         QDBusConnection::sessionBus().asyncCall(unload);
     }
 
+    std::optional<Last> m_last;
+    std::optional<std::pair<QString, QString>> m_held; ///< An app menu not yet told "closed".
+    bool m_goingHome = false;
+    QString m_zoomKey;
+    bool m_list = false;
     QStringList m_targetUrls; ///< The open pie's files (ShowFileActions), for the search.
     QStringList m_nextTargetUrls; ///< ... for the pie about to open.
     struct Pending {
@@ -1136,7 +1239,11 @@ public:
         // A pie still open gives way to this one: its app hears "closed" as
         // for any dismissal, so a QMenu::exec() waiting on it returns.
         closeSurface();
+        releaseHeld(); // a new pie: no way back to the one before
+        m_last.reset();
         m_document = document;
+        m_zoomKey = zoomKey;
+        m_list = list;
         m_targetUrls = std::exchange(m_nextTargetUrls, {});
         m_chose = false;
         m_menuService.clear(); // ShowMenu and ShowTrayMenu set it again once open

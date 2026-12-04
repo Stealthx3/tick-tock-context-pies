@@ -64,6 +64,7 @@
 #include <QContextMenuEvent>
 #include <QIcon>
 #include <QDBusConnection>
+#include <QDBusConnectionInterface>
 #include <QDBusMessage>
 #include <QFile>
 #include <QDBusContext>
@@ -370,6 +371,23 @@ public Q_SLOTS:
         if (f.open(QIODevice::Append)) {
             f.write("summon " + QByteArray::number(x) + ' ' + QByteArray::number(y) + '\n');
         }
+    }
+    // As the real home pie: it takes over as the active pie, so the context
+    // pie closes; Done() releases it.
+    bool SummonFromContext(int x, int y, const QString &target)
+    {
+        QDBusConnection bus = QDBusConnection::sessionBus();
+        bus.interface()->registerService(QStringLiteral("org.ticktock.ActivePie"), QDBusConnectionInterface::ReplaceExistingService,
+                                         QDBusConnectionInterface::AllowReplacement);
+        QFile f(m_log);
+        if (f.open(QIODevice::Append)) {
+            f.write("from " + QByteArray::number(x) + ' ' + QByteArray::number(y) + ' ' + target.toUtf8() + '\n');
+        }
+        return true;
+    }
+    void Done()
+    {
+        QDBusConnection::sessionBus().interface()->unregisterService(QStringLiteral("org.ticktock.ActivePie"));
     }
     bool Search(const QString &text, int x, int y)
     {
