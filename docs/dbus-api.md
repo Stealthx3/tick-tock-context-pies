@@ -18,7 +18,8 @@ How the pie behaves:
 
 - **Choosing a slice runs it.** A DBusMenu item gets the `Event` "clicked"; a KFileItemActions entry has its QAction triggered.
 - **Flip slices** (check items) send the same click, and the pie stays open (rule 2.26).
-- **The hub leads home** (rules 1.4, 1.5): a deliberate click on any context pie's hub calls tick-tock-home-search's `org.ticktock.Home /Home SummonAt(i x, i y)` at the hub. The home pie opening closes the context pie (one pie at a time). With no `org.ticktock.Home` on the bus, the click does nothing.
+- **The hub leads home, and back** (rules 1.4, 1.5; plate hub-home): a deliberate click on a context pie's hub calls `org.ticktock.Home /Home SummonFromContext(i x, i y, s target) → b` (tick-tock-home-search), `target` being the hub's label; the home pie shows "← <target>". Without that method, `SummonAt(i x, i y)` is used and there is no way back. With no home on the bus the click does nothing.
+- **`ReopenLast(i x, i y) → b`** on `org.ticktock.ContextPies`: reopens the pie the hub left, at (x, y), at its top level. False when there is none or its target is gone (a deleted local file, an app that quit). An app's own menu is not told "closed" until home is done (`org.ticktock.ActivePie` released) or another pie opens.
 - **Closing without a choice:** a pie from a DBusMenu that closes with nothing chosen sends `Event(0, "closed")`. An app waiting in `QMenu::exec()` then returns.
 - **Destructive items** (Quit, Delete, Move to Trash) run only when pulled past the rim (rule 2.14).
 - **The pie** is the renderer's `ContextPie` (`org.ticktock.contextpies`): the pie engine's pie behind tick-tock-controls' `ControlHost` and tick-tock-input's `PieInputArea`. It opens in the mouse row's node chain, as if clicked (PLACEHOLDER).

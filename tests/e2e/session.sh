@@ -805,11 +805,37 @@ context)
     check mouse-pie-open "boolean true" "$(prop PieOpen)"
     checkmatch mouse-the-apps-menu "*action:file-open*" "$(prop SliceIds)"
     check mouse-at-the-point "$px,$py" "$(prop PieCenter)"
-    # The hub leads home: a click on it asks org.ticktock.Home to SummonAt there.
+    # The hub leads home (SummonFromContext, with the target's name); the
+    # stand-in takes over as the active pie. The app is not told "closed",
+    # so ReopenLast brings the same pie back and its action still runs.
+    before=$(grep -c chose "$h/qt.log")
     "$TT_FAKE" move "$px" "$py" sleep 200 click left sleep 800
-    waitfor "$h/home.log" "summon $px $py"
-    check hub-leads-home "summon $px $py" "$(grep summon "$h/home.log" | tail -n 1)"
-    ask Dismiss >/dev/null
+    waitfor "$h/home.log" "from $px $py TT Qt app"
+    checkmatch hub-leads-home "from $px $py *" "$(grep '^from' "$h/home.log" | tail -n 1)"
+    check home-took-over "boolean false" "$(prop PieOpen)"
+    check app-menu-still-waits "$before" "$(grep -c chose "$h/qt.log")"
+    check reopens true "$(ask ReopenLast "int32:$px" "int32:$py")"
+    checkmatch reopened-the-same-menu "*action:file-open*" "$(prop SliceIds)"
+    click Open
+    waitfor "$h/qt.log" "chose file_open"
+    check reopened-action-ran "chose file_open" "$(grep chose "$h/qt.log" | tail -n 1)"
+    check nothing-left-to-reopen false "$(ask ReopenLast "int32:$px" "int32:$py")"
+    # Home closing without coming back tells the app "closed".
+    ask ShowContextAt "int32:$px" "int32:$py" string:mouse >/dev/null
+    before=$(grep -c chose "$h/qt.log")
+    "$TT_FAKE" move "$px" "$py" sleep 200 click left sleep 800
+    dbus-send --session --print-reply --dest=org.ticktock.Home /Home org.ticktock.Home.Done >/dev/null 2>&1
+    i=0; while [ "$i" -lt 30 ] && [ "$(grep -c chose "$h/qt.log")" = "$before" ]; do sleep 0.1; i=$((i + 1)); done
+    check app-hears-closed-after-home "chose none" "$(grep chose "$h/qt.log" | tail -n 1)"
+    check no-way-back-then false "$(ask ReopenLast "int32:$px" "int32:$py")"
+    # A file pie whose file is deleted has no way back.
+    echo x >"$h/gone.txt"
+    ask ShowFileActions "array:string:file://$h/gone.txt" "int32:$X" "int32:$Y" >/dev/null
+    sleep 0.5
+    "$TT_FAKE" move "$X" "$Y" sleep 200 click left sleep 800
+    rm "$h/gone.txt"
+    check deleted-file-no-way-back false "$(ask ReopenLast "int32:$X" "int32:$Y")"
+    dbus-send --session --print-reply --dest=org.ticktock.Home /Home org.ticktock.Home.Done >/dev/null 2>&1
     sleep 0.8
     # From the keyboard: the focused item (the app's field at (200, 120),
     # 120 x 40), not the point.
