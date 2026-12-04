@@ -23,6 +23,8 @@ Item {
     readonly property alias controller: pie
     readonly property alias controls: controls
     readonly property bool open: pie.open
+    /// The pie has closed and its close motion is playing (PieView.closing).
+    readonly property bool closing: view.closing
     /// How fast the controls animate: 1 the standard speed (the half-speed
     /// look), 0 instant, 2 twice as slow (tick-tock-controls'
     /// ControlLayer.motionScale). The host binds it to the shared animation
@@ -52,7 +54,8 @@ Item {
     signal closed()
     /// The look's close motion has played (tick-tock-pie-engine docs/looks.md,
     /// "Closing"): only now may the surface be hidden or destroyed.
-    signal closeFinished()
+    /// `reason`: the engine's CloseReason, as given to PieView.closeFinished.
+    signal closeFinished(int reason)
     /// A deliberate click on the hub: the home pie should open at (x, y)
     /// (rules 1.4 and 1.5; the pie engine's homeRequested).
     signal homeRequested(real x, real y)
@@ -115,8 +118,9 @@ Item {
         pie: pie
     }
     PieView {
+        id: view
         anchors.fill: parent
-        onCloseFinished: root.closeFinished()
+        onCloseFinished: reason => root.closeFinished(reason)
         controller: pie
         look: ActiveTheme.look
         visible: !root.held
