@@ -133,6 +133,7 @@ class ContextPieHost : public QObject, protected QDBusContext
     Q_PROPERTY(QString ZoomKey READ zoomKey) ///< The open pie's remembered-zoom key (tests).
     Q_PROPERTY(bool SearchActive READ searchActive) ///< The search overlay is in the pie's place (rule 2.44; tests).
     Q_PROPERTY(QString SearchChip READ searchChip) ///< The search's target chip (rule 2.48; tests).
+    Q_PROPERTY(bool SurfaceClosing READ surfaceClosing) ///< Up only for the close motion (tests).
     Q_PROPERTY(bool ListForm READ listForm) ///< The open menu shows as the themed classic list (rule 2.41; tests).
     Q_PROPERTY(double MotionScale READ motionScale) ///< The open pie's animation speed (AnimationSpeed; tests).
 
@@ -146,7 +147,7 @@ public:
         auto *activePie = new QDBusServiceWatcher(u"org.ticktock.ActivePie"_s, QDBusConnection::sessionBus(),
                                                   QDBusServiceWatcher::WatchForUnregistration, this);
         connect(activePie, &QDBusServiceWatcher::serviceUnregistered, this, [this] {
-            if (!m_window) {
+            if (!m_window || m_folding) {
                 releaseHeld();
             }
         });
@@ -294,14 +295,44 @@ public:
     /// away for a newer pie closes late; it changes nothing.
     Q_INVOKABLE void pieClosed(QObject *surface)
     {
-        if (surface != m_window) {
+        if (surface != m_window || m_folding) {
             return;
         }
-        closeSurface();
+        // What the close means is settled at once; the surface stays up for
+        // the look's close motion, taking no more input.
+        settleClosed();
+        m_folding = true;
+        LayerShellQt::Window::get(m_window)->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityNone);
+        m_window->setFlag(Qt::WindowTransparentForInput, true);
+    }
+    /// The close motion has played (PieView.closeFinished).
+    Q_INVOKABLE void pieFolded(QObject *surface)
+    {
+        if (surface == m_window && m_folding) {
+            destroySurface();
+        }
     }
     /// Puts the open surface away and releases its keyboard (the layer
     /// surface's exclusive keyboard goes with it). Never reopens anything.
     void closeSurface()
+    {
+        if (!m_folding) {
+            settleClosed();
+        }
+        destroySurface();
+    }
+    void destroySurface()
+    {
+        m_folding = false;
+        if (m_window) {
+            m_window->hide();
+            m_window->deleteLater();
+            m_window = nullptr;
+        }
+        // The file actions stay until the next opening: a chosen QAction may
+        // still be starting its app.
+    }
+    void settleClosed()
     {
         // DBusMenu: a menu closed without a choice is "closed" on its root, so
         // an app waiting in QMenu::exec() (the Qt bridge) returns.
@@ -317,13 +348,6 @@ public:
         }
         m_goingHome = false;
         m_menuService.clear();
-        if (m_window) {
-            m_window->hide();
-            m_window->deleteLater();
-            m_window = nullptr;
-        }
-        // The file actions stay until the next opening: a chosen QAction may
-        // still be starting its app.
     }
 
 private:
@@ -1011,6 +1035,7 @@ private:
         QDBusConnection::sessionBus().asyncCall(unload);
     }
 
+    bool m_folding = false; ///< The pie has closed; its close motion is playing.
     std::optional<Last> m_last;
     std::optional<std::pair<QString, QString>> m_held; ///< An app menu not yet told "closed".
     bool m_goingHome = false;
@@ -1400,6 +1425,10 @@ private:
     QString lastAction() const
     {
         return m_lastAction;
+    }
+    bool surfaceClosing() const
+    {
+        return m_folding;
     }
     bool searchActive() const
     {

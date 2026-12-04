@@ -44,7 +44,7 @@ This project draws no motion: the pie engine's look and tick-tock-controls do. C
 | Motion | Study | Built | Result |
 |---|---|---|---|
 | Bloom out of the hub | 280 ms, 55 % to 100 %, ease-out, fading in | 280 ms, 0.55 to 1, OutCubic, fade | matches |
-| Close (bloom in reverse) | 220 ms, ease-in | none; the pie vanishes | missing (engine; this host also removes the surface at once, so it must wait for the engine's close) |
+| Close (bloom in reverse) | 220 ms, ease-in | the look's (engine#57); the host waits for `closeFinished` | host fixed; look timing not re-measured |
 | Aimed fill / drain | 120 / 180 ms | 120 / 180 ms | matches |
 | Rim flash on crossing a slice | 320 ms | none found | missing (engine) |
 | Submenu / restored level | not in the brief's table | 200 ms pause, 280 ms bloom | not compared |

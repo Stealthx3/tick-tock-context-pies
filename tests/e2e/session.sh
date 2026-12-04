@@ -130,6 +130,19 @@ menu)
     click Open
     waitfor "$h/tray.log" open
     check open-reached-the-app "open" "$(grep -x open "$h/tray.log")"
+    # The close motion (PieView.closeFinished): at standard speed twice slower
+    # the surface stays up after the pie closes, then goes.
+    sleep 1
+    kwriteconfig6 --file ticktockrc --group Animation --key AllEffects --notify slower
+    sleep 0.3
+    ask ShowMenu "string:$tray" "string:$menu" string:ticktock-test-tray "string:Test element" string:element "int32:$X" "int32:$Y" >/dev/null
+    sleep 1
+    ask Dismiss >/dev/null
+    check fold-pie-closed "boolean false" "$(prop PieOpen)"
+    check fold-surface-still-up "boolean true" "$(prop SurfaceClosing)"
+    sleep 2.5
+    check fold-surface-gone "boolean false" "$(prop SurfaceClosing)"
+    kwriteconfig6 --file ticktockrc --group Animation --key AllEffects --notify --delete
     # A game library's tile menu (target kind "game") opens as the game-tile
     # pie (atlas p. 71): eight categories; this menu's items fit none, so
     # they wait in More and the rest are dimmed in place.

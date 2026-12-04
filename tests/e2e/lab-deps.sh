@@ -33,3 +33,6 @@ for repo in tick-tock-pie-engine tick-tock-controls tick-tock-input tick-tock-th
     fi
     echo "built $repo $(git -C "$deps/src/$repo" rev-parse --short HEAD) for $image"
 done
+# themes and home-search build their own pinned copies of the pie engine's
+# and themes' modules; left on the import path they would shadow main.
+rm -rf "$deps/$image/tick-tock-themes/bin/org/ticktock/pieengine" "$deps/$image/tick-tock-home-search/bin/org/ticktock/pieengine" "$deps/$image/tick-tock-home-search/bin/org/ticktock/themes"

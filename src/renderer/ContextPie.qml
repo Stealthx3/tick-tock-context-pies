@@ -50,6 +50,9 @@ Item {
     signal toggled(var path, bool checked, string actionType, var args)
     /// The pie closed, chosen or dismissed.
     signal closed()
+    /// The look's close motion has played (tick-tock-pie-engine docs/looks.md,
+    /// "Closing"): only now may the surface be hidden or destroyed.
+    signal closeFinished()
     /// A deliberate click on the hub: the home pie should open at (x, y)
     /// (rules 1.4 and 1.5; the pie engine's homeRequested).
     signal homeRequested(real x, real y)
@@ -113,6 +116,7 @@ Item {
     }
     PieView {
         anchors.fill: parent
+        onCloseFinished: root.closeFinished()
         controller: pie
         look: ActiveTheme.look
         visible: !root.held
