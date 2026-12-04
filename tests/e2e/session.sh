@@ -52,6 +52,15 @@ click() { # label
     "$TT_FAKE" move "$(px "$p")" "$(py "$p")" sleep 150 click left sleep 600
 }
 
+target() { # the open pie's target: its root's label
+    prop MenuDocument | sed 's/.*"menu":{"id":"[^"]*","label":"\([^"]*\)".*/\1/'
+}
+# The hub with a slice aimed names that slice (rule 1.3).
+aimed_hub() { # check name, slice label
+    p=$(ask SlicePoint "string:$2")
+    "$TT_FAKE" move "$(px "$p")" "$(py "$p")" sleep 400
+    checkmatch "$1" "$2*" "$(prop Hub)"
+}
 start_host() {
     if [ "${TT_GDB:-0}" = 1 ]; then # TICKTOCK_TEST_GDB=1: a backtrace in app.log if the host crashes
         QML_IMPORT_PATH="$TT_QMLPATH" gdb -batch -ex run -ex bt --args "$TT_APP" >>"$h/app.log" 2>&1 &
@@ -91,7 +100,9 @@ tray)
     start_tray first
     check opens "true" "$(ask ShowTrayMenu "string:$tray" string:/StatusNotifierItem "int32:$X" "int32:$Y")"
     check open "boolean true" "$(prop PieOpen)"
-    checkmatch hub-names-the-app "Test tray*" "$(prop Hub)"
+    checkmatch tray-idle-hub "0 on · Click to flip*" "$(prop Hub)"
+    checkmatch tray-target "Test tray*" "$(target)"
+    aimed_hub tray-aimed-hub "Open"
     first=$(prop SliceAngles)
     info "first run: $first"
     info "labels: $(prop Slices)"
@@ -131,7 +142,9 @@ menu)
         string:org.kde.StatusNotifierItem string:Menu 2>/dev/null | sed 's/^ *variant *//; s/^ *object path *//; s/^ *//; s/ *$//')
     info "menu path $menu"
     check opens "true" "$(ask ShowMenu "string:$tray" "string:$menu" string:ticktock-test-tray "string:Test element" string:element "int32:$X" "int32:$Y")"
-    checkmatch hub "Test element*" "$(prop Hub)"
+    checkmatch menu-idle-hub "0 on · Click to flip*" "$(prop Hub)"
+    checkmatch menu-target "Test element*" "$(target)"
+    aimed_hub menu-aimed-hub "Open"
     check zoom-key context "$(prop ZoomKey)" # its own remembered zoom (pie-engine docs/zoom.md)
     checkmatch slices "*action:open*action:mute*action:quit*" "$(prop SliceIds)"
     click Open
@@ -202,7 +215,9 @@ quickbridge)
     "$TT_FAKE" move "$px" "$py" sleep 200 click right sleep 1500
     check quick-menu-asked "menu" "$(grep -x menu "$h/quick.log" | tail -n 1)"
     check quick-opens "boolean true" "$(prop PieOpen)"
-    checkmatch quick-hub "TT Quick app*" "$(prop Hub)"
+    checkmatch quick-idle-hub "Home*" "$(prop Hub)"
+    checkmatch quick-target "TT Quick app*" "$(target)"
+    aimed_hub quick-aimed-hub "Open"
     checkmatch quick-slices "*action:open*" "$(prop SliceIds)"
     checkmatch quick-quit-is-pulled '*"id":"action:quit"*"control":{"type":"pull"}*' "$(prop MenuDocument)"
     check quick-at-the-pointer "$px,$py" "$(prop PieCenter)"
@@ -240,7 +255,8 @@ qtbridge)
     "$TT_FAKE" move "$px" "$py" sleep 200 click right sleep 1200
     check opens "boolean true" "$(prop PieOpen)"
     check a-pie-not-the-list "boolean false" "$(prop ListForm)"
-    checkmatch hub-names-the-window "TT Qt app*" "$(prop Hub)"
+    checkmatch idle-hub "Home*" "$(prop Hub)"
+    checkmatch target-is-the-window "TT Qt app*" "$(target)"
     first=$(prop SliceAngles)
     info "slices: $(prop Slices) / $first"
     # Ids from the object names (KXMLGUI's action names), placed by the rules:
@@ -557,7 +573,9 @@ titlebar)
     # A right-click on the title bar (rule 2.40): just below the frame's top edge.
     "$TT_FAKE" move "$tx" "$ty" sleep 200 click right sleep 800
     check opens-on-right-click "boolean true" "$(prop PieOpen)"
-    checkmatch hub-names-the-window "TT Window*" "$(prop Hub)"
+    checkmatch idle-hub "Home*" "$(prop Hub)"
+    checkmatch target-is-the-window "TT Window*" "$(target)"
+    aimed_hub aimed-hub "Close"
     check window-pie "maximize|keep-on-top|tile-right|move-to|close|minimize|tile-left|new-window" "$(prop SliceIds)"
     check zoom-key window "$(prop ZoomKey)"
     ask Snapshot "string:$h/titlebar.png" >/dev/null
