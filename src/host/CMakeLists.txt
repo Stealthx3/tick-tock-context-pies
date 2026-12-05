@@ -41,3 +41,5 @@ else()
     message(STATUS "tick-tock-context-pies: no LibTaskManager; ShowMenuBar finds no menu bars")
 endif()
 install(TARGETS tick-tock-context-pies ${KDE_INSTALL_TARGETS_DEFAULT_ARGS})
+# Without it, KWin refuses the host the window list in a real session.
+install(FILES "${TICKTOCK_CONTEXTPIES_DESKTOP_FILE}" DESTINATION ${KDE_INSTALL_APPDIR})

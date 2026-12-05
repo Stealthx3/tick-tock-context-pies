@@ -277,6 +277,10 @@ The host settles a close at once (the app's "closed", state) and keeps the surfa
   - **Icons** fall back to Breeze until the artbook's glyphs exist (expected).
   - **Other file managers and file dialogs** are recognized only when they use the same action names (KStandardAction's `edit_copy`, `renamefile`, `movetotrash`, `deletefile`).
 
+## The host's desktop file: branch `m5-host-desktop-file`
+
+`org.ticktock.contextpies.desktop` (share/applications, absolute `Exec`) asks KWin for `org_kde_plasma_window_management`. Without it a real session denied the host the window list, so `ShowMenuBar` (the menu-bar pie, its only user) found no menu bar. The end-to-end tests turn KWin's permission checks off, so they can't see this.
+
 ## Check first (task 1), from the sources (2026-11-30)
 
 ### The Qt platform theme bridge: prototype built and measured (branch `m5-qtbridge`, 2026-11-30)
