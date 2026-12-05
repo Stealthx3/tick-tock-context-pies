@@ -17,6 +17,8 @@
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
 #include <QContextMenuEvent>
+#include <QElapsedTimer>
+#include <QMouseEvent>
 #include <QInputMethodQueryEvent>
 #include <QKeyEvent>
 #include <QLoggingCategory>
@@ -257,6 +259,29 @@ bool hostPresent()
     QDBusConnectionInterface *bus = QDBusConnection::sessionBus().interface();
     return bus && bus->isServiceRegistered(hostService);
 }
+
+// Set while the last right press had Shift and no menu has been shown for it.
+// Apps may show the menu after the buttons and Shift are let go (on the
+// release, or later), so the press is what says it.
+QElapsedTimer shiftRightPress;
+constexpr int shiftPressLastsMs = 2000;
+
+void noteInput(const QEvent *event)
+{
+    if (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseButtonDblClick) {
+        const auto *e = static_cast<const QMouseEvent *>(event);
+        if (e->button() == Qt::RightButton && (e->modifiers() & Qt::ShiftModifier)) {
+            shiftRightPress.start();
+        } else {
+            shiftRightPress.invalidate();
+        }
+    } else if (event->type() == QEvent::KeyPress) {
+        const int key = static_cast<const QKeyEvent *>(event)->key();
+        if (key != Qt::Key_Shift) {
+            shiftRightPress.invalidate(); // a menu from the keyboard
+        }
+    }
+}
 } // namespace
 
 QString toDBusLabel(const QString &text)
@@ -271,7 +296,10 @@ bool contextPieHostPresent()
 
 bool classicListAsked()
 {
-    return (QGuiApplication::mouseButtons() & Qt::RightButton) && (QGuiApplication::queryKeyboardModifiers() & Qt::ShiftModifier);
+    const bool pressed = shiftRightPress.isValid() && !shiftRightPress.hasExpired(shiftPressLastsMs);
+    shiftRightPress.invalidate(); // one menu for one press
+    return pressed
+        || ((QGuiApplication::mouseButtons() & Qt::RightButton) && (QGuiApplication::queryKeyboardModifiers() & Qt::ShiftModifier));
 }
 
 void registerTypes()
@@ -452,6 +480,7 @@ MenuBridge::MenuBridge(QObject *parent)
 
 bool MenuBridge::eventFilter(QObject *watched, QEvent *event)
 {
+    noteInput(event);
     // Every QMenu is polished before its first showing; follow its openings.
     if (event->type() == QEvent::ContextMenu) {
         auto *e = static_cast<QContextMenuEvent *>(event);
