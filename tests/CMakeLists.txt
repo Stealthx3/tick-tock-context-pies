@@ -50,6 +50,11 @@ if(TICKTOCK_BUILD_HOST)
     endif()
     add_test(NAME tick-tock-context-pies.host.readers COMMAND contextpies_readers_test)
     set_tests_properties(tick-tock-context-pies.host.readers PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    if(TARGET TickTock::PieEngineCore)
+        add_executable(contextpies_formlayouts_test formlayouts_test.cpp)
+        target_link_libraries(contextpies_formlayouts_test PRIVATE TickTock::ContextPiesHost TickTock::PieEngineCore)
+        add_test(NAME tick-tock-context-pies.host.formlayouts COMMAND contextpies_formlayouts_test)
+    endif()
 endif()
 
 # Milestone M5's exit check, end to end, in a headless nested kwin_wayland:

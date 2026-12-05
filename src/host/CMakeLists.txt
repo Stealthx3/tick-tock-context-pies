@@ -6,13 +6,24 @@
 
 # The readers. Not installed yet: in the integration build other components
 # (The Timepiece's tray app pie) can link TickTock::ContextPiesHost directly.
-add_library(tick_tock_contextpies_host STATIC menureaders.cpp menureaders.h)
+add_library(tick_tock_contextpies_host STATIC menureaders.cpp menureaders.h formlayouts.cpp formlayouts.h)
 add_library(TickTock::ContextPiesHost ALIAS tick_tock_contextpies_host)
 set_target_properties(tick_tock_contextpies_host PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(tick_tock_contextpies_host PUBLIC "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>")
 target_link_libraries(tick_tock_contextpies_host
     PUBLIC TickTock::ContextPiesCore Qt6::Widgets Qt6::DBus
     PRIVATE KF6::KIOWidgets KF6::KIOCore)
+# The editable pies' Fan and Half-fan orders (formlayouts.h) are written into
+# the menu with the pie engine's core: in the same build, or installed.
+if(NOT TARGET TickTock::PieEngineCore)
+    find_package(TickTockPieEngine 0.1 QUIET)
+endif()
+if(TARGET TickTock::PieEngineCore)
+    target_link_libraries(tick_tock_contextpies_host PRIVATE TickTock::PieEngineCore)
+    target_compile_definitions(tick_tock_contextpies_host PRIVATE TICKTOCK_WITH_PIEENGINE)
+else()
+    message(STATUS "tick-tock-context-pies: no pie engine core; Fan and Half-fan layouts are ignored")
+endif()
 
 # tick-tock-context-pies: org.ticktock.ContextPies on the session bus (main.cpp).
 # It loads org.ticktock.contextpies, org.ticktock.pieengine,

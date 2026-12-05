@@ -20,6 +20,7 @@
 #include "menureaders.h"
 #include "contextmenusettings.h"
 #include "pieinvoke.h"
+#include "formlayouts.h"
 
 #include <classiclist.h>
 #include <slotmemory.h>
@@ -112,7 +113,7 @@ QString arrangedDocument(Slice pie, const char *id)
 {
     const std::vector<Slice> catalog = pie.items;
     arrangeSlices(pie.items, catalog, layoutEntries(id));
-    return QString::fromStdString(toMenuDocument(pie));
+    return withFormLayouts(QString::fromStdString(toMenuDocument(pie)), id);
 }
 } // namespace
 
