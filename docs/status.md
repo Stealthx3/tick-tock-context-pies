@@ -285,6 +285,12 @@ The host settles a close at once (the app's "closed", state) and keeps the surfa
 
 The editable category pies take `[Layouts] <id>@fan` and `@corner` (System Settings' Fan and Half-fan tabs, themes#84) through the engine's `applyPieLayouts` (pie-engine#66). The host needs the engine's core at build time for this; without it these entries are ignored. The window pie isn't covered.
 
+## Shift+right-click and the classic list: branch `m5-shift-list`
+
+The maintainer's live test (Dell) got the pie on Shift+right-click. The bridge read Shift when the menu showed and wanted the right button still down, so a menu opened on the release (Qt Quick's `TapHandler`) or later lost it. It now takes it from the press. Input has no part: it binds no global right-click.
+
+**Open:** which app the maintainer tested isn't known, and the lab image has no Dolphin. Dolphin's sources show it opening the menu during the press, so check Dolphin on the Dell.
+
 ## Check first (task 1), from the sources (2026-11-30)
 
 ### The Qt platform theme bridge: prototype built and measured (branch `m5-qtbridge`, 2026-11-30)

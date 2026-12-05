@@ -239,6 +239,18 @@ quickbridge)
     sleep 0.8
     check quick-dismissed "closed" "$(tail -n 1 "$h/quick.log")"
     check quick-no-choice 1 "$(grep -c chose "$h/quick.log")"
+    # Shift+right-click: the classic list (rule 2.41), though this app opens its
+    # menu on the release, with Shift already let go.
+    sleep 0.5
+    "$TT_FAKE" move "$px" "$py" sleep 200 keydown 42 sleep 100 click right keyup 42 sleep 1500
+    check quick-shift-right-click-list "boolean true" "$(prop ListForm)"
+    ask Dismiss >/dev/null
+    sleep 0.8
+    # The next plain right-click is the pie again.
+    "$TT_FAKE" move "$px" "$py" sleep 200 click right sleep 1500
+    check quick-plain-click-a-pie "boolean false" "$(prop ListForm)"
+    check quick-plain-click-opens "boolean true" "$(prop PieOpen)"
+    ask Dismiss >/dev/null
     ;;
 qtbridge)
     start_host
