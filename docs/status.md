@@ -281,6 +281,10 @@ The host settles a close at once (the app's "closed", state) and keeps the surfa
 
 `org.ticktock.contextpies.desktop` (share/applications, absolute `Exec`) asks KWin for `org_kde_plasma_window_management`. Without it a real session denied the host the window list, so `ShowMenuBar` (the menu-bar pie, its only user) found no menu bar. The end-to-end tests turn KWin's permission checks off, so they can't see this.
 
+## Layouts per form: branch `m5-form-layouts`
+
+The editable category pies take `[Layouts] <id>@fan` and `@corner` (System Settings' Fan and Half-fan tabs, themes#84) through the engine's `applyPieLayouts` (pie-engine#66). The host needs the engine's core at build time for this; without it these entries are ignored. The window pie isn't covered.
+
 ## Check first (task 1), from the sources (2026-11-30)
 
 ### The Qt platform theme bridge: prototype built and measured (branch `m5-qtbridge`, 2026-11-30)
