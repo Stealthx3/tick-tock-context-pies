@@ -1,0 +1,12 @@
+# SPDX-FileCopyrightText: Tick-Tock contributors
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+# KWin gives a restricted Wayland protocol only to a program whose desktop file
+# asks for it, matched by the canonical path of Exec's first word: keep it
+# absolute. The menu-bar pie reads the windows through this one.
+[Desktop Entry]
+Type=Application
+Name=Tick-Tock Context Pies
+Exec=@KDE_INSTALL_FULL_BINDIR@/tick-tock-context-pies
+NoDisplay=true
+X-KDE-Wayland-Interfaces=org_kde_plasma_window_management

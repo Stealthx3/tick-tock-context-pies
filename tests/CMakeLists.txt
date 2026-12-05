@@ -7,6 +7,19 @@ target_link_libraries(contextpies_core_version_test PRIVATE TickTock::ContextPie
 target_compile_definitions(contextpies_core_version_test PRIVATE EXPECTED_VERSION="${PROJECT_VERSION}")
 add_test(NAME tick-tock-context-pies.core.version COMMAND contextpies_core_version_test)
 
+# The host's desktop file: an absolute Exec naming the installed program, and
+# the protocol it asks KWin for. With the host built, also installed to a
+# staging folder, where Exec must find the program.
+add_test(NAME tick-tock-context-pies.host.desktopfile
+    COMMAND ${CMAKE_COMMAND}
+        "-DDESKTOP_FILE=${TICKTOCK_CONTEXTPIES_DESKTOP_FILE}"
+        "-DBINDIR=${KDE_INSTALL_FULL_BINDIR}"
+        "-DHOST=${TICKTOCK_BUILD_HOST}"
+        "-DBUILD_DIR=${PROJECT_BINARY_DIR}"
+        "-DSTAGE=${CMAKE_CURRENT_BINARY_DIR}/desktopfile-stage"
+        "-DAPPDIR=${KDE_INSTALL_FULL_APPDIR}"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/desktopfile_test.cmake")
+
 # Translating source menus (rules 2.20 to 2.31), stable ids and slot memory,
 # and the window and menu-bar pies (rules 2.36, 2.40). With the pie engine in
 # the same build (the tick-tock-shell integration build) or installed, every

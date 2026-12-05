@@ -50,6 +50,11 @@ endif()
 
 # Host layer: the readers (DBusMenu, QMenu, KFileItemActions) and the program
 # that opens context pies. KDE Frameworks and layer-shell-qt; no libplasma.
+# The host's desktop file, generated here so the Plasma-free build can test it;
+# src/host installs it.
+set(TICKTOCK_CONTEXTPIES_DESKTOP_FILE "${CMAKE_CURRENT_BINARY_DIR}/org.ticktock.contextpies.desktop")
+configure_file(src/host/org.ticktock.contextpies.desktop.in "${TICKTOCK_CONTEXTPIES_DESKTOP_FILE}" @ONLY)
+
 if(TICKTOCK_BUILD_HOST)
     find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Core DBus Widgets Qml Quick)
     find_package(KF6 ${KF_MIN_VERSION} REQUIRED COMPONENTS KIO Config)
