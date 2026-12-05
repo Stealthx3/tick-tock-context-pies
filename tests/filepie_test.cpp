@@ -81,6 +81,7 @@ int main()
     CHECK(open.items.size() == 2 && open.items[0].id == "open" && open.items[0].label == "Open");
     CHECK(open.items[0].actionType == "qmenu.trigger" && open.items[0].actionArgs.at("ref") == "Open with Kate");
     CHECK(open.items[1].id == "action:openwith-browse");
+    CHECK(open.items[0].kind.empty() && open.items[1].kind.empty()); // verbs, not apps
 
     // Share at 45 degrees (decision 33): one slice, Share…, opening a child
     // pie of what the service menus offer (here Bluetooth); no placeholder.
@@ -196,6 +197,11 @@ int main()
     CHECK(d.items[0].items[0].id == "open" && d.items[0].items[0].label == "Open" && d.items[0].items[0].actionType == "dbusmenu.event");
     CHECK(d.items[0].items[0].actionArgs.at("ref") == "Open with Gwenview" && d.items[0].items[0].actionArgs.at("service") == ":1.42");
     CHECK(find(d.items[0], "action:openwith-submenu"));
+    // Its apps are apps, so the hub previews their icons (rule 1.3).
+    const Slice *with = find(d.items[0], "action:openwith-submenu");
+    CHECK(with && with->kind.empty() && with->items.size() == 2 && with->items[0].kind == "app" && with->items[1].kind.empty());
+    CHECK(d.items[0].items[0].kind.empty());
+    CHECK(filePieDocument(*target).find("\"kind\":\"app\"") != std::string::npos);
     // No built-ins the app does not have: no Share…, no Favorite.
     CHECK(d.items[1].items.empty() && !d.items[1].enabled && d.items[3].items.empty());
     // Organize on an image: Set as wallpaper is the default, toward 3 o'clock.

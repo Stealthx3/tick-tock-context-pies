@@ -285,6 +285,10 @@ The host settles a close at once (the app's "closed", state) and keeps the surfa
 
 The editable category pies take `[Layouts] <id>@fan` and `@corner` (System Settings' Fan and Half-fan tabs, themes#84) through the engine's `applyPieLayouts` (pie-engine#66). The host needs the engine's core at build time for this; without it these entries are ignored. The window pie isn't covered.
 
+## App slices: branch `m5-app-kind`
+
+KIO's "Open with <app>" entries carry `"kind": "app"` (pie-engine#68), so the hub previews the app's icon (rule 1.3). Open (the preferred app) and "Open With…" are verbs and don't. Search results are tick-tock-home-search's.
+
 ## Check first (task 1), from the sources (2026-11-30)
 
 ### The Qt platform theme bridge: prototype built and measured (branch `m5-qtbridge`, 2026-11-30)

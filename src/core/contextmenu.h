@@ -107,6 +107,7 @@ struct Slice {
     std::string actionType;
     std::map<std::string, std::string> actionArgs;
     std::vector<Slice> items;
+    std::string kind; ///< "app": the slice is an application, so the hub previews its icon (rule 1.3).
 
     // Not in menu format 2 (docs/status.md, Interface needs): kept here so a
     // later format can carry them; toMenuDocument() leaves them out.

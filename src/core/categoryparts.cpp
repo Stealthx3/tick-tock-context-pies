@@ -55,6 +55,11 @@ Slice appSlice(const SourceItem &item, const std::string &key, const std::string
     s.actionType = actionType;
     s.actionArgs = actionArgs;
     s.actionArgs["action"] = key;
+    // KIO's "Open with" entries are apps; "Open With…" itself is not.
+    const std::string ellipsis = "\xe2\x80\xa6";
+    if (item.name == "openwith" && (s.label.size() < ellipsis.size() || s.label.compare(s.label.size() - ellipsis.size(), ellipsis.size(), ellipsis) != 0)) {
+        s.kind = "app";
+    }
     if (!item.ref.empty()) {
         s.actionArgs["ref"] = item.ref;
     }
