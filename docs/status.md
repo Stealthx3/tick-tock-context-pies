@@ -289,6 +289,12 @@ The editable category pies take `[Layouts] <id>@fan` and `@corner` (System Setti
 
 KIO's "Open with <app>" entries carry `"kind": "app"` (pie-engine#68), so the hub previews the app's icon (rule 1.3). Open (the preferred app) and "Open With…" are verbs and don't. Search results are tick-tock-home-search's.
 
+## Shift+right-click and the classic list: branch `m5-shift-list`
+
+The maintainer's live test (Dell) got the pie on Shift+right-click. The bridge read Shift when the menu showed and wanted the right button still down, so a menu opened on the release (Qt Quick's `TapHandler`) or later lost it. It now takes it from the press. Input has no part: it binds no global right-click.
+
+**Open:** which app the maintainer tested isn't known, and the lab image has no Dolphin. Dolphin's sources show it opening the menu during the press, so check Dolphin on the Dell.
+
 ## Check first (task 1), from the sources (2026-11-30)
 
 ### The Qt platform theme bridge: prototype built and measured (branch `m5-qtbridge`, 2026-11-30)
