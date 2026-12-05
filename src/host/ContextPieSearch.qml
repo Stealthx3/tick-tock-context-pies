@@ -30,7 +30,16 @@ Item {
         contextPie.focusInput()
     }
 
-    Component.onCompleted: contextPie.isSearchKey = (text, modifiers) => root.host.typeToSearch() && search.isSearchKey(text, modifiers)
+    Component.onCompleted: {
+        contextPie.isSearchKey = (text, modifiers) => root.host.typeToSearch() && search.isSearchKey(text, modifiers)
+        // The overlay sizes itself from the pie it replaced (rule 2.44: as
+        // tall as the pie, with the plate's aspect) through `pieLevel`
+        // (tick-tock-home-search#50). An older overlay has no such property:
+        // it keeps its own size.
+        if (overlay.pieLevel !== undefined) {
+            overlay.pieLevel = Qt.binding(() => root.hub)
+        }
+    }
 
     Connections {
         target: root.contextPie
