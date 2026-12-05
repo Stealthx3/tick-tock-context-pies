@@ -304,6 +304,7 @@ Slice filePie(const FileTarget &t)
         defaults[0] = builtin("open", "Open", "tt-open", fileactions::Open, true);
         if (defaults[0]) { // the app's preferred app ("Open with …") is Open
             defaults[0]->label = "Open";
+            defaults[0]->kind.clear(); // a verb now, not the app
         }
         if (t.folder) {
             std::optional<Slice> newWindow = builtin("open-new-window", "Open in new window", "window-new", fileactions::OpenInNewWindow, true);

@@ -285,6 +285,10 @@ The host settles a close at once (the app's "closed", state) and keeps the surfa
 
 The editable category pies take `[Layouts] <id>@fan` and `@corner` (System Settings' Fan and Half-fan tabs, themes#84) through the engine's `applyPieLayouts` (pie-engine#66). The host needs the engine's core at build time for this; without it these entries are ignored. The window pie isn't covered.
 
+## App slices: branch `m5-app-kind`
+
+KIO's "Open with <app>" entries carry `"kind": "app"` (pie-engine#68), so the hub previews the app's icon (rule 1.3). Open (the preferred app) and "Open With…" are verbs and don't. Search results are tick-tock-home-search's.
+
 ## Shift+right-click and the classic list: branch `m5-shift-list`
 
 The maintainer's live test (Dell) got the pie on Shift+right-click. The bridge read Shift when the menu showed and wanted the right button still down, so a menu opened on the release (Qt Quick's `TapHandler`) or later lost it. It now takes it from the press. Input has no part: it binds no global right-click.

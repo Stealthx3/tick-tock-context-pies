@@ -445,6 +445,10 @@ void appendSlice(std::string &out, const Slice &s)
             appendJsonString(out, *value);
         }
     }
+    if (!s.kind.empty()) {
+        out += ",\"kind\":";
+        appendJsonString(out, s.kind);
+    }
     if (!s.enabled) {
         out += ",\"enabled\":false";
     }
