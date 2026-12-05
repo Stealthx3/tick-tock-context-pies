@@ -94,6 +94,13 @@ int main()
     CHECK((ids(pie.items[7]) == std::vector<std::string>{"action:edit-redo", "action:edit-undo"}));
     CHECK(pie.items[6].items[0].actionType == "dbusmenu.event" && pie.items[6].items[0].actionArgs.at("ref") == "Copy");
     CHECK(engineAccepts(textPieDocument(*t)));
+    // Every category, and the Share… group, carries an icon (the search shows them).
+    for (const auto &c : pie.items) {
+        CHECK(!c.icon.empty());
+        for (const auto &i : c.items) {
+            CHECK(i.id != "share-targets" || !i.icon.empty());
+        }
+    }
 
     // Read-only text: the same places; Paste, Cut and Format are dimmed.
     const Slice ro = textPie(*textItemMenu(lineEdit(true)));

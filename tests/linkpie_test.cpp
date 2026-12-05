@@ -54,6 +54,13 @@ int main()
     const auto t = linkItemMenu(browser());
     CHECK(t);
     const Slice pie = linkPie(*t);
+    // Every category, and the Share… group, carries an icon (the search shows them).
+    for (const auto &c : pie.items) {
+        CHECK(!c.icon.empty());
+        for (const auto &i : c.items) {
+            CHECK(i.id != "share-targets" || !i.icon.empty());
+        }
+    }
     CHECK(pie.id == "link" && pie.label == "TT Browser");
     // Five categories, clockwise from the top (rule 2.30: its own kind).
     CHECK((ids(pie) == std::vector<std::string>{"open", "share", "save", "more", "copy"}));

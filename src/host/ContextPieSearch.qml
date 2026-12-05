@@ -30,13 +30,26 @@ Item {
         contextPie.focusInput()
     }
 
-    Component.onCompleted: contextPie.isSearchKey = (text, modifiers) => root.host.typeToSearch() && search.isSearchKey(text, modifiers)
+    Component.onCompleted: {
+        contextPie.isSearchKey = (text, modifiers) => root.host.typeToSearch() && search.isSearchKey(text, modifiers)
+        // The overlay sizes itself from the pie it replaced (rule 2.44: as
+        // tall as the pie, with the plate's aspect) through `pieLevel`
+        // (tick-tock-home-search#50). An older overlay has no such property:
+        // it keeps its own size.
+        if (overlay.pieLevel !== undefined) {
+            overlay.pieLevel = Qt.binding(() => root.hub)
+        }
+    }
 
     Connections {
         target: root.contextPie
         function onTyped(text) {
             // The chip names the target, the hub's label; the search lists
             // its own actions from the pie's menu first (rule 2.48).
+            // "Slice of this file's pie" (plate p. 62); an older controller has no such property.
+            if (search.targetNoun !== undefined) {
+                search.targetNoun = root.host.targetNoun()
+            }
             search.start(text, root.host.targetLabel(), root.host.menuDocumentText(), root.host.targetUrls())
             root.contextPie.held = true
             overlay.forceActiveFocus()
