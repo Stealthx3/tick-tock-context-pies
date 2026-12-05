@@ -560,7 +560,7 @@ CMake skeleton with the layer split, the exported package `TickTockContextPies`,
 
 ## The search overlay's size: branch `m5-search-level`
 
-Typing into a pie sets the overlay's `pieLevel` to the open pie's newest level (`ContextPieSearch.qml`), so the overlay is as tall as the pie with the plate's aspect (rule 2.44; tick-tock-home-search#50). An overlay without the property (before #50) keeps its own size. The chip is the hub's label (`targetLabel()`); its look and the group headings are the overlay's (plate p. 62), not drawn here.
+Typing into a pie also sets the search's `targetNoun` (the host's `targetNoun()`, from the root id: "Slice of this file's pie"). Every category and the Share… group carry an icon (`tt-share` for Share; tests in the text and link pies). Typing into a pie sets the overlay's `pieLevel` to the open pie's newest level (`ContextPieSearch.qml`), so the overlay is as tall as the pie with the plate's aspect (rule 2.44; tick-tock-home-search#50). An overlay without the property (before #50) keeps its own size. The chip is the hub's label (`targetLabel()`); its look and the group headings are the overlay's (plate p. 62), not drawn here.
 
 ## Next
 

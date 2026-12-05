@@ -52,6 +52,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
+#include <QHash>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QTimer>
@@ -237,6 +238,16 @@ public:
     Q_INVOKABLE QString targetLabel() const
     {
         return QJsonDocument::fromJson(m_document.toUtf8()).object().value(u"menu"_s).toObject().value(u"label"_s).toString();
+    }
+    /// What the target is called in the search's slice line ("Slice of this
+    /// file's pie", plate p. 62): by the root's id; empty for a generic menu.
+    Q_INVOKABLE QString targetNoun() const
+    {
+        const QString id = QJsonDocument::fromJson(m_document.toUtf8()).object().value(u"menu"_s).toObject().value(u"id"_s).toString();
+        static const QHash<QString, QString> nouns{{u"file"_s, u"file"_s},   {u"folder"_s, u"folder"_s}, {u"window"_s, u"window"_s},
+                                                    {u"link"_s, u"link"_s},   {u"image"_s, u"image"_s},   {u"app"_s, u"app"_s},
+                                                    {u"text"_s, u"text"_s},   {u"game"_s, u"game"_s},     {u"menubar"_s, u"menu bar"_s}};
+        return nouns.value(id);
     }
     /// The open pie's menu document, for the search to list its actions.
     Q_INVOKABLE QString menuDocumentText() const

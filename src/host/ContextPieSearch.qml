@@ -46,6 +46,10 @@ Item {
         function onTyped(text) {
             // The chip names the target, the hub's label; the search lists
             // its own actions from the pie's menu first (rule 2.48).
+            // "Slice of this file's pie" (plate p. 62); an older controller has no such property.
+            if (search.targetNoun !== undefined) {
+                search.targetNoun = root.host.targetNoun()
+            }
             search.start(text, root.host.targetLabel(), root.host.menuDocumentText(), root.host.targetUrls())
             root.contextPie.held = true
             overlay.forceActiveFocus()
