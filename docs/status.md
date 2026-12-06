@@ -566,6 +566,11 @@ CMake skeleton with the layer split, the exported package `TickTockContextPies`,
 
 Typing into a pie also sets the search's `targetNoun` (the host's `targetNoun()`, from the root id: "Slice of this file's pie"). Every category and the Share… group carry an icon (`tt-share` for Share; tests in the text and link pies). Typing into a pie sets the overlay's `pieLevel` to the open pie's newest level (`ContextPieSearch.qml`), so the overlay is as tall as the pie with the plate's aspect (rule 2.44; tick-tock-home-search#50). An overlay without the property (before #50) keeps its own size. The chip is the hub's label (`targetLabel()`); its look and the group headings are the overlay's (plate p. 62), not drawn here.
 
+## Crash recovery (phase 7.2): branch `m7-crash-restart`
+
+The host uses KCrash's AutoRestart as tick-tock-home does (`KCrash::initialize()` and `setFlags(AutoRestart)`; DrKonqi still reports), optional where KF6Crash is missing. A restarted run waits up to 10 s for the crashed one's bus name to go. The hooks reattach by themselves: the Qt bridge and the KWin plugin look `org.ticktock.ContextPies` up at each use. E2e (`files`): SIGSEGV on the host, the name is back after 1.3 s (limit 5 s), a file pie opens and runs an action.
+**Restart-loop guard: not confirmed.** In the e2e session (no DrKonqi) a run that crashes again at once was restarted again. Whether DrKonqi on the Dell holds a quick second crash back is for a hand check: `kill -SEGV` the host twice in a row and see whether `pgrep tick-tock-context` finds it after the second.
+
 ## Next
 
 Items the rules already settle (no decision needed), in order:

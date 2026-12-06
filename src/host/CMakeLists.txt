@@ -42,6 +42,12 @@ qt_add_resources(tick-tock-context-pies contextpieshost_qml
     FILES ContextPieSurface.qml ContextPieSearch.qml)
 target_link_libraries(tick-tock-context-pies PRIVATE
     TickTock::ContextPiesHost Qt6::Quick Qt6::Qml LayerShellQt::Interface KF6::KIOWidgets KF6::KIOCore KF6::KIOGui KF6::ConfigGui)
+# Restart after a crash (KCrash's AutoRestart), as tick-tock-home does.
+find_package(KF6Crash ${KF_MIN_VERSION} QUIET)
+if(TARGET KF6::Crash)
+    target_link_libraries(tick-tock-context-pies PRIVATE KF6::Crash)
+    target_compile_definitions(tick-tock-context-pies PRIVATE TICKTOCK_HAVE_KCRASH=1)
+endif()
 # The menu-bar pie (ShowMenuBar) reads the windows' app menus through
 # Plasma's task manager library (the appmenu protocol); without it, no window
 # has a menu bar.

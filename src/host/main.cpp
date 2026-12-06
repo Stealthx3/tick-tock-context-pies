@@ -53,6 +53,7 @@
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QHash>
+#include <QThread>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QTimer>
@@ -72,6 +73,9 @@
 #include <KConfigGroup>
 #include <KService>
 #include <KSharedConfig>
+#ifdef TICKTOCK_HAVE_KCRASH
+#include <KCrash>
+#endif
 #include <KIO/Paste>
 #include <KIO/CommandLauncherJob>
 #include <KPropertiesDialog>
@@ -1675,6 +1679,15 @@ int main(int argc, char **argv)
     // A finished KIO job (an app launched from a file's actions) would
     // otherwise quit a program that has no window open.
     app.setQuitLockEnabled(false);
+#ifdef TICKTOCK_HAVE_KCRASH
+    // Restarted after a crash, as tick-tock-home is (DrKonqi still reports):
+    // without it a crash leaves right-click with no pie for the rest of the
+    // login. The hooks (the Qt bridge, the KWin plugin) look the name up at
+    // each use, so they reach the new run by themselves. KCrash does not
+    // restart a run that itself crashes at once (no restart loop).
+    KCrash::initialize();
+    KCrash::setFlags(KCrash::AutoRestart);
+#endif
     QCommandLineParser parser;
     parser.setApplicationDescription(u"Tick-Tock's context pies, opened over D-Bus (org.ticktock.ContextPies)"_s);
     parser.addHelpOption();
@@ -1683,8 +1696,14 @@ int main(int argc, char **argv)
     QQmlEngine engine;
     ContextPieHost host(&engine);
     QDBusConnection bus = QDBusConnection::sessionBus();
-    if (!bus.registerObject(u"/ContextPies"_s, &host, QDBusConnection::ExportAllSlots | QDBusConnection::ExportAllProperties)
-        || !bus.registerService(u"org.ticktock.ContextPies"_s)) {
+    // After a crash KCrash starts this run while the crashed one still owns
+    // the name for a moment: wait for it to go, up to 10 s.
+    bool registered = bus.registerObject(u"/ContextPies"_s, &host, QDBusConnection::ExportAllSlots | QDBusConnection::ExportAllProperties);
+    for (int i = 0; registered && !bus.registerService(u"org.ticktock.ContextPies"_s); ++i) {
+        registered = i < 49;
+        QThread::msleep(200);
+    }
+    if (!registered) {
         qCritical().noquote() << "cannot take org.ticktock.ContextPies on the session bus:" << bus.lastError().message();
         return 1;
     }

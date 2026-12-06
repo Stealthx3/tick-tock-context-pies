@@ -735,6 +735,34 @@ files)
     ask Dismiss >/dev/null
     kwriteconfig6 --file ticktockrc --group Home --key TypeToSearch --delete
     sleep 0.5
+    # Crash recovery (phase 7.2): SIGSEGV on the host, and KCrash restarts it
+    # (src/host/main.cpp); within 5 s the name is back, and a file pie opens
+    # and runs an action again. The e2e session has no DrKonqi; KCrash starts
+    # the program itself then.
+    hostPid=$(dbus-send --session --print-reply=literal --dest=org.freedesktop.DBus / org.freedesktop.DBus.GetConnectionUnixProcessID \
+        string:org.ticktock.ContextPies 2>/dev/null | awk '{print $2}')
+    kill -SEGV "$hostPid"
+    i=0
+    while [ "$i" -lt 50 ]; do
+        newPid=$(dbus-send --session --print-reply=literal --dest=org.freedesktop.DBus / org.freedesktop.DBus.GetConnectionUnixProcessID \
+            string:org.ticktock.ContextPies 2>/dev/null | awk '{print $2}')
+        [ -n "$newPid" ] && [ "$newPid" != "$hostPid" ] && break
+        sleep 0.1; i=$((i + 1))
+    done
+    info "restart after $i x 0.1 s (old $hostPid, new ${newPid:-none})"
+    check crash-host-back-within-5s ok "$([ -n "${newPid:-}" ] && [ "$newPid" != "$hostPid" ] && echo ok || echo none)"
+    check crash-restart-opens true "$(ask ShowFileActions "array:string:$url" "int32:$X" "int32:$Y")"
+    : >"$h/files.log"
+    click Open # the category opens; its default is one more click
+    click Open
+    waitfor "$h/files.log" "viewer note.txt"
+    check crash-restart-runs-an-action "viewer note.txt" "$(grep viewer "$h/files.log")"
+    # A run that crashes again at once: KCrash's guard against a restart loop
+    # (recorded as info, for the phase report).
+    kill -SEGV "$newPid"; sleep 4
+    info "crash again at once: owner afterwards $(dbus-send --session --print-reply=literal --dest=org.freedesktop.DBus / org.freedesktop.DBus.GetConnectionUnixProcessID string:org.ticktock.ContextPies 2>/dev/null | awk '{print $2}')"
+    # The name is gone for the rest of this case if KCrash held back; start it again.
+    start_host
     ;;
 ungroup)
     # The window pie's Ungroup asks tick-tock-windows' Grouped(s) → b (here a
