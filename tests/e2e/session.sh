@@ -652,6 +652,7 @@ files)
         "$h/tt-hello.sh" "$h/tt-compress.sh" >"$XDG_DATA_HOME/kio/servicemenus/tt-hello.desktop"
     chmod +x "$XDG_DATA_HOME/kio/servicemenus/tt-hello.desktop"
     kbuildsycoca6 --noincremental >>"$h/app.log" 2>&1
+    export TICKTOCK_TEST_CRASH=1 # the host's CrashForTest, at the end of this case
     start_host
     url="file://$h/files/note.txt"
     check opens "true" "$(ask ShowFileActions "array:string:$url" "int32:$X" "int32:$Y")"
@@ -741,10 +742,12 @@ files)
     # the program itself then.
     hostPid=$(dbus-send --session --print-reply=literal --dest=org.freedesktop.DBus / org.freedesktop.DBus.GetConnectionUnixProcessID \
         string:org.ticktock.ContextPies 2>/dev/null | awk '{print $2}')
+    # CrashForTest wants this in the host's environment (set before start_host).
     # Two earlier auto-restarts, seconds ago, so that the restart below is the third (the guard).
     mkdir -p "$XDG_RUNTIME_DIR/tick-tock"
     printf '%s\n%s\n' "$(($(date +%s) - 6))" "$(($(date +%s) - 3))" >"$XDG_RUNTIME_DIR/tick-tock/tick-tock-context-pies.crashes"
-    kill -SEGV "$hostPid"
+    crash() { gdbus call --session --dest org.ticktock.ContextPies --object-path /ContextPies --method org.ticktock.ContextPies.CrashForTest >/dev/null 2>&1; }
+    crash
     i=0
     while [ "$i" -lt 50 ]; do
         newPid=$(dbus-send --session --print-reply=literal --dest=org.freedesktop.DBus / org.freedesktop.DBus.GetConnectionUnixProcessID \
@@ -766,11 +769,14 @@ files)
     owner() { dbus-send --session --print-reply=literal --dest=org.freedesktop.DBus / org.freedesktop.DBus.GetConnectionUnixProcessID \
         string:org.ticktock.ContextPies 2>/dev/null | awk '{print $2}'; }
     sleep 1
-    # A signal sent with kill, unlike a real fault, can come back from KCrash's
-    # handler when it has nothing to start (no AutoRestart, no DrKonqi): then
-    # the run lives on, which is "no restart", and is stopped by hand.
-    gp=$(owner); kill -SEGV "$gp"; sleep 3
-    [ "$(owner)" = "$gp" ] && { info "guard run $gp did not restart; stopped by hand"; kill -KILL "$gp"; sleep 2; }
+    # A real fault (CrashForTest), not a signal: without DrKonqi (CI images)
+    # KCrash's handler returns from a SIGSEGV sent with kill. KCrash does not
+    # restart a run that crashes soon after its start, so 11 s pass first: the
+    # run would restart were the guard not off.
+    sleep 11
+    gp=$(owner); crash
+    i=0; while [ "$i" -lt 50 ] && [ "$(owner)" = "$gp" ]; do sleep 0.2; i=$((i + 1)); done
+    sleep 3
     check crash-guard-stays-down "" "$(owner)"
     check crash-guard-noted 3 "$(wc -l <"$XDG_RUNTIME_DIR/tick-tock/tick-tock-context-pies.crashes")"
     start_host

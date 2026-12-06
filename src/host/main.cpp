@@ -10,6 +10,7 @@
 //   ShowTrayMenu(service, path, x, y)  a StatusNotifierItem's own menu (rule 2.37)
 //   ShowFileActions(urls, x, y)        a file's KFileItemActions
 //   Dismiss()
+//   CrashForTest()                     a real fault, only with TICKTOCK_TEST_CRASH set (tests)
 //
 // Each returns whether a pie opened. Slices keep their places per app and
 // target kind (rule 2.30): the slot memory is kept in
@@ -403,6 +404,21 @@ private:
     }
 
 public Q_SLOTS:
+    /// For the end-to-end tests only, and only when TICKTOCK_TEST_CRASH is set
+    /// in the host's environment: a real fault (a write through a null
+    /// pointer), a moment after the call returns. A signal sent with `kill`
+    /// is not one: without DrKonqi, KCrash's handler returns and the run lives on.
+    void CrashForTest()
+    {
+        if (qEnvironmentVariableIsEmpty("TICKTOCK_TEST_CRASH")) {
+            return;
+        }
+        QTimer::singleShot(50, this, [] {
+            volatile int *p = nullptr;
+            *p = 1;
+        });
+    }
+
     /// The home pie's "← <target>": the context pie its hub left, again, at
     /// (x, y), at its top level. False when there is none, or its target is
     /// gone (a deleted file, an app that quit).
