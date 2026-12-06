@@ -39,6 +39,19 @@ Item {
     /// The search overlay stands in the pie's place: the pie is hidden and
     /// its input waits, so it comes back with the same aim (rule 2.49).
     property bool held: false
+    /// A key press (any object with text, modifiers, isAutoRepeat, accepted):
+    /// a search key is taken, and typed() comes out unless it is an
+    /// auto-repeat. The key that opened the search, still held, repeats after
+    /// Esc; a repeat must not start the search again.
+    function searchKeyPressed(event) {
+        if (pie.open && root.isSearchKey && root.isSearchKey(event.text, event.modifiers)) {
+            event.accepted = true
+            if (!event.isAutoRepeat) {
+                root.typed(event.text)
+            }
+        }
+    }
+
     /// A key the search takes (isSearchKey) was typed into the open pie.
     signal typed(string text)
     /// Gives the keyboard back to the pie (after the search overlay had it).
@@ -141,11 +154,6 @@ Item {
         // Before the input layer sees the key: a letter or number typed into
         // the open pie starts the search (rule 2.44); combinations with Ctrl,
         // Alt or Meta go on to the pie as quick-selects (rule 2.35).
-        Keys.onPressed: (event) => {
-            if (pie.open && root.isSearchKey && root.isSearchKey(event.text, event.modifiers)) {
-                event.accepted = true
-                root.typed(event.text)
-            }
-        }
+        Keys.onPressed: (event) => root.searchKeyPressed(event)
     }
 }
