@@ -46,6 +46,14 @@ waitfor() { # file line [tenths]
     done
     return 1
 }
+waitprop() { # property want [tenths]: until the host's property reads want (bounded)
+    i=0
+    while [ "$i" -lt "${3:-50}" ]; do
+        [ "$(prop "$1")" = "$2" ] && return 0
+        sleep 0.1; i=$((i + 1))
+    done
+    return 1
+}
 click() { # label
     p=$(ask SlicePoint "string:$1")
     if [ -z "$p" ]; then info "no slice $1"; return 1; fi
@@ -715,12 +723,15 @@ files)
     # 2.49); the target's own actions come first, so "tt h" and Enter run the
     # service menu's TT Hello (20 = T, 57 = space, 35 = H, 28 = Enter, 1 = Esc).
     ask ShowFileActions "array:string:$url" "int32:$X" "int32:$Y" >/dev/null
-    sleep 0.5
-    "$TT_FAKE" key 20 sleep 600
+    waitprop PieOpen "boolean true"
+    "$TT_FAKE" key 20
+    waitprop SearchActive "boolean true"
     check typing-opens-the-search "boolean true" "$(prop SearchActive)"
     check search-chip-names-the-file "note.txt" "$(prop SearchChip)"
-    "$TT_FAKE" key 1 sleep 600
+    "$TT_FAKE" key 1
+    waitprop SearchActive "boolean false"
     check esc-brings-the-pie-back "boolean false" "$(prop SearchActive)"
+    waitprop PieOpen "boolean true"
     check pie-still-open "boolean true" "$(prop PieOpen)"
     before=$(grep -c hello "$h/files.log")
     "$TT_FAKE" key 20 key 20 key 57 key 35 sleep 1500 key 28 sleep 1000
