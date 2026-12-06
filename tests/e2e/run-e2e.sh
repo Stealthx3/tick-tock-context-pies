@@ -76,6 +76,11 @@ XDG_MENU_PREFIX=plasma- KWIN_WAYLAND_NO_PERMISSION_CHECKS=1 LIBGL_ALWAYS_SOFTWAR
     timeout 150 dbus-run-session -- "${TICKTOCK_KWIN_BINARY:-kwin_wayland}" --virtual --width 1280 --height 800 --no-lockscreen \
     --exit-with-session "$E2E/session.sh" >"$home/kwin.log" 2>&1
 
+# A crash (the files case sends SIGSEGV) leaves DrKonqi and its coredump
+# launcher behind where DrKonqi is installed: stop those of this build only
+# (--apppath <this build's bin>), anchored so no other command line matches.
+pkill -f "^[^ ]*drkonqi[^ ]* .*--apppath $(dirname "$APP")( |\$)" 2>/dev/null
+pkill -f "^[^ ]*drkonqi-coredump-launcher[^ ]* .*$(dirname "$APP")( |\$)" 2>/dev/null
 echo "--- result ($CASE)"; cat "$home/result" 2>/dev/null
 rm -rf "$runtime"
 if [ -s "$home/result" ] && ! grep -q '^check .* FAIL' "$home/result" && grep -q '^done' "$home/result"; then
