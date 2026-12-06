@@ -6,11 +6,11 @@
 
 | Plate | Rendered | Result |
 |---|---|---|
-| cp-translate | yes | Differs by rule: the file pie is eight categories (decisions 3, 4). |
-| cp-stable | yes | Differs by rule (decisions 3, 4). The two files keep every slot, as the plate means. |
-| cp-overflow | yes | Differs by rule 2.21: past eight opens as a list of every item, not seven and More. Rule 2.21 says an A to Z reel; the render tool shows a plain list in app order: to check in a live session. |
-| cp-states | yes | Checks, dimmed slot and radio group are there. Not done: section tick and arc (rule 2.25; menu format). Checked slices show as filled, not the plate's switch (themes). |
-| cp-keys | yes | Slots match in kind; no combination chips (opened by pointer in the tool). |
+| cp-translate | yes | **Decided** (decisions 3, 4, 7 in docs/decisions.md; the maintainer's file pie of eight categories). Re-checked 2026-12-06. |
+| cp-stable | yes | **Decided** (decisions 3, 4); the two files keep every slot, as the plate means. Re-checked 2026-12-06 (e2e `files`, core `translation`). |
+| cp-overflow | yes | Differs by rule 2.21: past eight opens as a list of every item, not seven and More. Rule 2.21 says an A to Z reel; the render tool shows a plain list in app order: to check in a live session. **2026-12-06: still differs.** Past eight, the translation keeps the app's order and the engine's reel sorts A to Z only for the file pie's More (decision 7); a plain menu past eight is not an A to Z reel in the lab. Needs a live check and, if it differs, a pie-engine request (reel for any ninth-and-later slices). |
+| cp-states | yes | Checks, dimmed slot and radio group are there. **Still differs (2026-12-06):** section tick and arc (rule 2.25) wait on the menu format (interface need, unchanged). Checked slices show as filled, not the plate's switch (themes). |
+| cp-keys | yes | Slots match in kind; no combination chips (opened by pointer in the tool). **Not confirmed (2026-12-06):** the render tool cannot open by keys, so the combination chips are a hand check on the sheet (open a pie with Menu or Alt and look). |
 | cp-menubar | yes | Matches: one slice per menu, app order. |
 | cp-tray | yes | Model matches, Quit at the bottom. The fan from the icon is The Timepiece's. |
 | cp-phone | yes (child ring) | Found and fixed: a radio-only submenu nested its choices one level too deep. |
