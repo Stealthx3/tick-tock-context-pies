@@ -569,7 +569,7 @@ Typing into a pie also sets the search's `targetNoun` (the host's `targetNoun()`
 ## Crash recovery (phase 7.2): branch `m7-crash-restart`
 
 The host uses KCrash's AutoRestart as tick-tock-home does (`KCrash::initialize()` and `setFlags(AutoRestart)`; DrKonqi still reports), optional where KF6Crash is missing. A restarted run waits up to 10 s for the crashed one's bus name to go. The hooks reattach by themselves: the Qt bridge and the KWin plugin look `org.ticktock.ContextPies` up at each use. E2e (`files`): SIGSEGV on the host, the name is back after 1.3 s (limit 5 s), a file pie opens and runs an action.
-**Restart-loop guard: not confirmed.** In the e2e session (no DrKonqi) a run that crashes again at once was restarted again. Whether DrKonqi on the Dell holds a quick second crash back is for a hand check: `kill -SEGV` the host twice in a row and see whether `pgrep tick-tock-context` finds it after the second.
+**Restart-loop guard** (phase 7 convention): a run KCrash started (`KCRASH_AUTO_RESTARTED`) notes its time in `$XDG_RUNTIME_DIR/tick-tock/tick-tock-context-pies.crashes`; with 3 within 60 s it starts without AutoRestart, logs one line ("3 auto-restarts within 60 s"), and its next crash stays down (DrKonqi still reports). E2e `files`: two restarts seeded, the third run's crash is not restarted, and the file holds 3 times. Hand check on the Dell with DrKonqi: `kill -SEGV` the host four times in a row; it should be gone after the fourth. Chained real restarts in the lab session lose WAYLAND_DISPLAY from the second one on ("Failed to create wl_display"); not looked into, since a real logout session has it.
 
 ## Next
 
