@@ -63,7 +63,15 @@ aimed_hub() { # check name, slice label
 }
 start_host() {
     if [ "${TT_GDB:-0}" = 1 ]; then # TICKTOCK_TEST_GDB=1: a backtrace in app.log if the host crashes
-        QML_IMPORT_PATH="$TT_QMLPATH" gdb -batch -ex run -ex bt --args "$TT_APP" >>"$h/app.log" 2>&1 &
+        # The host must see the session's environment exactly as without gdb
+        # (XDG_DATA_DIRS for the test service menus, the Wayland and D-Bus
+        # sockets): no startup shell (it may rewrite the environment), `env`
+        # with the whole environment as the program, no terminal input, the
+        # signals a host uses (children, pipes, timers) passed on without
+        # stopping, and children not followed.
+        gdb -batch -nx -ex "set startup-with-shell off" -ex "set disable-randomization off" -ex "set follow-fork-mode parent" \
+            -ex "set detach-on-fork on" -ex "handle SIGCHLD SIGPIPE SIGALRM SIGUSR1 SIGUSR2 SIGHUP nostop noprint pass" \
+            -ex run -ex bt -ex "thread apply all bt" --args env QML_IMPORT_PATH="$TT_QMLPATH" "$TT_APP" </dev/null >>"$h/app.log" 2>&1 &
     else
         QML_IMPORT_PATH="$TT_QMLPATH" "$TT_APP" >>"$h/app.log" 2>&1 &
     fi
