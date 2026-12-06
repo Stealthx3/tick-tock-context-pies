@@ -679,11 +679,21 @@ files)
     info "organize: $(prop SliceAngles)"
     # Three slots of 120: Move to… in the one nearest 3 o'clock. No Back
     # slice (open point 16: the maintainer removed it for now).
-    check default-in-its-direction "copy-to@0|move-to@120|compress@240" "$(prop SliceAngles)"
+    # Plugins of the machine's own (Dolphin's Move to new folder, Ark's
+    # Compress to…) add items here, outside this test's reach (they are not in
+    # XDG_DATA_DIRS): so the rule is checked, not one layout: Copy to… leads at
+    # the top, and Move to… is the slice nearest 3 o'clock, whatever else is in.
+    check default-in-its-direction "copy-to@0 move-to-nearest-90" "$(prop SliceAngles | awk -F'|' '{
+        best = ""; bd = 1e9; first = ""
+        for (i = 1; i <= NF; i++) { split($i, a, "@"); if (i == 1) first = $i
+            d = a[2] - 90; if (d < 0) d = -d; if (d > 180) d = 360 - d
+            if (a[1] == "move-to") mv = d; else if (d < bd) bd = d }
+        print first, (mv <= bd ? "move-to-nearest-90" : "move-to-not-nearest") }')"
     check no-back-slice "" "$(prop BackSlice)"
     ask Snapshot "string:$h/organize.png" >/dev/null
     click Compress
-    check compress-opens-its-targets "Compress with TT" "$(prop Slices)"
+    # The test's own archive action is among the targets (the machine's own, such as Ark's, may join it).
+    checkmatch compress-opens-its-targets "*Compress with TT*" "$(prop Slices)"
     info "compress at $(ask SlicePoint "string:Compress with TT"), center $(prop PieCenter)"
     click "Compress with TT"
     waitfor "$h/files.log" "compress note.txt"
