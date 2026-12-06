@@ -13,6 +13,7 @@
 | `ShowFileActions(as urls, i x, i y) → b` | The file pie, or the folder pie for one folder: eight categories (Open, Share, Organize, Mark, Remove, Info, Edit, More; PLACEHOLDER layout, `docs/status.md`, "Categories"). KFileItemActions' own actions are sorted into them: Open with… in Open, and each service menu in the category it fits, or More (A to Z). On images, Set as Wallpaper is Organize's default. |
 | `ShowFileActionsAround(as urls, i x, i y, i w, i h) → b` | The same file or folder pie, for files whose icon is at (x, y, w, h) on screen (agreed with tick-tock-table for its folder card). It opens as a hollow ring around the icon when the icon is at most 200 px each way (rule 2.32; decision 35), else as the full pie at the icon's middle. |
 | `Dismiss()` | Closes the open pie. |
+| `CrashForTest()` | Tests only: does nothing unless `TICKTOCK_TEST_CRASH` is set in the host's environment, then a real fault (null write) 50 ms later. |
 
 How the pie behaves:
 
