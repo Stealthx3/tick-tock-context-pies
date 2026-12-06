@@ -53,6 +53,7 @@
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QHash>
+#include <QThread>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QTimer>
@@ -72,6 +73,9 @@
 #include <KConfigGroup>
 #include <KService>
 #include <KSharedConfig>
+#ifdef TICKTOCK_HAVE_KCRASH
+#include <KCrash>
+#endif
 #include <KIO/Paste>
 #include <KIO/CommandLauncherJob>
 #include <KPropertiesDialog>
@@ -1666,6 +1670,44 @@ private:
     std::map<uint, Press> m_presses;
 };
 
+#ifdef TICKTOCK_HAVE_KCRASH
+/// The crash-loop guard (phase 7.2): a run KCrash started after a crash
+/// (KCRASH_AUTO_RESTARTED) is noted in the crashes file; with 3 within 60 s,
+/// false: this run does not auto-restart. A normal start leaves it alone.
+static bool autoRestartAllowed()
+{
+    if (qEnvironmentVariableIsEmpty("KCRASH_AUTO_RESTARTED")) {
+        return true;
+    }
+    const QString dir = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation) + u"/tick-tock"_s;
+    QDir().mkpath(dir);
+    QFile file(dir + u"/tick-tock-context-pies.crashes"_s);
+    const qint64 now = QDateTime::currentSecsSinceEpoch();
+    QList<qint64> times;
+    if (file.open(QIODevice::ReadOnly)) {
+        for (const QByteArray &line : file.readAll().split('\n')) {
+            const qint64 t = line.trimmed().toLongLong();
+            if (t > 0 && now - t < 60) {
+                times.append(t);
+            }
+        }
+        file.close();
+    }
+    times.append(now);
+    if (file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        for (qint64 t : std::as_const(times)) {
+            file.write(QByteArray::number(t) + '\n');
+        }
+        file.close();
+    }
+    if (times.size() >= 3) {
+        qWarning("tick-tock-context-pies: %lld auto-restarts within 60 s; not restarting after the next crash", qint64(times.size()));
+        return false;
+    }
+    return true;
+}
+#endif
+
 int main(int argc, char **argv)
 {
     // QApplication: KFileItemActions builds QMenus.
@@ -1675,6 +1717,21 @@ int main(int argc, char **argv)
     // A finished KIO job (an app launched from a file's actions) would
     // otherwise quit a program that has no window open.
     app.setQuitLockEnabled(false);
+#ifdef TICKTOCK_HAVE_KCRASH
+    // Restarted after a crash, as tick-tock-home is (DrKonqi still reports):
+    // without it a crash leaves right-click with no pie for the rest of the
+    // login. The hooks (the Qt bridge, the KWin plugin) look the name up at
+    // each use, so they reach the new run by themselves. KCrash does not
+    // restart a run that itself crashes at once (no restart loop).
+    // KCrash restarts without end, so after 3 auto-restarts within 60 s the
+    // run starts without AutoRestart and the next crash stays down (DrKonqi
+    // still reports). The restarts' times are in
+    // $XDG_RUNTIME_DIR/tick-tock/tick-tock-context-pies.crashes.
+    KCrash::initialize();
+    if (autoRestartAllowed()) {
+        KCrash::setFlags(KCrash::AutoRestart);
+    }
+#endif
     QCommandLineParser parser;
     parser.setApplicationDescription(u"Tick-Tock's context pies, opened over D-Bus (org.ticktock.ContextPies)"_s);
     parser.addHelpOption();
@@ -1683,8 +1740,14 @@ int main(int argc, char **argv)
     QQmlEngine engine;
     ContextPieHost host(&engine);
     QDBusConnection bus = QDBusConnection::sessionBus();
-    if (!bus.registerObject(u"/ContextPies"_s, &host, QDBusConnection::ExportAllSlots | QDBusConnection::ExportAllProperties)
-        || !bus.registerService(u"org.ticktock.ContextPies"_s)) {
+    // After a crash KCrash starts this run while the crashed one still owns
+    // the name for a moment: wait for it to go, up to 10 s.
+    bool registered = bus.registerObject(u"/ContextPies"_s, &host, QDBusConnection::ExportAllSlots | QDBusConnection::ExportAllProperties);
+    for (int i = 0; registered && !bus.registerService(u"org.ticktock.ContextPies"_s); ++i) {
+        registered = i < 49;
+        QThread::msleep(200);
+    }
+    if (!registered) {
         qCritical().noquote() << "cannot take org.ticktock.ContextPies on the session bus:" << bus.lastError().message();
         return 1;
     }
