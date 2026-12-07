@@ -43,9 +43,17 @@ qt_add_resources(tick-tock-context-pies contextpieshost_qml
 target_link_libraries(tick-tock-context-pies PRIVATE
     TickTock::ContextPiesHost Qt6::Quick Qt6::Qml LayerShellQt::Interface KF6::KIOWidgets KF6::KIOCore KF6::KIOGui KF6::ConfigGui)
 # Restart after a crash (KCrash's AutoRestart), as tick-tock-home does.
+# Only with the pie engine's shared crash-loop guard (TickTock::CrashGuard,
+# audit SH-C2): an AutoRestart without it could restart a crash loop forever.
 find_package(KF6Crash ${KF_MIN_VERSION} QUIET)
-if(TARGET KF6::Crash)
-    target_link_libraries(tick-tock-context-pies PRIVATE KF6::Crash)
+if(TARGET KF6::Crash AND NOT TARGET TickTock::CrashGuard)
+    find_package(TickTockPieEngine 0.1 QUIET)
+endif()
+if(TARGET KF6::Crash AND NOT TARGET TickTock::CrashGuard)
+    message(STATUS "tick-tock-context-pies: no TickTock::CrashGuard (tick-tock-pie-engine); built without crash restart")
+endif()
+if(TARGET KF6::Crash AND TARGET TickTock::CrashGuard)
+    target_link_libraries(tick-tock-context-pies PRIVATE KF6::Crash TickTock::CrashGuard)
     target_compile_definitions(tick-tock-context-pies PRIVATE TICKTOCK_HAVE_KCRASH=1)
 endif()
 # The menu-bar pie (ShowMenuBar) reads the windows' app menus through
