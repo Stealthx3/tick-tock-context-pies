@@ -24,6 +24,7 @@
 #include <QLoggingCategory>
 #include <QMenu>
 #include <QMenuBar>
+#include <QTextEdit>
 
 using namespace Qt::StringLiterals;
 
@@ -188,6 +189,24 @@ TextSelection textSelectionOf(QWidget *widget)
         out.rect = QRect(widget->window()->mapFromGlobal(r.topLeft()), r.size());
     }
     return out;
+}
+
+/// The link the menu is for: in a text view (QTextEdit, QTextBrowser), the
+/// anchor under the pointer, else the one at its text cursor (a menu from
+/// the keyboard). Empty when there is none.
+QString linkOf(QWidget *widget)
+{
+    for (QWidget *w = widget; w; w = w->parentWidget()) {
+        if (auto *text = qobject_cast<QTextEdit *>(w)) {
+            const QPoint at = text->viewport()->mapFromGlobal(QCursor::pos());
+            QString href = text->viewport()->rect().contains(at) ? text->anchorAt(at) : QString();
+            if (href.isEmpty()) {
+                href = text->textCursor().charFormat().anchorHref();
+            }
+            return href;
+        }
+    }
+    return {};
 }
 
 Selection menuSelection()
@@ -386,6 +405,9 @@ LayoutItem MenuExport::layoutOf(QMenu *menu, int id, int depth)
         if (m_list) {
             item.properties[u"x-ticktock-form"_s] = u"list"_s;
         }
+        if (!m_link.isEmpty()) {
+            item.properties[u"x-ticktock-link"_s] = m_link;
+        }
         if (m_selectionCount > 0) {
             item.properties[u"x-ticktock-selection"_s] = m_selection;
             item.properties[u"x-ticktock-selection-count"_s] = m_selectionCount;
@@ -552,6 +574,11 @@ void MenuBridge::aboutToShow(QMenu *menu)
     const Selection selection = menuSelection();
     exported->setSelection(selection.names, selection.count, selection.item);
     exported->setList(classicListAsked());
+    QString link = linkOf(QApplication::widgetAt(QCursor::pos()));
+    if (link.isEmpty()) {
+        link = linkOf(QApplication::focusWidget());
+    }
+    exported->setLink(link);
     if (m_keyboardTarget) {
         exported->setAnchor(keyboardAnchor(m_keyboardTarget));
         qCInfo(lcBridge, "tick-tock Qt bridge: opened from the keyboard, at the focused item");

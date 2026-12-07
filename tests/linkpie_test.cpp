@@ -99,6 +99,23 @@ int main()
     plain.items = {app("Open"), app("Copy", "edit-copy")};
     CHECK(!linkItemMenu(plain));
 
+    // The hub names the link when the app says which (live walk LW-63): no
+    // scheme, no closing slash, one line cut at 40 characters; the window
+    // below it. Without one, the window's title as before.
+    {
+        SourceMenu named = browser();
+        named.link = "https://ticktock.invalid/";
+        const Slice p = linkPie(*linkItemMenu(named));
+        CHECK(p.label == "ticktock.invalid" && p.description == named.title);
+        named.link = "https://example.invalid/a/very/long/path/that/goes/on/and/on/page.html";
+        const Slice l = linkPie(*linkItemMenu(named));
+        CHECK(l.label == "example.invalid/a/very/long/path/that/go\xe2\x80\xa6");
+        named.link = "file:///tmp/page.html";
+        CHECK(linkPie(*linkItemMenu(named)).label == "/tmp/page.html");
+        const Slice untitled = linkPie(*linkItemMenu(browser()));
+        CHECK(untitled.label == (browser().title.empty() ? std::string("Link") : browser().title));
+    }
+
     if (failures) {
         std::fprintf(stderr, "%d check(s) failed\n", failures);
         return 1;

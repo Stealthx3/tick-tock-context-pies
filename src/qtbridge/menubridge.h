@@ -89,6 +89,12 @@ public:
         m_item = item;
     }
     static constexpr int maxSelectionNames = 20;
+    /// The link the menu is for (a text view's anchor under the pointer or
+    /// at its cursor), sent on the root as x-ticktock-link. Empty: none.
+    void setLink(const QString &link)
+    {
+        m_link = link;
+    }
     /// Opened from the keyboard (rule 2.18): the focused item or text caret
     /// in the window's coordinates, sent on the root as x-ticktock-anchor
     /// ("x,y,width,height"). Null: opened at the pointer.
@@ -122,6 +128,7 @@ private:
 
     QPointer<QMenu> m_menu;
     QStringList m_selection;
+    QString m_link;
     QRect m_anchor;
     QRect m_item;
     bool m_list = false;

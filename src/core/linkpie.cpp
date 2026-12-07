@@ -96,6 +96,7 @@ std::optional<LinkTarget> linkItemMenu(const SourceMenu &menu)
     LinkTarget t;
     t.title = menu.title;
     t.description = menu.description;
+    t.link = menu.link;
     t.appActions = menu.items;
     t.appActionType = menu.actionType;
     t.appActionArgs = menu.actionArgs;
@@ -149,6 +150,23 @@ Slice linkPie(const LinkTarget &t)
     // PLACEHOLDER name, as the translator's "Menu".
     root.label = t.title.empty() ? std::string("Link") : t.title;
     root.description = t.description;
+    // The hub says which link (rule 1.3; live walk LW-63): its address
+    // without the scheme or a closing slash, on one line, cut short; the
+    // window below it.
+    if (!t.link.empty()) {
+        std::string shown = t.link;
+        for (const char *scheme : {"https://", "http://", "mailto:", "file://"}) {
+            if (lower(shown).rfind(scheme, 0) == 0) {
+                shown = shown.substr(std::char_traits<char>::length(scheme));
+                break;
+            }
+        }
+        if (shown.size() > 1 && shown.back() == '/') {
+            shown.pop_back();
+        }
+        root.label = hubText(shown.empty() ? t.link : shown);
+        root.description = t.title;
+    }
     for (std::size_t c = 0; c < categoryCount; ++c) {
         Slice cat;
         cat.id = categories[c].id;

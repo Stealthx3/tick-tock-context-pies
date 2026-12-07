@@ -458,6 +458,8 @@ qtbridge)
     check link-pie-opens "boolean true" "$(prop PieOpen)"
     check link-pie-categories "Open|Share|Save|More|Copy" "$(prop Slices)"
     check link-pie-zoom-key link "$(prop ZoomKey)"
+    # The hub names the link under the pointer (live walk LW-63).
+    checkmatch link-hub-names-the-link '*"id":"link","label":"ticktock.invalid","description":"*' "$(prop MenuDocument)"
     click Copy
     info "link copy level: $(prop Slices)"
     click "Copy Link Location"
