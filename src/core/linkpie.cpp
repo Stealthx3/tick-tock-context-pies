@@ -87,8 +87,11 @@ LinkCategory linkCategoryFor(const SourceItem &item)
 
 std::optional<LinkTarget> linkItemMenu(const SourceMenu &menu)
 {
-    const bool link = std::any_of(menu.items.begin(), menu.items.end(), [](const SourceItem &i) {
-        return copiesLink(i);
+    // A link is there when the app says which (x-ticktock-link), or when
+    // it can copy one now: QTextBrowser's menu on plain text carries Copy
+    // Link Location too, but disabled (live walk LW-73).
+    const bool link = !menu.link.empty() || std::any_of(menu.items.begin(), menu.items.end(), [](const SourceItem &i) {
+        return copiesLink(i) && i.enabled && i.visible;
     });
     if (!link) {
         return std::nullopt;
