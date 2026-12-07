@@ -185,6 +185,21 @@ menu)
     sleep 2.5
     check fold-surface-gone "boolean false" "$(prop SurfaceClosing)"
     write_notify Animation AllEffects --delete
+    # One pie opening over another takes its place (audit F-04): the first
+    # folds away on its own surface (SwappingOut), the new one opens with no
+    # bloom (SwappedIn), and the folded surface goes.
+    sleep 0.5
+    ask ShowMenu "string:$tray" "string:$menu" string:ticktock-test-tray "string:Test element" string:element "int32:$X" "int32:$Y" >/dev/null
+    check first-not-swapped-in "boolean false" "$(prop SwappedIn)"
+    ask ShowMenu "string:$tray" "string:$menu" string:ticktock-test-tray "string:Other element" string:element "int32:$X" "int32:$Y" >/dev/null
+    check swap-old-folds "int32 1" "$(prop SwappingOut)"
+    check swap-new-open "boolean true" "$(prop PieOpen)"
+    check swap-new-swapped-in "boolean true" "$(prop SwappedIn)"
+    checkmatch swap-new-is-the-other "Other element*" "$(prop Hub)"
+    i=0; while [ "$i" -lt 40 ] && [ "$(prop SwappingOut)" != "int32 0" ]; do sleep 0.1; i=$((i + 1)); done
+    check swap-old-gone "int32 0" "$(prop SwappingOut)"
+    ask Dismiss >/dev/null
+    sleep 0.5
     # Two menus asked at the pointer at once (x, y = -1, as the Qt bridge
     # asks): the second opens, and the first caller hears false at once
     # instead of waiting out its timeout (audit F-07).
@@ -1120,6 +1135,8 @@ context)
     check mouse-pie-open "boolean true" "$(prop PieOpen)"
     checkmatch mouse-the-apps-menu "*action:file-open*" "$(prop SliceIds)"
     check mouse-at-the-point "$px,$py" "$(prop PieCenter)"
+    # In the home pie's place (it folded into its hub as it handed over): no bloom (audit F-04).
+    check mouse-swapped-in "boolean true" "$(prop SwappedIn)"
     # The hub leads home (SummonFromContext, with the target's name); the
     # stand-in takes over as the active pie. The app is not told "closed",
     # so ReopenLast brings the same pie back and its action still runs.
