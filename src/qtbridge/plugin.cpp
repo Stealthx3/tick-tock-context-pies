@@ -175,7 +175,22 @@ class TickTockThemePlugin : public QPlatformThemePlugin
 public:
     QPlatformTheme *create(const QString &key, const QStringList &) override
     {
-        return key.compare(u"ticktock"_s, Qt::CaseInsensitive) == 0 ? new ProxyTheme : nullptr;
+        if (key.compare(u"ticktock"_s, Qt::CaseInsensitive) != 0) {
+            return nullptr;
+        }
+        // This theme uses Qt's private Gui API, which has no compatibility
+        // promise between Qt releases: on a Qt other than the one it was built
+        // with, it refuses (audit SH-03). Qt then takes the next theme of its
+        // list, KDE's in a Plasma session, so apps keep working, with their
+        // own menus instead of pies, until Tick-Tock is rebuilt.
+        // TICKTOCK_TEST_QT_VERSION stands in for the running Qt (tests).
+        const QByteArray running = qEnvironmentVariableIsSet("TICKTOCK_TEST_QT_VERSION") ? qgetenv("TICKTOCK_TEST_QT_VERSION") : QByteArray(qVersion());
+        if (running != QByteArrayLiteral(QT_VERSION_STR)) {
+            qWarning("tick-tock Qt bridge: built with Qt %s but running on Qt %s; the ticktock platform theme stays off until Tick-Tock is rebuilt",
+                     QT_VERSION_STR, running.constData());
+            return nullptr;
+        }
+        return new ProxyTheme;
     }
 };
 
