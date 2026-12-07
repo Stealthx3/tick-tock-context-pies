@@ -1140,6 +1140,7 @@ context)
     # org.ticktock.Home Search at the pie (two clicks: the category, then it).
     "$TT_FAKE" move $((qx + 60)) $((qy + 315)) sleep 200 click left sleep 300 keydown 29 key 30 keyup 29 sleep 300 click right sleep 1500
     check lookup-text-pie "Look up|Share|Paste|Format|Cut|Select|Copy|More" "$(prop Slices)"
+    checkmatch lookup-hub-names-the-text '*"id":"text","label":"hello ring","description":"*' "$(prop MenuDocument)"
     click "Look up"
     click Search
     i=0; while [ "$i" -lt 30 ] && ! grep -q '^search' "$h/home.log"; do sleep 0.1; i=$((i + 1)); done
