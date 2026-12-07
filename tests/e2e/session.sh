@@ -1011,6 +1011,16 @@ ungroup)
     trigger "{tt-other}"
     checkmatch ungrouped-ungroup-dim '*"enabled"' "$(ungroupSlice)"
     ask Dismiss >/dev/null
+    # The hub names the app as people know it, from its desktop entry, not
+    # by its window class (live walk LW-41).
+    mkdir -p "$XDG_DATA_HOME/applications"
+    printf '[Desktop Entry]\nType=Application\nName=TT Editor\nExec=true\n' >"$XDG_DATA_HOME/applications/org.example.tteditor.desktop"
+    kbuildsycoca6 --noincremental >>"$h/app.log" 2>&1
+    gdbus call --session --dest org.ticktock.WindowPie --object-path /WindowPie --method org.ticktock.WindowPie.ContextTrigger \
+        "{tt-named}" mouse "$X" "$Y" "{'title': <'notes.txt'>, 'app': <'org.example.tteditor'>, 'appId': <'org.example.tteditor'>}" >/dev/null 2>&1
+    waitprop PieOpen "boolean true" 30
+    checkmatch hub-names-the-app '*"id":"window","label":"notes.txt","description":"TT Editor"*' "$(prop MenuDocument)"
+    ask Dismiss >/dev/null
     ;;
 dialog)
     # A file in KDE's file dialog (atlas pp. 65, 66: "in a file manager, a
