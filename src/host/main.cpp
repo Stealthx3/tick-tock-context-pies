@@ -728,9 +728,12 @@ public Q_SLOTS:
 private:
     bool openFileActions(const QStringList &urls, int x, int y, std::optional<QRect> icon)
     {
-        QList<QUrl> list;
-        for (const QString &u : urls) {
-            list << QUrl::fromUserInput(u);
+        // Only the files that are there to name: an empty list, or only
+        // empty or invalid URLs, opens nothing (it crashed the host, audit F-01).
+        const QList<QUrl> list = fileTargetUrls(urls);
+        if (list.isEmpty()) {
+            qInfo("tick-tock-context-pies: ShowFileActions: no valid URL among %lld; no pie", qint64(urls.size()));
+            return false;
         }
         auto files = std::make_unique<FileActions>(list);
         // The file or folder pie as eight categories (docs/decisions.md 3),

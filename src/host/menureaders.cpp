@@ -315,16 +315,36 @@ QAction *qmenuAction(QMenu *menu, const QString &ref)
     return a;
 }
 
+QList<QUrl> fileTargetUrls(const QStringList &urls)
+{
+    QList<QUrl> out;
+    for (const QString &u : urls) {
+        if (u.trimmed().isEmpty()) {
+            continue;
+        }
+        const QUrl url = QUrl::fromUserInput(u.trimmed());
+        if (url.isValid() && !url.isEmpty()) {
+            out << url;
+        }
+    }
+    return out;
+}
+
 FileActions::FileActions(const QList<QUrl> &urls)
     : m_menu(std::make_unique<QMenu>())
 {
     KFileItemList items;
     for (const QUrl &url : urls) {
+        if (!url.isValid() || url.isEmpty()) {
+            continue;
+        }
         KFileItem item(url);
         item.determineMimeType();
         items << item;
     }
-    m_urls = urls;
+    for (const KFileItem &i : std::as_const(items)) {
+        m_urls << i.url();
+    }
     for (const KFileItem &i : std::as_const(items)) {
         // Writable when its folder is: renaming, moving and removing it.
         const QFileInfo dir(QFileInfo(i.localPath()).absolutePath());
@@ -335,6 +355,9 @@ FileActions::FileActions(const QList<QUrl> &urls)
         m_kind = items.first().mimetype();
         m_description = items.first().mimeComment();
         m_title = items.size() == 1 ? items.first().name() : u"%1 files"_s.arg(items.size());
+    }
+    if (items.isEmpty()) {
+        return; // nothing to read: KFileItemActions crashes on an empty list (audit F-01)
     }
     m_actions = new KFileItemActions(m_menu.get());
     m_actions->setItemListProperties(KFileItemListProperties(items));

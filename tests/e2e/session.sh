@@ -757,6 +757,17 @@ files)
     ask Dismiss >/dev/null
     kwriteconfig6 --file ticktockrc --group Home --key TypeToSearch --delete
     sleep 0.5
+    # No file to name (audit F-01): an empty list, or an empty URL, opens
+    # nothing and the host lives on (it crashed inside KFileItemActions).
+    before=$(dbus-send --session --print-reply=literal --dest=org.freedesktop.DBus / org.freedesktop.DBus.GetConnectionUnixProcessID \
+        string:org.ticktock.ContextPies 2>/dev/null | awk '{print $2}')
+    check no-urls-no-pie "(false,)" "$(gdbus call --session --dest org.ticktock.ContextPies --object-path /ContextPies \
+        --method org.ticktock.ContextPies.ShowFileActions "@as []" 640 400 2>&1)"
+    check empty-url-no-pie "(false,)" "$(gdbus call --session --dest org.ticktock.ContextPies --object-path /ContextPies \
+        --method org.ticktock.ContextPies.ShowFileActions "['']" 640 400 2>&1)"
+    sleep 0.5
+    check no-urls-host-lives "$before" "$(dbus-send --session --print-reply=literal --dest=org.freedesktop.DBus / org.freedesktop.DBus.GetConnectionUnixProcessID \
+        string:org.ticktock.ContextPies 2>/dev/null | awk '{print $2}')"
     # Crash recovery (phase 7.2): SIGSEGV on the host, and KCrash restarts it
     # (src/host/main.cpp); within 5 s the name is back, and a file pie opens
     # and runs an action again. The e2e session has no DrKonqi; KCrash starts

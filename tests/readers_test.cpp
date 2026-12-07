@@ -13,6 +13,7 @@
 #include <QAction>
 #include <QActionGroup>
 #include <QApplication>
+#include <QFile>
 #include <QMenu>
 #include <QTemporaryDir>
 
@@ -150,6 +151,31 @@ void tabShortcut()
     CHECK(m.items[1].label == "Copy" && m.items[1].shortcut == "Ctrl+Ins"); // its own shortcut wins
 }
 
+// No file to name: an empty list, or only empty or invalid URLs, gives no
+// targets, and FileActions on them is empty instead of crashing inside
+// KFileItemActions (audit F-01).
+void noFiles()
+{
+    CHECK(fileTargetUrls({}).isEmpty());
+    CHECK(fileTargetUrls({QString(), u"  "_s}).isEmpty());
+    QTemporaryDir dir;
+    const QString file = dir.filePath(u"a.txt"_s);
+    QFile f(file);
+    CHECK(f.open(QIODevice::WriteOnly));
+    f.close();
+    const QList<QUrl> one = fileTargetUrls({QString(), file});
+    CHECK(one.size() == 1 && one.first() == QUrl::fromLocalFile(file));
+    const FileActions none({});
+    CHECK(none.menu()->actions().isEmpty());
+    CHECK(none.urls().isEmpty());
+    const FileActions invalid({QUrl()});
+    CHECK(invalid.menu()->actions().isEmpty());
+    CHECK(invalid.urls().isEmpty());
+    const FileActions real({QUrl::fromLocalFile(file)});
+    CHECK(real.urls().size() == 1);
+    CHECK(real.title() == u"a.txt"_s);
+}
+
 int main(int argc, char **argv)
 {
     QApplication app(argc, argv);
@@ -157,6 +183,7 @@ int main(int argc, char **argv)
     qmenu();
     tabShortcut();
     sharedSlotMemory();
+    noFiles();
     if (failures) {
         std::fprintf(stderr, "%d check(s) failed\n", failures);
         return 1;
