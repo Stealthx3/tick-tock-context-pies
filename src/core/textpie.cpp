@@ -35,6 +35,28 @@ constexpr std::array<CategoryInfo, categoryCount> categories{{
     {"more", "More", "view-more-symbolic"},
 }};
 
+/// The selected text as the hub's name: one line, at most 40 characters
+/// (UTF-8 aware), with an ellipsis when cut. PLACEHOLDER length.
+std::string hubText(const std::string &text)
+{
+    std::string line;
+    for (const char ch : text) {
+        line += (ch == '\n' || ch == '\r' || ch == '\t') ? ' ' : ch;
+    }
+    constexpr std::size_t maxChars = 40;
+    std::size_t chars = 0, cut = line.size();
+    for (std::size_t i = 0; i < line.size(); ++i) {
+        if ((static_cast<unsigned char>(line[i]) & 0xC0) != 0x80) {
+            if (chars == maxChars) {
+                cut = i;
+                break;
+            }
+            ++chars;
+        }
+    }
+    return cut < line.size() ? line.substr(0, cut) + "\xe2\x80\xa6" : line;
+}
+
 bool isSelectAll(const SourceItem &item)
 {
     const std::string name = lower(item.name);
@@ -172,6 +194,13 @@ Slice textPie(const TextTarget &t)
     // PLACEHOLDER name, as the translator's "Menu".
     root.label = t.title.empty() ? std::string("Text") : t.title;
     root.description = t.description;
+    // The hub names what the pie is for (rule 1.3): the selected text, on
+    // one line and cut short, with the window as its metadata line, as the
+    // file pie names the file (live walk LW-28).
+    if (!t.selectedText.empty()) {
+        root.label = hubText(t.selectedText);
+        root.description = t.title;
+    }
     for (std::size_t c = 0; c < categoryCount; ++c) {
         Slice cat;
         cat.id = categories[c].id;

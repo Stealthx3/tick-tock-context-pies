@@ -125,6 +125,19 @@ int main()
     CHECK(ls.items[0].items[0].id == "search" && ls.items[0].items[0].actionType == TextSearchAction
           && ls.items[0].items[0].actionArgs.at("text") == "hello ring"); // two slots: 0 and 180, Search at 0
     CHECK(engineAccepts(textPieDocument(*st)));
+    // The hub names the selection (rule 1.3), the window as its metadata
+    // line (live walk LW-28); long or multi-line text is one line, cut at
+    // 40 characters with an ellipsis.
+    CHECK(ls.label == "hello ring" && ls.description == "TT Qt app");
+    SourceMenu longSel = lineEdit(false);
+    longSel.selection = {"first line\nand a second line that goes on well past forty characters"};
+    const Slice ll = textPie(*textItemMenu(longSel));
+    CHECK(ll.label == "first line and a second line that goes o\xe2\x80\xa6");
+    CHECK(ll.label.find('\n') == std::string::npos);
+    SourceMenu accented = lineEdit(false);
+    accented.selection = {"\xc3\xa9t\xc3\xa9 \xc3\xa0 Paris, quarante caract\xc3\xa8res et quelques autres"};
+    const Slice al = textPie(*textItemMenu(accented));
+    CHECK(al.label.size() > 40 && al.label.compare(al.label.size() - 3, 3, "\xe2\x80\xa6") == 0); // cut on a character, not a byte
 
     // An untitled text menu still names its hub (the engine wants every level
     // named): PLACEHOLDER "Text".
