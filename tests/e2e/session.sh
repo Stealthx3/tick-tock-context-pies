@@ -653,7 +653,10 @@ files)
     done
     printf '[Desktop Entry]\nType=Application\nName=TT Viewer\nExec=%s %%f\nMimeType=text/plain;\nStartupNotify=false\n' "$h/tt-viewer.sh" \
         >"$XDG_DATA_HOME/applications/tt-viewer.desktop"
-    printf '[Default Applications]\ntext/plain=tt-viewer.desktop\n' >"$XDG_CONFIG_HOME/mimeapps.list"
+    printf '#!/bin/sh\necho "folders $(basename "$1")" >>"%s"\n' "$h/files.log" >"$h/tt-folders.sh"; chmod +x "$h/tt-folders.sh"
+    printf '[Desktop Entry]\nType=Application\nName=TT Folders\nExec=%s %%u\nMimeType=inode/directory;\nStartupNotify=false\n' "$h/tt-folders.sh" \
+        >"$XDG_DATA_HOME/applications/tt-folders.desktop"
+    printf '[Default Applications]\ntext/plain=tt-viewer.desktop\ninode/directory=tt-folders.desktop\n' >"$XDG_CONFIG_HOME/mimeapps.list"
     # TT Hello says nothing about what it does (More); Compress with TT is an
     # archive action (Organize, inside Compress).
     printf '[Desktop Entry]\nType=Service\nMimeType=text/plain;\nActions=ttHello;ttCompress\nX-KDE-ServiceTypes=KonqPopupMenu/Plugin\nStartupNotify=false\n\n[Desktop Action ttHello]\nName=TT Hello\nIcon=help-about\nExec=%s %%f\n\n[Desktop Action ttCompress]\nName=Compress with TT\nIcon=archive-insert\nExec=%s %%f\n' \
@@ -715,6 +718,43 @@ files)
     click Open
     waitfor "$h/files.log" "viewer note.txt"
     check viewer-ran "viewer note.txt" "$(grep viewer "$h/files.log")"
+    # The file pie's own actions run (audit F-02): Duplicate, Copy and then a
+    # folder's Paste into, Open in new window, and Rename and Move to… (their
+    # dialogs open; closed again through KWin).
+    mkdir -p "$h/files/sub"
+    windows() { # every window's caption, from KWin; with "close <pattern>", closes those
+        printf 'var o=[];for (const w of workspace.windowList()) { o.push(w.caption); if ("%s" && w.caption.indexOf("%s") >= 0) { w.closeWindow(); } } print("tt-windows " + JSON.stringify(o));\n' \
+            "${1:-}" "${1:-}" >"$h/wl.js"
+        n=tt-wl$(date +%s%N) # a new name each time: called in $(…), a counter would not last
+        id=$(dbus-send --session --print-reply=literal --dest=org.kde.KWin /Scripting org.kde.kwin.Scripting.loadScript "string:$h/wl.js" "string:$n" 2>/dev/null | awk '{print $2}')
+        dbus-send --session --print-reply --dest=org.kde.KWin "/Scripting/Script$id" org.kde.kwin.Script.run >/dev/null 2>&1
+        sleep 0.3; grep -o 'tt-windows .*' "$h/kwin.log" | tail -n 1
+        dbus-send --session --dest=org.kde.KWin /Scripting org.kde.kwin.Scripting.unloadScript "string:$n" >/dev/null 2>&1
+    }
+    choose() { # category leaf [url]
+        ask ShowFileActions "array:string:${3:-$url}" "int32:$X" "int32:$Y" >/dev/null
+        waitprop PieOpen "boolean true"
+        click "$1"; click "$2"
+    }
+    count() { ls "$h/files" | grep -c '^note.*\.txt$'; }
+    choose Edit Duplicate
+    i=0; while [ "$i" -lt 30 ] && [ "$(count)" -lt 2 ]; do sleep 0.1; i=$((i + 1)); done
+    check duplicate-ran 2 "$(count)"
+    rm -f "$h/files/note ("*").txt"
+    choose Edit Copy
+    choose Edit "Paste into" "file://$h/files/sub"
+    i=0; while [ "$i" -lt 30 ] && [ ! -e "$h/files/sub/note.txt" ]; do sleep 0.1; i=$((i + 1)); done
+    check paste-into-ran yes "$([ -e "$h/files/sub/note.txt" ] && echo yes || echo no)"
+    choose Open "Open in new window" "file://$h/files/sub"
+    waitfor "$h/files.log" "folders sub"
+    check open-in-new-window-ran "folders sub" "$(grep folders "$h/files.log")"
+    choose Edit Rename "file://$h/files/sub/note.txt"
+    i=0; while [ "$i" -lt 20 ] && ! windows | grep -q Rename; do sleep 0.2; i=$((i + 1)); done
+    checkmatch rename-dialog-opens "*Rename*" "$(windows Rename)"
+    choose Organize "Move to…" "file://$h/files/sub/note.txt"
+    i=0; while [ "$i" -lt 20 ] && ! windows | grep -q "Move to"; do sleep 0.2; i=$((i + 1)); done
+    checkmatch move-to-dialog-opens "*Move to*" "$(windows "Move to")"
+    sleep 0.5
     # On the Table's folder card (ShowFileActionsAround): a hollow ring around
     # the file's icon, 64 x 64 at (600, 370), centred on it (rule 2.32); an
     # icon over 200 px gets the full pie at its middle.
