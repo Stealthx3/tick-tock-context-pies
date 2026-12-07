@@ -27,6 +27,27 @@ bool hasWord(const std::string &text, std::initializer_list<const char *> words)
     return false;
 }
 
+std::string hubText(const std::string &text)
+{
+    std::string line;
+    for (const char ch : text) {
+        line += (ch == '\n' || ch == '\r' || ch == '\t') ? ' ' : ch;
+    }
+    constexpr std::size_t maxChars = 40;
+    std::size_t chars = 0, cut = line.size();
+    for (std::size_t i = 0; i < line.size(); ++i) {
+        if ((static_cast<unsigned char>(line[i]) & 0xC0) != 0x80) {
+            if (chars == maxChars) {
+                cut = i;
+                break;
+            }
+            ++chars;
+        }
+    }
+    return cut < line.size() ? line.substr(0, cut) + "\xe2\x80\xa6" : line;
+}
+
+
 /// The app's own action as a slice, with an id from its name or label
 /// (docs/translation.md) and the source's action.
 Slice appSlice(const SourceItem &item, const std::string &key, const std::string &actionType, const std::map<std::string, std::string> &actionArgs)

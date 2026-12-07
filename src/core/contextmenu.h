@@ -89,6 +89,10 @@ struct SourceMenu {
     /// How many items are selected (x-ticktock-selection-count); `selection`
     /// may hold only the first of them. 0: selection.size().
     std::size_t selectionCount = 0;
+    /// The link the menu is for, when the app says (the Qt bridge reads it
+    /// from a text view under the pointer or at its cursor; DBusMenu's root
+    /// property x-ticktock-link): the link pie's hub names it.
+    std::string link;
     std::string actionType; ///< Every leaf's action type, e.g. "dbusmenu.event".
     std::map<std::string, std::string> actionArgs; ///< Given to every leaf, with "action" (the key) and "ref" added.
     std::vector<SourceItem> items;
