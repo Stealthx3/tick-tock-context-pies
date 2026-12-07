@@ -78,6 +78,11 @@
 #include <KCrash>
 #endif
 #include <KIO/Paste>
+#include <KIO/PasteJob>
+#include <KIO/RenameFileDialog>
+#include <KFileItem>
+#include <KFileUtils>
+#include <QFileDialog>
 #include <KIO/CommandLauncherJob>
 #include <KPropertiesDialog>
 #include <LayerShellQt/Window>
@@ -831,7 +836,6 @@ private:
         return ok;
     }
 
-    /// The file pie's own actions (filepie.h). PLACEHOLDER: Move to…,
     /// The window pie's actions (`window.*`, src/core/windowpie.h) are
     /// tick-tock-windows': they go to its `org.ticktock.Windows` RunAction as
     /// one JSON object, the action's type and arguments plus, for a flip
@@ -914,8 +918,10 @@ private:
         }
     }
 
-    /// Copy to…, Paste into, Rename and Duplicate are only
-    /// recorded (LastAction); they need the file manager's or the shell's UI.
+    /// The file pie's own actions, run with KIO (as Dolphin runs them):
+    /// Open, Open in new window, Move to… and Copy to… (a folder dialog),
+    /// Copy, Cut, Paste into, Rename (KIO's rename dialog), Duplicate,
+    /// Move to trash, Delete and Properties.
     void runFileAction(const QString &type, const QString &urlLines)
     {
         QList<QUrl> urls;
@@ -940,6 +946,51 @@ private:
             KIO::del(urls);
         } else if (type == QLatin1String(fileactions::Properties)) {
             KPropertiesDialog::showDialog(urls, nullptr, false);
+        } else if (type == QLatin1String(fileactions::OpenInNewWindow)) {
+            // The folder in the file manager (the inode/directory handler).
+            (new KIO::OpenUrlJob(urls.first(), u"inode/directory"_s))->start();
+        } else if (type == QLatin1String(fileactions::Paste)) {
+            // Into the folder: what the clipboard holds, as Dolphin pastes
+            // (files copied or cut, or data saved as a new file).
+            KIO::paste(QGuiApplication::clipboard()->mimeData(), urls.first());
+        } else if (type == QLatin1String(fileactions::Rename)) {
+            KFileItemList items;
+            for (const QUrl &u : std::as_const(urls)) {
+                items << KFileItem(u);
+            }
+            auto *dialog = new KIO::RenameFileDialog(items, nullptr);
+            // Not modal: a modal dialog would take the input of every pie
+            // this host opens until it is closed.
+            dialog->setWindowModality(Qt::NonModal);
+            dialog->setAttribute(Qt::WA_DeleteOnClose);
+            dialog->show();
+        } else if (type == QLatin1String(fileactions::Duplicate)) {
+            // Beside each one, under a free name ("note (1).txt").
+            for (const QUrl &u : std::as_const(urls)) {
+                const QUrl url = u.adjusted(QUrl::StripTrailingSlash);
+                const QUrl dir = url.adjusted(QUrl::RemoveFilename);
+                QUrl copy = dir;
+                copy.setPath(dir.path() + KFileUtils::suggestName(dir, url.fileName()));
+                KIO::copyAs(url, copy);
+            }
+        } else if (type == QLatin1String(fileactions::MoveTo) || type == QLatin1String(fileactions::CopyTo)) {
+            // A folder to put them in, then KIO moves or copies them there.
+            // Not modal (see Rename); the host keeps answering meanwhile.
+            const bool move = type == QLatin1String(fileactions::MoveTo);
+            auto *dialog = new QFileDialog(nullptr, move ? u"Move to"_s : u"Copy to"_s); // PLACEHOLDER wording
+            dialog->setFileMode(QFileDialog::Directory);
+            dialog->setOption(QFileDialog::ShowDirsOnly);
+            dialog->setDirectoryUrl(urls.first().adjusted(QUrl::StripTrailingSlash | QUrl::RemoveFilename));
+            dialog->setWindowModality(Qt::NonModal);
+            dialog->setAttribute(Qt::WA_DeleteOnClose);
+            connect(dialog, &QFileDialog::urlSelected, this, [urls, move](const QUrl &destination) {
+                if (move) {
+                    KIO::move(urls, destination);
+                } else {
+                    KIO::copy(urls, destination);
+                }
+            });
+            dialog->show();
         }
     }
 
