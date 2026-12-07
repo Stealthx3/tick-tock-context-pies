@@ -988,14 +988,26 @@ context)
     ;;
 menubar)
     # The menu-bar pie (rule 2.36): in an app that exports its menu bar (the
-    # appmenu protocol; Qt does while a global menu registrar is on the bus,
-    # here a stand-in), Alt tapped alone opens it at the pointer, one slice
+    # appmenu protocol; Qt does while a global menu registrar is on the bus),
+    # Alt tapped alone opens it at the pointer, one slice
     # per top-level menu. The input layer's Alt-tap is stood in for by the
     # KWin script proposed to it (PLACEHOLDER interface, docs/status.md).
+    # The registrar is Plasma's own (kded's appmenu module), not a stand-in:
+    # it starts only once a menu view owns org.kde.kappmenuview, which the
+    # host does (audit LW-03). Without kded's appmenu the case fails.
+    : >"$h/menubar.log"; : >"$h/plain.log"
+    owned() { dbus-send --session --print-reply=literal --dest=org.freedesktop.DBus / org.freedesktop.DBus.NameHasOwner "string:$1" 2>/dev/null | awk '{print $2}'; }
+    kded6 >>"$h/app.log" 2>&1 &
+    kded=$!
+    i=0; while [ "$i" -lt 50 ] && [ "$(owned org.kde.kded6)" != true ]; do sleep 0.1; i=$((i + 1)); done
+    dbus-send --session --print-reply --dest=org.kde.kded6 /kded org.kde.kded6.loadModule string:appmenu >/dev/null 2>&1
+    i=0; while [ "$i" -lt 30 ] && [ "$(owned org.kde.kappmenu)" != true ]; do sleep 0.1; i=$((i + 1)); done
+    check kded-appmenu-loaded true "$(owned org.kde.kappmenu)"
+    check no-registrar-without-a-view false "$(owned com.canonical.AppMenu.Registrar)"
     start_host
-    : >"$h/registrar.log"; : >"$h/menubar.log"; : >"$h/plain.log"
-    "$TT_TRAYAPP" "$h/registrar.log" registrar >>"$h/app.log" 2>&1 &
-    waitfor "$h/registrar.log" ready
+    i=0; while [ "$i" -lt 50 ] && [ "$(owned com.canonical.AppMenu.Registrar)" != true ]; do sleep 0.1; i=$((i + 1)); done
+    check host-is-the-menu-view true "$(owned org.kde.kappmenuview)"
+    check real-registrar true "$(owned com.canonical.AppMenu.Registrar)"
     QT_QPA_PLATFORMTHEME=kde "$TT_TRAYAPP" "$h/menubar.log" menubar >>"$h/app.log" 2>&1 &
     i=0; while [ "$i" -lt 50 ] && ! grep -q '^ready' "$h/menubar.log"; do sleep 0.1; i=$((i + 1)); done
     info "menu app: $(head -n 1 "$h/menubar.log")"
@@ -1025,6 +1037,10 @@ JS
     checkmatch one-slice-per-menu "File*Edit*View*" "$(prop Slices)"
     check zoom-key context "$(prop ZoomKey)"
     info "hub: $(prop Hub)"
+    # Alt tapped again over the open pie: no second menu-bar pie (audit IN-6).
+    menuId=$(echo "$seen" | awk '{print $NF}')
+    check no-menu-bar-pie-over-a-pie false "$(ask ShowMenuBar "string:$menuId" "int32:$X" "int32:$Y")"
+    check the-open-pie-stays "boolean true" "$(prop PieOpen)"
     # Each top-level menu opens as a node; choosing reaches the app.
     click File
     click Open
@@ -1041,6 +1057,7 @@ JS
     check no-menu-no-pie "boolean false" "$(prop PieOpen)"
     plainId=$(echo "$seen" | awk '{print $NF}')
     check no-menu-refused false "$(ask ShowMenuBar "string:$plainId" "int32:$X" "int32:$Y")"
+    kill "$kded" 2>/dev/null
     ;;
 esac
 echo done >>"$r"

@@ -27,13 +27,8 @@
 // edit_copy, Paste edit_paste) and View (a checkable Wrap lines, view_wrap).
 // Logs "ready", "chose <objectName>" and "wrap on|off". On Wayland, Qt
 // exports the menu bar over the appmenu protocol when a global menu
-// registrar is on the bus (the registrar mode below).
-//
-// contextpies-test-trayapp <log file> registrar: a stand-in for the global
-// menu's com.canonical.AppMenu.Registrar (Plasma's kded appmenu module owns it
-// in a session), whose presence makes Qt export menu bars, and for its
-// org.kde.kappmenu name, without which KWin reports no window's app menu.
-// Logs "ready".
+// registrar is on the bus (Plasma's kded appmenu module; no stand-in, audit
+// LW-03).
 //
 // contextpies-test-trayapp <log file> table: a stand-in for tick-tock-table's
 // org.ticktock.Table on org.kde.plasmashell (/org/ticktock/Table):
@@ -286,37 +281,6 @@ private:
     QString m_log;
 };
 
-// A stand-in for the global menu registrar (com.canonical.AppMenu.Registrar),
-// as far as Qt needs one: Qt exports its menu bars over DBusMenu only while
-// this name is on the bus.
-class FakeRegistrar : public QObject, protected QDBusContext
-{
-    Q_OBJECT
-    Q_CLASSINFO("D-Bus Interface", "com.canonical.AppMenu.Registrar")
-
-public Q_SLOTS:
-    void RegisterWindow(uint window, const QDBusObjectPath &path)
-    {
-        m_menus.insert(window, {message().service(), path});
-    }
-    void UnregisterWindow(uint window)
-    {
-        m_menus.remove(window);
-    }
-    QString GetMenuForWindow(uint window, QDBusObjectPath &path)
-    {
-        const auto it = m_menus.constFind(window);
-        if (it == m_menus.constEnd()) {
-            return {};
-        }
-        path = it->second;
-        return it->first;
-    }
-
-private:
-    QHash<uint, std::pair<QString, QDBusObjectPath>> m_menus;
-};
-
 // A stand-in for tick-tock-table's org.ticktock.Table on plasmashell:
 // AddLauncher(s app) logs "launcher <app>".
 class FakeTable : public QObject
@@ -548,24 +512,6 @@ ApplicationWindow {
         FakeHome home(logPath);
         QDBusConnection bus = QDBusConnection::sessionBus();
         if (!bus.registerObject(QStringLiteral("/Home"), &home, QDBusConnection::ExportAllSlots) || !bus.registerService(QStringLiteral("org.ticktock.Home"))) {
-            return 1;
-        }
-        QFile f(logPath);
-        if (f.open(QIODevice::Append)) {
-            f.write("ready\n");
-        }
-        return app.exec();
-    }
-    if (qstrcmp(argv[2], "registrar") == 0) {
-        FakeRegistrar registrar;
-        QDBusConnection bus = QDBusConnection::sessionBus();
-        if (!bus.registerObject(QStringLiteral("/com/canonical/AppMenu/Registrar"), &registrar, QDBusConnection::ExportAllSlots)
-            || !bus.registerService(QStringLiteral("com.canonical.AppMenu.Registrar"))) {
-            return 1;
-        }
-        // KWin reports a window's app menu (hasApplicationMenu) only while
-        // Plasma's kded appmenu module is on the bus as org.kde.kappmenu.
-        if (!bus.registerService(QStringLiteral("org.kde.kappmenu"))) {
             return 1;
         }
         QFile f(logPath);

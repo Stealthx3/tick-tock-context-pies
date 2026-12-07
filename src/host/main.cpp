@@ -607,6 +607,15 @@ public Q_SLOTS:
     /// (PLACEHOLDER interface, proposed to tick-tock-input, docs/status.md).
     bool ShowMenuBar(const QString &window, int x, int y)
     {
+        // Alt tapped alone over an open pie (this host's or any other
+        // Tick-Tock pie's, which owns org.ticktock.ActivePie while open)
+        // belongs to that pie, not to the window under it (audit IN-6).
+        if (QDBusConnectionInterface *bus = QDBusConnection::sessionBus().interface()) {
+            if (bus->isServiceRegistered(u"org.ticktock.ActivePie"_s)) {
+                qInfo("tick-tock-context-pies: no menu-bar pie while a pie is open");
+                return false;
+            }
+        }
         const std::optional<AppMenu> bar = appMenuOf(window);
         if (!bar) {
             qInfo("tick-tock-context-pies: no menu bar for window %s", qPrintable(window));
@@ -1766,6 +1775,14 @@ int main(int argc, char **argv)
     if (!registered) {
         qCritical().noquote() << "cannot take org.ticktock.ContextPies on the session bus:" << bus.lastError().message();
         return 1;
+    }
+    // The menu-bar pie is a global menu's view: Plasma's appmenu kded module
+    // runs its registrar (com.canonical.AppMenu.Registrar), with which apps
+    // export their menu bars, only while a menu view owns this name, which
+    // is otherwise the global-menu applet's (plasma-workspace appmenu.cpp;
+    // audit LW-03). Taken already: that applet is there, and it is enough.
+    if (!bus.registerService(u"org.kde.kappmenuview"_s)) {
+        qInfo("tick-tock-context-pies: org.kde.kappmenuview is taken (a global-menu applet); apps export their menu bars for it");
     }
     // The window pie for the title bar's context trigger (src/kwinplugin). Another
     // window pie host (tick-tock-windows) may own the name instead.
