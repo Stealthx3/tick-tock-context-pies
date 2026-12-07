@@ -27,6 +27,7 @@
 #include <QList>
 #include <QObject>
 #include <QPointer>
+#include <QWindow>
 #include <QRect>
 #include <QWidget>
 #include <QVariantMap>
@@ -152,6 +153,7 @@ protected:
 
 private:
     void aboutToShow(QMenu *menu);
+    void quickMenusAsPies(QWindow *window);
     static bool isContextMenu(QMenu *menu);
 
     /// The widget a keyboard context menu event (the Menu key, Shift+F10)
