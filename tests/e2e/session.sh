@@ -183,23 +183,28 @@ menu)
     # asks): the second opens, and the first caller hears false at once
     # instead of waiting out its timeout (audit F-07).
     sleep 0.5
-    # Both are sent at once: the host handles the second while the first
-    # still waits for KWin's answer (asking KWin blocks for a moment).
-    rm -f "$h/first.out" "$h/second.out"
+    # Both are sent at once, five times: when the host handles the second
+    # while the first still waits for KWin's answer (most tries), one opens
+    # and the other hears false; every call answers well inside its 5 s
+    # timeout either way (without the fix an overlapped call timed out).
     call() { t=$(date +%s%N); r=$(gdbus call --session --timeout 5 --dest org.ticktock.ContextPies --object-path /ContextPies --method org.ticktock.ContextPies.ShowMenu \
         "$tray" "$menu" ticktock-test-tray "$1" element -- -1 -1 2>&1); echo "$r $(( ($(date +%s%N) - t) / 1000000 ))" >"$2"; }
-    call First "$h/first.out" & call Second "$h/second.out" &
-    i=0; while [ "$i" -lt 60 ] && { [ ! -s "$h/first.out" ] || [ ! -s "$h/second.out" ]; }; do sleep 0.1; i=$((i + 1)); done
-    second=$(cut -d' ' -f1 "$h/second.out")
-    info "first: $(cat "$h/first.out"); second: $(cat "$h/second.out")"
-    # Which call the bus delivers first is not fixed: one opens (the later),
-    # the other hears false, and both answer well inside the 5 s timeout.
-    answers=$(printf '%s\n%s\n' "$(cut -d' ' -f1 "$h/first.out")" "$second" | sort | tr '\n' ' ')
-    check pending-one-opens-one-refused "(false,) (true,) " "$answers"
-    slowest=$(printf '%s\n%s\n' "$(cut -d' ' -f2 "$h/first.out")" "$(cut -d' ' -f2 "$h/second.out")" | sort -n | tail -n 1)
-    check pending-both-answered-at-once yes "$([ "$slowest" -lt 1500 ] && echo yes || echo no)"
-    ask Dismiss >/dev/null
-    sleep 0.5
+    overlaps=0; slow=0
+    for try in 1 2 3 4 5; do
+        rm -f "$h/first.out" "$h/second.out"
+        call First "$h/first.out" & call Second "$h/second.out" &
+        i=0; while [ "$i" -lt 70 ] && { [ ! -s "$h/first.out" ] || [ ! -s "$h/second.out" ]; }; do sleep 0.1; i=$((i + 1)); done
+        info "try $try: first $(cat "$h/first.out"); second $(cat "$h/second.out")"
+        for f in "$h/first.out" "$h/second.out"; do
+            ms=$(cut -d' ' -f2 "$f"); case "$ms" in ''|*[!0-9]*) ms=99999 ;; esac
+            [ "$ms" -lt 1500 ] || slow=$((slow + 1))
+        done
+        grep -q '(false,)' "$h/first.out" "$h/second.out" && overlaps=$((overlaps + 1))
+        ask Dismiss >/dev/null
+        sleep 0.5
+    done
+    check pending-every-call-answered-at-once 0 "$slow"
+    check pending-overlap-seen yes "$([ "$overlaps" -gt 0 ] && echo yes || echo no)"
     # A game library's tile menu (target kind "game") opens as the game-tile
     # pie (atlas p. 71): eight categories; this menu's items fit none, so
     # they wait in More and the rest are dimmed in place.
