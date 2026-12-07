@@ -1306,7 +1306,19 @@ private:
         // A file manager's item menu (Dolphin's, over the Qt bridge) opens as
         // the file pie, filled with the app's own actions (maintainer
         // decision 2026-11-30); everything else as the dynamic pie.
-        if (const auto files = fileItemMenu(menu)) {
+        if (auto files = fileItemMenu(menu)) {
+            // An image viewer's file menu (Gwenview's image view) is about an
+            // image even with no Set as Wallpaper in it (live walk LW-65).
+            if (!files->image && !files->folder) {
+                const KService::Ptr service = KService::serviceByDesktopName(QString::fromStdString(std::string(desktopIdStem(options.app))));
+                if (service) {
+                    std::vector<std::string> types;
+                    for (const QString &m : service->mimeTypes()) {
+                        types.push_back(m.toStdString());
+                    }
+                    files->image = imageViewerApp(types);
+                }
+            }
             qInfo("tick-tock-context-pies: a file menu: the %s pie", files->folder ? "folder" : "file");
             // Over the file's icon, a hollow ring around it (rule 2.32) when
             // it is small enough; else the full pie.

@@ -135,6 +135,12 @@ std::string builtinFor(const SourceItem &item)
         {"edit_paste", "paste"},
         {"renamefile", "rename"},
         {"duplicate", "duplicate"},
+        // Gwenview's own (its view and browse menus; live walk LW-65).
+        {"file_copy_to", "copy-to"},
+        {"file_move_to", "move-to"},
+        {"file_rename", "rename"},
+        {"file_trash", "trash"},
+        {"file_show_properties", "properties"},
     };
     const auto it = byName.find(lower(item.name));
     if (it != byName.end()) {
@@ -162,6 +168,14 @@ bool isWallpaperAction(const SourceItem &item)
     return lower(item.label).find("wallpaper") != std::string::npos;
 }
 
+bool imageViewerApp(const std::vector<std::string> &mimeTypes)
+{
+    const auto images = std::count_if(mimeTypes.begin(), mimeTypes.end(), [](const std::string &m) {
+        return m.rfind("image/", 0) == 0;
+    });
+    return images > 0 && std::size_t(images) * 2 > mimeTypes.size();
+}
+
 const char *zoomKeyFor(const FileTarget &target)
 {
     return target.folder ? zoomkeys::Folder : target.image ? zoomkeys::Image : zoomkeys::File;
@@ -176,7 +190,10 @@ std::optional<FileTarget> fileItemMenu(const SourceMenu &menu)
     for (const auto &i : menu.items) {
         const std::string name = lower(i.name);
         copy = copy || name == "edit_copy" || name == "openwith";
-        change = change || name == "renamefile" || name == "movetotrash" || name == "deletefile";
+        change = change || name == "renamefile" || name == "movetotrash" || name == "deletefile"
+            // Gwenview: its image view's menu has Copy To and Move To, but no
+            // Rename or Trash (live walk LW-65).
+            || name == "file_rename" || name == "file_trash" || name == "file_move_to" || name == "file_copy_to";
         folder = folder || name == "open_in_new_tab" || name == "open_in_new_window" || name == "open_in_split_view"
             || (i.icon == "list-add" && !i.children.empty() && i.name.empty());
     }

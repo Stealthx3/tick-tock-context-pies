@@ -131,10 +131,16 @@ std::string builtinFor(const SourceItem &item);
 /// Organize category's default (maintainer decision 2026-11-30).
 bool isWallpaperAction(const SourceItem &item);
 
+/// An app that opens images above all: more than half of the MIME types its
+/// desktop entry lists are image/* (Gwenview, an image viewer). A file menu
+/// from such an app is about an image: the image variant of the file pie.
+bool imageViewerApp(const std::vector<std::string> &mimeTypes);
+
 /// A file manager's context menu on files or a folder, read from the app (the
 /// Qt bridge exports Dolphin's), or a file dialog's (KDE's KDirOperator): it
 /// has Copy, or KIO's Open With (a file dialog's has no Copy), and one of
-/// Rename, Move to trash and Delete. Then the file pie opens in its place
+/// Rename, Move to trash and Delete (or Gwenview's Rename, Trash, Move To or
+/// Copy To). Then the file pie opens in its place
 /// (maintainer decision 2026-11-30), with appOnly set and the menu's items as the app's actions;
 /// `folder` when it has Dolphin's folder actions (Open in new tab or window,
 /// Create New). Empty when the menu is anything else: the dynamic pie stays.
