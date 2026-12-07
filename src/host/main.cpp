@@ -495,6 +495,13 @@ public Q_SLOTS:
             if (QDBusConnectionInterface *bus = QDBusConnection::sessionBus().interface()) {
                 pending.pid = bus->servicePid(service).value();
             }
+            // A menu still waiting for the pointer gives way to this one (one
+            // pie at a time); its caller hears "not opened" now instead of
+            // waiting out its timeout (audit F-07).
+            if (m_pending) {
+                QDBusConnection::sessionBus().send(m_pending->call.createReply(false));
+                contextAnswered(m_pending->pid, false);
+            }
             m_pending = pending;
             askPointer(pending.pid);
             return false; // not sent: the delayed reply is
