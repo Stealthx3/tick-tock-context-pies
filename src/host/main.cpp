@@ -77,6 +77,7 @@
 #ifdef TICKTOCK_HAVE_KCRASH
 #include <KCrash>
 #endif
+#include <KIO/JobUiDelegateFactory>
 #include <KIO/Paste>
 #include <KIO/PasteJob>
 #include <KIO/RenameFileDialog>
@@ -773,6 +774,11 @@ private:
         t.folder = files->isFolder();
         t.image = !t.folder && files->targetKind().startsWith(u"image/"_s);
         t.canWrite = files->canWrite();
+        // Move to trash only where the trash takes the files: local ones
+        // (KIO's trash is for local files). Elsewhere Delete stays (audit F-11).
+        t.canTrash = std::all_of(list.begin(), list.end(), [](const QUrl &u) {
+            return u.isLocalFile();
+        });
         const QMimeData *clip = QGuiApplication::clipboard()->mimeData();
         t.canPaste = clip && clip->hasUrls();
         t.appActions = own.items;
@@ -949,9 +955,15 @@ private:
         if (urls.isEmpty()) {
             return;
         }
+        // Every job shows its own errors (a file gone, no permission, no
+        // room), as in Dolphin; before, a failed action said nothing (audit F-11).
+        const auto shown = [](KJob *job) {
+            job->setUiDelegate(KIO::createDefaultJobUiDelegate(KJobUiDelegate::AutoHandlingEnabled, nullptr));
+            return job;
+        };
         if (type == QLatin1String(fileactions::Open)) {
             for (const QUrl &u : std::as_const(urls)) {
-                (new KIO::OpenUrlJob(u))->start();
+                shown(new KIO::OpenUrlJob(u))->start();
             }
         } else if (type == QLatin1String(fileactions::Copy) || type == QLatin1String(fileactions::Cut)) {
             auto *data = new QMimeData;
@@ -959,18 +971,18 @@ private:
             KIO::setClipboardDataCut(data, type == QLatin1String(fileactions::Cut));
             QGuiApplication::clipboard()->setMimeData(data);
         } else if (type == QLatin1String(fileactions::Trash)) {
-            KIO::trash(urls);
+            shown(KIO::trash(urls));
         } else if (type == QLatin1String(fileactions::Delete)) {
-            KIO::del(urls);
+            shown(KIO::del(urls));
         } else if (type == QLatin1String(fileactions::Properties)) {
             KPropertiesDialog::showDialog(urls, nullptr, false);
         } else if (type == QLatin1String(fileactions::OpenInNewWindow)) {
             // The folder in the file manager (the inode/directory handler).
-            (new KIO::OpenUrlJob(urls.first(), u"inode/directory"_s))->start();
+            shown(new KIO::OpenUrlJob(urls.first(), u"inode/directory"_s))->start();
         } else if (type == QLatin1String(fileactions::Paste)) {
             // Into the folder: what the clipboard holds, as Dolphin pastes
             // (files copied or cut, or data saved as a new file).
-            KIO::paste(QGuiApplication::clipboard()->mimeData(), urls.first());
+            shown(KIO::paste(QGuiApplication::clipboard()->mimeData(), urls.first()));
         } else if (type == QLatin1String(fileactions::Rename)) {
             KFileItemList items;
             for (const QUrl &u : std::as_const(urls)) {
@@ -989,7 +1001,7 @@ private:
                 const QUrl dir = url.adjusted(QUrl::RemoveFilename);
                 QUrl copy = dir;
                 copy.setPath(dir.path() + KFileUtils::suggestName(dir, url.fileName()));
-                KIO::copyAs(url, copy);
+                shown(KIO::copyAs(url, copy));
             }
         } else if (type == QLatin1String(fileactions::MoveTo) || type == QLatin1String(fileactions::CopyTo)) {
             // A folder to put them in, then KIO moves or copies them there.
@@ -1001,11 +1013,11 @@ private:
             dialog->setDirectoryUrl(urls.first().adjusted(QUrl::StripTrailingSlash | QUrl::RemoveFilename));
             dialog->setWindowModality(Qt::NonModal);
             dialog->setAttribute(Qt::WA_DeleteOnClose);
-            connect(dialog, &QFileDialog::urlSelected, this, [urls, move](const QUrl &destination) {
+            connect(dialog, &QFileDialog::urlSelected, this, [urls, move, shown](const QUrl &destination) {
                 if (move) {
-                    KIO::move(urls, destination);
+                    shown(KIO::move(urls, destination));
                 } else {
-                    KIO::copy(urls, destination);
+                    shown(KIO::copy(urls, destination));
                 }
             });
             dialog->show();

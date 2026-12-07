@@ -755,6 +755,22 @@ files)
     i=0; while [ "$i" -lt 20 ] && ! windows | grep -q "Move to"; do sleep 0.2; i=$((i + 1)); done
     checkmatch move-to-dialog-opens "*Move to*" "$(windows "Move to")"
     sleep 0.5
+    # Where the trash takes nothing (a file not on this machine), Move to
+    # trash is dimmed and Delete stays; a failed action shows KIO's error
+    # instead of nothing (audit F-11).
+    t=$(date +%s%N)
+    ask ShowFileActions "array:string:sftp://192.0.2.1/x.txt" "int32:$X" "int32:$Y" >/dev/null
+    info "remote file pie in $(( ($(date +%s%N) - t) / 1000000 )) ms"
+    check remote-trash-dimmed yes "$(prop MenuDocument | grep -o '"id":"trash"[^{}]*' | grep -q '"enabled":false' && echo yes || echo no)"
+    check remote-delete-stays yes "$(prop MenuDocument | grep -o '"id":"delete"[^{}]*' | grep -q '"enabled":false' && echo no || echo yes)"
+    ask Dismiss >/dev/null; sleep 0.5
+    echo gone >"$h/files/gone.txt"
+    choose Edit "" "file://$h/files/gone.txt"
+    rm -f "$h/files/gone.txt"
+    click Duplicate
+    i=0; while [ "$i" -lt 20 ] && ! windows | grep -q Error; do sleep 0.2; i=$((i + 1)); done
+    checkmatch failed-action-shows-an-error "*Error*" "$(windows Error)"
+    sleep 0.5
     # On the Table's folder card (ShowFileActionsAround): a hollow ring around
     # the file's icon, 64 x 64 at (600, 370), centred on it (rule 2.32); an
     # icon over 200 px gets the full pie at its middle.
