@@ -36,6 +36,8 @@
 #          signal (patches/kwin/0001) and src/kwinscript, with no plugin: run
 #          by hand with TICKTOCK_KWIN_BINARY=<a patched kwin_wayland> and
 #          TICKTOCK_KWIN_SCRIPT=<src/kwinscript/contents/code/main.js>.
+#   screens  two screens: a pie opens on the screen its point is on, and
+#          its slices take input there (audit F-06).
 #   titlebar  the title bar's context trigger (KWin plugin ticktock-titlebar):
 #          a right-click on a window's title bar, and Alt+F3, open the window
 #          pie naming the window, in place of KWin's window menu.
@@ -70,10 +72,14 @@ if [ -n "${TICKTOCK_KWIN_PLUGINS:-}" ]; then
     export QT_PLUGIN_PATH="$TICKTOCK_KWIN_PLUGINS${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}"
 fi
 
+# Two screens side by side for the screens case (each 1280x800).
+outputs=""
+[ "$CASE" = screens ] && outputs="--output-count 2"
+
 TT_KWINSCRIPT="${TICKTOCK_KWIN_SCRIPT:-}" TT_QTPLUGINS="${TICKTOCK_QT_PLUGINS:-}" TT_GDB="${TICKTOCK_TEST_GDB:-0}" TT_HOME="$home" TT_CASE="$CASE" TT_APP="$APP" TT_QMLPATH="$QMLPATH" TT_FAKE="$FAKE" TT_TRAYAPP="$TRAYAPP" \
 XDG_CONFIG_HOME="$home/config" XDG_DATA_HOME="$home/data" XDG_STATE_HOME="$home/state" XDG_RUNTIME_DIR="$runtime" \
 XDG_MENU_PREFIX=plasma- KWIN_WAYLAND_NO_PERMISSION_CHECKS=1 LIBGL_ALWAYS_SOFTWARE=1 QT_FORCE_STDERR_LOGGING=1 \
-    timeout 150 dbus-run-session -- "${TICKTOCK_KWIN_BINARY:-kwin_wayland}" --virtual --width 1280 --height 800 --no-lockscreen \
+    timeout 150 dbus-run-session -- "${TICKTOCK_KWIN_BINARY:-kwin_wayland}" --virtual --width 1280 --height 800 $outputs --no-lockscreen \
     --exit-with-session "$E2E/session.sh" >"$home/kwin.log" 2>&1
 
 # A crash (the files case sends SIGSEGV) leaves DrKonqi and its coredump

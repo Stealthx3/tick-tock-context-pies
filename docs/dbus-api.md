@@ -1,6 +1,6 @@
 # Opening context pies: the D-Bus API
 
-**For other components** (The Timepiece, the Table, tick-tock-windows, the Qt bridge). The program `tick-tock-context-pies` (`src/host/main.cpp`) owns `org.ticktock.ContextPies` on the session bus, with the object `/ContextPies` and the interface `org.ticktock.ContextPies`. Every method opens a pie on a full-screen layer-shell overlay at (x, y), in screen coordinates. It returns `true` when a pie opened, and `false` when the menu could not be read or was empty.
+**For other components** (The Timepiece, the Table, tick-tock-windows, the Qt bridge). The program `tick-tock-context-pies` (`src/host/main.cpp`) owns `org.ticktock.ContextPies` on the session bus, with the object `/ContextPies` and the interface `org.ticktock.ContextPies`. Every method opens a pie on a full-screen layer-shell overlay at (x, y), in the whole desktop's coordinates (as KWin's `cursorPos`): the overlay goes on the screen that holds the point, or on the primary screen for a point on none. It returns `true` when a pie opened, and `false` when the menu could not be read or was empty.
 
 | Method | Opens |
 |---|---|
@@ -32,6 +32,6 @@ How the pie behaves:
 - `updateSlotMemory` takes a lock file next to the slots file (`QLockFile`, stale after 10 s), reads the memory, calls `update`, and saves atomically (`QSaveFile`).
 - It returns false when the lock is not had in time (2 s by default); then nothing has run.
 
-**For tests only:** the properties `PieOpen`, `Hub`, `Slices`, `SliceIds`, `SliceAngles` (`id@degrees`, with ` dim` for dimmed slices), `LastAction` and `MenuDocument`, and the methods `SlicePoint(label)` and `Snapshot(path)`.
+**For tests only:** the properties `PieOpen`, `Hub`, `Slices`, `SliceIds`, `SliceAngles` (`id@degrees`, with ` dim` for dimmed slices), `LastAction` and `MenuDocument`, and the methods `SlicePoint(label)` and `Snapshot(path)`. `PieCenter` and `SlicePoint` are in the whole desktop's coordinates too.
 
 **Linking instead of calling:** in the integration build, `TickTock::ContextPiesHost` (`src/host/menureaders.h`, not installed yet) has the readers. `fetchDBusMenu`, `dbusMenuSource`, `qmenuSource` and `FileActions` give a `SourceMenu` for the core's `translate()`. The Timepiece can use them for its tray fans with `Shape::Fan`.

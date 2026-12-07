@@ -853,6 +853,40 @@ files)
     check crash-guard-noted 3 "$(wc -l <"$XDG_RUNTIME_DIR/tick-tock/tick-tock-context-pies.crashes")"
     start_host
     ;;
+screens)
+    # Two screens of 1280x800 side by side (run-e2e.sh: --output-count 2). A
+    # point on the second screen opens the pie there, centred on that point,
+    # and its slices take input there (audit F-06); a point on no screen
+    # opens on the primary one.
+    mkdir -p "$h/files" "$XDG_DATA_HOME/applications"
+    echo hello >"$h/files/note.txt"
+    printf '#!/bin/sh\necho "viewer $(basename "$1")" >>"%s"\n' "$h/files.log" >"$h/tt-viewer.sh"; chmod +x "$h/tt-viewer.sh"
+    printf '[Desktop Entry]\nType=Application\nName=TT Viewer\nExec=%s %%f\nMimeType=text/plain;\nStartupNotify=false\n' "$h/tt-viewer.sh" \
+        >"$XDG_DATA_HOME/applications/tt-viewer.desktop"
+    printf '[Default Applications]\ntext/plain=tt-viewer.desktop\n' >"$XDG_CONFIG_HOME/mimeapps.list"
+    kbuildsycoca6 --noincremental >>"$h/app.log" 2>&1
+    : >"$h/files.log"
+    start_host
+    url="file://$h/files/note.txt"
+    printf 'var o=[];for (const s of workspace.screens) { o.push(s.name + "@" + s.geometry.x + "," + s.geometry.y + "," + s.geometry.width + "x" + s.geometry.height); } print("tt-screens " + o.join(" "));\n' >"$h/screens.js"
+    id=$(dbus-send --session --print-reply=literal --dest=org.kde.KWin /Scripting org.kde.kwin.Scripting.loadScript "string:$h/screens.js" string:tt-screens 2>/dev/null | awk '{print $2}')
+    dbus-send --session --print-reply --dest=org.kde.KWin "/Scripting/Script$id" org.kde.kwin.Script.run >/dev/null 2>&1
+    sleep 0.5
+    info "$(grep -o 'tt-screens .*' "$h/kwin.log" | tail -n 1)"
+    check second-screen-opens true "$(ask ShowFileActions "array:string:$url" int32:1920 int32:400)"
+    check second-screen-centre "1920,400" "$(prop PieCenter)"
+    ask Snapshot "string:$h/second.png" >/dev/null
+    click Open
+    click Open
+    waitfor "$h/files.log" "viewer note.txt"
+    check second-screen-runs "viewer note.txt" "$(grep viewer "$h/files.log")"
+    check first-screen-opens true "$(ask ShowFileActions "array:string:$url" int32:640 int32:400)"
+    check first-screen-centre "640,400" "$(prop PieCenter)"
+    ask Dismiss >/dev/null; sleep 0.5
+    check nowhere-opens true "$(ask ShowFileActions "array:string:$url" int32:640 int32:5000)"
+    checkmatch nowhere-on-the-primary "640,*" "$(prop PieCenter)"
+    ask Dismiss >/dev/null
+    ;;
 ungroup)
     # The window pie's Ungroup asks tick-tock-windows' Grouped(s) → b (here a
     # stand-in, trayapp "windows"): enabled for a window in a custom group,
