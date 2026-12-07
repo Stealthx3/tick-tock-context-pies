@@ -36,7 +36,7 @@ constexpr std::array<CategoryInfo, categoryCount> categories{{
     {FileCategory::Mark, "mark", "Mark", "tt-favorite"},
     {FileCategory::Remove, "remove", "Remove", "tt-delete"},
     {FileCategory::Info, "info", "Info", "tt-info"},
-    {FileCategory::Edit, "edit", "Edit", "tt-copy"},
+    {FileCategory::Edit, "edit", "Edit", "document-edit"}, // not Copy's own icon (audit F-13)
     {FileCategory::More, "more", "More", "view-more-symbolic"},
 }};
 
@@ -341,7 +341,9 @@ Slice filePie(const FileTarget &t)
         add(items[2], std::move(defaults[2]));
         defaults[2] = std::move(wallpaper);
     }
-    add(items[2], builtin("copy-to", "Copy to\xe2\x80\xa6", "edit-copy", fileactions::CopyTo, true));
+    // Its own icon, not Copy's (audit F-13); PLACEHOLDER until the theme has
+    // one, the slice shows its label.
+    add(items[2], builtin("copy-to", "Copy to\xe2\x80\xa6", "tt-copyto", fileactions::CopyTo, true));
     add(items[2], group("compress", "Compress", "archive-insert", std::move(compressTargets), std::nullopt));
     for (auto &s : take(FileCategory::Organize)) {
         items[2].push_back(std::move(s));
