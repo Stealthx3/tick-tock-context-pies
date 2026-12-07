@@ -128,7 +128,7 @@
     {
       "id": "previous-desktop",
       "label": "Previous desktop",
-      "icon": "go-previous"
+      "icon": "tt-prevdesk"
     },
     {
       "id": "choose-desktop",

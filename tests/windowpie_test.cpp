@@ -5,6 +5,7 @@
 // slices in their clockwise order, Keep on top a flip slice, Close pulled past
 // the rim, Move to… with its eight items, and dimming that keeps every slot.
 
+#include <functional>
 #include "check.h"
 
 #include <windowpie.h>
@@ -139,6 +140,32 @@ int main()
     const Slice menuBar = menuBarPie(bar, {});
     CHECK(menuBar.id == "menubar" && (ids(menuBar) == std::vector<std::string>{"action:edit", "action:file"}));
     CHECK(engineAccepts(toMenuDocument(menuBar)));
+
+    // No slice wears a bare back or forward chevron: "<" and ">" read as
+    // Back and as a submenu's chevron (live walk LW-59).
+    {
+        int chevrons = 0;
+        const std::function<void(const Slice &)> lint = [&](const Slice &s) {
+            if (s.icon == "go-previous" || s.icon == "go-next") {
+                ++chevrons;
+                std::fprintf(stderr, "chevron icon on %s\n", s.id.c_str());
+            }
+            for (const auto &c : s.items) {
+                lint(c);
+            }
+        };
+        lint(windowPie(editor()));
+        CHECK(chevrons == 0);
+        std::string previousIcon;
+        for (const auto &c : windowPie(editor()).items) {
+            for (const auto &i : c.items) {
+                if (i.id == "previous-desktop") {
+                    previousIcon = i.icon;
+                }
+            }
+        }
+        CHECK(previousIcon == "tt-prevdesk"); // themes draws it; until then its label shows
+    }
 
     if (failures) {
         std::fprintf(stderr, "%d check(s) failed\n", failures);
