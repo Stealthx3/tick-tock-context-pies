@@ -119,6 +119,12 @@ tray)
     checkmatch tray-idle-hub "Test tray*" "$(prop Hub)"
     checkmatch tray-target "Test tray*" "$(target)"
     aimed_hub tray-aimed-hub "Open"
+    # Only the D-Bus interface is on the bus, not the helpers QML calls, and
+    # opening a pie logs no "Skipped method" (live walk LW-31, audit F-10).
+    methods=$(gdbus introspect --session --dest org.ticktock.ContextPies --object-path /ContextPies 2>/dev/null \
+        | awk '/interface org.ticktock.ContextPies /{f=1} f && /methods:/{m=1; next} m && /(signals|properties):/{exit} m && /\(/{sub(/^ */, ""); sub(/\(.*/, ""); print}' | sort | tr '\n' ' ')
+    check only-the-interface "ContextWindowIs CrashForTest Dismiss PlaceIs PointerIs ReopenLast ShowAppActions ShowContextAt ShowFileActions ShowFileActionsAround ShowLauncherActions ShowMenu ShowMenuBar ShowTrayMenu SlicePoint Snapshot " "$methods"
+    check no-skipped-methods 0 "$(grep -c 'Skipped method' "$h/app.log")"
     first=$(prop SliceAngles)
     info "first run: $first"
     info "labels: $(prop Slices)"

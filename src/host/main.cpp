@@ -416,7 +416,7 @@ public Q_SLOTS:
     /// in the host's environment: a real fault (a write through a null
     /// pointer), a moment after the call returns. A signal sent with `kill`
     /// is not one: without DrKonqi, KCrash's handler returns and the run lives on.
-    void CrashForTest()
+    Q_SCRIPTABLE void CrashForTest()
     {
         if (qEnvironmentVariableIsEmpty("TICKTOCK_TEST_CRASH")) {
             return;
@@ -430,7 +430,7 @@ public Q_SLOTS:
     /// The home pie's "← <target>": the context pie its hub left, again, at
     /// (x, y), at its top level. False when there is none, or its target is
     /// gone (a deleted file, an app that quit).
-    bool ReopenLast(int x, int y)
+    Q_SCRIPTABLE bool ReopenLast(int x, int y)
     {
         if (!m_last) {
             return false;
@@ -453,7 +453,7 @@ public Q_SLOTS:
         return ok;
     }
 
-    bool ShowMenu(const QString &service, const QString &path, const QString &app, const QString &title, const QString &targetKind, int x, int y)
+    Q_SCRIPTABLE bool ShowMenu(const QString &service, const QString &path, const QString &app, const QString &title, const QString &targetKind, int x, int y)
     {
         const auto node = fetchDBusMenu(service, path);
         if (!node) {
@@ -526,7 +526,7 @@ public Q_SLOTS:
     /// and opens as usual. A delayed reply: true once that pie opened, false
     /// when nothing there gives a readable menu (no window, not a Qt app with
     /// the bridge, or no menu within contextTimeoutMs).
-    bool ShowContextAt(int x, int y, const QString &input)
+    Q_SCRIPTABLE bool ShowContextAt(int x, int y, const QString &input)
     {
         if (m_context) {
             QDBusConnection::sessionBus().send(m_context->call.createReply(false));
@@ -564,7 +564,7 @@ public Q_SLOTS:
     /// The window at the Context slice's point, from ShowContextAt's script:
     /// its process, its client area's top left and its caption ("" when
     /// there is none).
-    void ContextWindowIs(const QString &pid, const QString &clientX, const QString &clientY, const QString &caption)
+    Q_SCRIPTABLE void ContextWindowIs(const QString &pid, const QString &clientX, const QString &clientY, const QString &caption)
     {
         unloadKWinScript(contextScriptName);
         if (!m_context) {
@@ -598,13 +598,13 @@ public Q_SLOTS:
     }
 
     /// The pointer, from the script askPointer() loads into KWin.
-    void PointerIs(const QString &x, const QString &y)
+    Q_SCRIPTABLE void PointerIs(const QString &x, const QString &y)
     {
         openPending(QPoint(qRound(x.toDouble()), qRound(y.toDouble())), std::nullopt);
     }
     /// The pointer and where the caller's window's client area is ("" when
     /// KWin found no window of the caller's process), from the same script.
-    void PlaceIs(const QString &x, const QString &y, const QString &windowX, const QString &windowY)
+    Q_SCRIPTABLE void PlaceIs(const QString &x, const QString &y, const QString &windowX, const QString &windowY)
     {
         std::optional<QPoint> window;
         if (!windowX.isEmpty() && !windowY.isEmpty()) {
@@ -619,7 +619,7 @@ public Q_SLOTS:
     /// optional); an id no window has means the active window. False when
     /// the window exports no menu bar. Called by the input layer's Alt-tap
     /// (PLACEHOLDER interface, proposed to tick-tock-input, docs/status.md).
-    bool ShowMenuBar(const QString &window, int x, int y)
+    Q_SCRIPTABLE bool ShowMenuBar(const QString &window, int x, int y)
     {
         const std::optional<AppMenu> bar = appMenuOf(window);
         if (!bar) {
@@ -644,7 +644,7 @@ public Q_SLOTS:
         return ok;
     }
 
-    bool ShowTrayMenu(const QString &service, const QString &path, int x, int y)
+    Q_SCRIPTABLE bool ShowTrayMenu(const QString &service, const QString &path, int x, int y)
     {
         const auto item = readTrayItem(service, path);
         if (!item) {
@@ -675,7 +675,7 @@ public Q_SLOTS:
     /// (KService): Open and its jump list, Info, and what the session offers
     /// (Discover: Version and source, Uninstall…; KMenuEdit: Edit
     /// application…). False when no such app is installed.
-    bool ShowAppActions(const QString &app, int x, int y)
+    Q_SCRIPTABLE bool ShowAppActions(const QString &app, int x, int y)
     {
         return openAppActions(app, x, y, {});
     }
@@ -683,7 +683,7 @@ public Q_SLOTS:
     /// The same for a launcher on the Table (agreed with tick-tock-table):
     /// More also holds "Widget actions", which asks the Table for the
     /// launcher's widget pie with `app` unchanged.
-    bool ShowLauncherActions(const QString &app, int x, int y)
+    Q_SCRIPTABLE bool ShowLauncherActions(const QString &app, int x, int y)
     {
         return openAppActions(app, x, y, app);
     }
@@ -725,7 +725,7 @@ private:
 
 public Q_SLOTS:
 
-    bool ShowFileActions(const QStringList &urls, int x, int y)
+    Q_SCRIPTABLE bool ShowFileActions(const QStringList &urls, int x, int y)
     {
         return openFileActions(urls, x, y, std::nullopt);
     }
@@ -733,7 +733,7 @@ public Q_SLOTS:
     /// Table's folder card, agreed with tick-tock-table): a hollow ring
     /// around the icon when it is at most 200 px each way (rule 2.32;
     /// decision 35), else the full pie at its middle.
-    bool ShowFileActionsAround(const QStringList &urls, int x, int y, int w, int h)
+    Q_SCRIPTABLE bool ShowFileActionsAround(const QStringList &urls, int x, int y, int w, int h)
     {
         const QRect icon(x, y, w, h);
         return openFileActions(urls, x + w / 2, y + h / 2, icon);
@@ -778,7 +778,7 @@ private:
     }
 
 public Q_SLOTS:
-    void Dismiss()
+    Q_SCRIPTABLE void Dismiss()
     {
         if (m_window) {
             QMetaObject::invokeMethod(m_window->property("contextPie").value<QObject *>(), "dismiss");
@@ -787,7 +787,7 @@ public Q_SLOTS:
 
     /// A point that aims the slice named `label` in the newest open level ("x,y"), or "",
     /// near its outer rim.
-    QString SlicePoint(const QString &label) const
+    Q_SCRIPTABLE QString SlicePoint(const QString &label) const
     {
         const QVariantMap l = newestLevel();
         const QVariantList slices = l.value(u"slices"_s).toList();
@@ -825,9 +825,14 @@ public Q_SLOTS:
         return {};
     }
 
-    /// Saves what the pie draws to a PNG file (tests).
-    bool Snapshot(const QString &path)
+    /// Saves what the pie draws to a PNG file (tests; TICKTOCK_TEST_HOOKS).
+    Q_SCRIPTABLE bool Snapshot(const QString &path)
     {
+        // It writes wherever it is told: only with the test switch on, and
+        // only while a pie is open (audit F-10).
+        if (qEnvironmentVariableIsEmpty("TICKTOCK_TEST_HOOKS") || !pieOpen()) {
+            return false;
+        }
         return m_window && m_window->isVisible() && m_window->grabWindow().save(path);
     }
 
@@ -1583,7 +1588,7 @@ public:
 public Q_SLOTS:
     /// KWin's window menu was asked for (a right-click on a title bar, the
     /// barrel button, the window operations shortcut, a client-side title bar).
-    void ContextTrigger(const QString &window, const QString &input, double x, double y, const QVariantMap &state)
+    Q_SCRIPTABLE void ContextTrigger(const QString &window, const QString &input, double x, double y, const QVariantMap &state)
     {
         // The matrix decides (rule 2.18): an input whose row has no context
         // trigger does not open the pie. KWin's own menu stays closed anyway.
@@ -1595,14 +1600,14 @@ public Q_SLOTS:
 
     /// The same from a KWin script (src/kwinscript): callDBus sends whole
     /// numbers as integers.
-    void ContextTrigger(const QString &window, const QString &input, int x, int y, const QVariantMap &state)
+    Q_SCRIPTABLE void ContextTrigger(const QString &window, const QString &input, int x, int y, const QVariantMap &state)
     {
         ContextTrigger(window, input, double(x), double(y), state);
     }
 
     /// A touch pressed on a title bar: opens the pie after a press and hold
     /// where the input's matrix row says so (rule 2.18), timed by the row.
-    void TitleBarPress(const QString &window, const QString &input, double x, double y, uint id, const QVariantMap &state)
+    Q_SCRIPTABLE void TitleBarPress(const QString &window, const QString &input, double x, double y, uint id, const QVariantMap &state)
     {
         if (!rowHolds(input)) {
             return;
@@ -1623,14 +1628,14 @@ public Q_SLOTS:
         });
         p.timer->start();
     }
-    void TitleBarMove(uint id, double x, double y)
+    Q_SCRIPTABLE void TitleBarMove(uint id, double x, double y)
     {
         const auto it = m_presses.find(id);
         if (it != m_presses.end() && QLineF(it->second.at, QPointF(x, y)).length() > it->second.tolerance) {
             m_presses.erase(it); // a drag moves the window instead
         }
     }
-    void TitleBarRelease(uint id)
+    Q_SCRIPTABLE void TitleBarRelease(uint id)
     {
         m_presses.erase(id);
     }
@@ -1834,7 +1839,10 @@ int main(int argc, char **argv)
     QDBusConnection bus = QDBusConnection::sessionBus();
     // After a crash KCrash starts this run while the crashed one still owns
     // the name for a moment: wait for it to go, up to 10 s.
-    bool registered = bus.registerObject(u"/ContextPies"_s, &host, QDBusConnection::ExportAllSlots | QDBusConnection::ExportAllProperties);
+    // Only the D-Bus interface (the Q_SCRIPTABLE slots, docs/dbus-api.md), not
+    // the helpers QML calls (Q_INVOKABLE), which ExportAllSlots also exported
+    // and logged "Skipped method" for at each pie (live walk LW-31, audit F-10).
+    bool registered = bus.registerObject(u"/ContextPies"_s, &host, QDBusConnection::ExportScriptableSlots | QDBusConnection::ExportAllProperties);
     for (int i = 0; registered && !bus.registerService(u"org.ticktock.ContextPies"_s); ++i) {
         registered = i < 49;
         QThread::msleep(200);
@@ -1846,7 +1854,7 @@ int main(int argc, char **argv)
     // The window pie for the title bar's context trigger (src/kwinplugin). Another
     // window pie host (tick-tock-windows) may own the name instead.
     WindowPieService windowPie(&host);
-    if (!bus.registerObject(u"/WindowPie"_s, &windowPie, QDBusConnection::ExportAllSlots) || !bus.registerService(u"org.ticktock.WindowPie"_s)) {
+    if (!bus.registerObject(u"/WindowPie"_s, &windowPie, QDBusConnection::ExportScriptableSlots) || !bus.registerService(u"org.ticktock.WindowPie"_s)) {
         qWarning().noquote() << "org.ticktock.WindowPie is taken; the title bar's window pie is another host's";
     }
     return app.exec();
