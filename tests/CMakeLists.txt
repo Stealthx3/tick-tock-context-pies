@@ -96,7 +96,7 @@ if(TICKTOCK_BUILD_HOST AND KWIN_WAYLAND_EXECUTABLE AND TARGET KF6::StatusNotifie
     target_link_libraries(contextpies-fake-input PRIVATE Wayland::Client m)
     add_executable(contextpies-test-trayapp e2e/trayapp.cpp)
     target_link_libraries(contextpies-test-trayapp PRIVATE Qt6::Widgets Qt6::DBus Qt6::Qml Qt6::Quick KF6::StatusNotifierItem)
-    set(_cases tray menu files ungroup app)
+    set(_cases tray menu files ungroup app screens)
     if(TARGET PW::LibTaskManager)
         list(APPEND _cases menubar) # the host reads app menus through LibTaskManager
     endif()

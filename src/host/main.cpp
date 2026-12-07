@@ -200,6 +200,9 @@ public:
     /// Without the home pie on the bus, nothing happens.
     Q_INVOKABLE void goHome(double x, double y)
     {
+        // The hub's place on the surface, as a point on the whole desktop.
+        x += m_origin.x();
+        y += m_origin.y();
         const QString service = u"org.ticktock.Home"_s;
         QDBusConnectionInterface *bus = QDBusConnection::sessionBus().interface();
         if (!bus || !bus->isServiceRegistered(service)) {
@@ -781,7 +784,7 @@ public Q_SLOTS:
             }
             const double x = l.value(u"x"_s).toDouble(), y = l.value(u"y"_s).toDouble();
             if (l.value(u"form"_s).toInt() == 3) { // a list
-                return u"%1,%2"_s.arg(qRound(x + 20)).arg(qRound(y + l.value(u"rowHeight"_s).toDouble() * (i + 0.5)));
+                return u"%1,%2"_s.arg(qRound(x + 20) + m_origin.x()).arg(qRound(y + l.value(u"rowHeight"_s).toDouble() * (i + 0.5)) + m_origin.y());
             }
             // In a node chain a point of the sector can sit over a parent's
             // node, which a click would go back to: take a point of the band
@@ -803,7 +806,7 @@ public Q_SLOTS:
                     break;
                 }
             }
-            return u"%1,%2"_s.arg(qRound(x + r * std::sin(a))).arg(qRound(y - r * std::cos(a)));
+            return u"%1,%2"_s.arg(qRound(x + r * std::sin(a)) + m_origin.x()).arg(qRound(y - r * std::cos(a)) + m_origin.y());
         }
         return {};
     }
@@ -1312,7 +1315,19 @@ public:
             qWarning().noquote() << m_component.errorString();
             return false;
         }
-        QScreen *screen = QGuiApplication::primaryScreen();
+        // On the screen the point is on (the primary one for a point on
+        // none), with the point and the ring in that screen's coordinates:
+        // callers give points on the whole desktop (audit F-06).
+        QScreen *screen = QGuiApplication::screenAt(QPoint(x, y));
+        if (!screen) {
+            screen = QGuiApplication::primaryScreen();
+        }
+        m_origin = screen->geometry().topLeft();
+        x -= m_origin.x();
+        y -= m_origin.y();
+        if (ring) {
+            ring->translate(-m_origin);
+        }
         m_window->setScreen(screen);
         m_window->setGeometry(screen->geometry());
         auto *layer = LayerShellQt::Window::get(m_window);
@@ -1452,7 +1467,7 @@ private:
             return {};
         }
         const QVariantMap l = levels.first().toMap();
-        return u"%1,%2"_s.arg(qRound(l.value(u"x"_s).toDouble())).arg(qRound(l.value(u"y"_s).toDouble()));
+        return u"%1,%2"_s.arg(qRound(l.value(u"x"_s).toDouble()) + m_origin.x()).arg(qRound(l.value(u"y"_s).toDouble()) + m_origin.y());
     }
     QString lastAction() const
     {
@@ -1478,6 +1493,7 @@ private:
     QQmlEngine *m_engine;
     QQmlComponent m_component;
     QQuickWindow *m_window = nullptr;
+    QPoint m_origin; ///< The open pie's screen's top left on the whole desktop.
     std::unique_ptr<FileActions> m_files;
     QString m_document;
     QString m_lastAction;
