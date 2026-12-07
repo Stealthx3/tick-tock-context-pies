@@ -535,6 +535,15 @@ bridgesession)
     done
     info "start: kde ${start_kde} ms, ticktock ${start_ticktock} ms"
     if [ "$start_ticktock" -le $((start_kde + 300)) ]; then check no-slow-start ok ok; else check no-slow-start "<= $((start_kde + 300))" "$start_ticktock"; fi
+    # On a Qt other than the one it was built with, the theme refuses and
+    # Qt takes its next theme: the app starts, without the bridge (audit SH-03).
+    : >"$h/qt-other.log"
+    TICKTOCK_TEST_QT_VERSION=6.0.0 QT_QPA_PLATFORMTHEME=ticktock "$TT_TRAYAPP" "$h/qt-other.log" qmenu >"$h/qt-other.err" 2>&1 &
+    pid=$!; waitfor "$h/qt-other.log" ready 100
+    check other-qt-app-starts ready "$(head -n 1 "$h/qt-other.log")"
+    checkmatch other-qt-refused "*built with Qt * but running on Qt 6.0.0*" "$(tr '\n' ' ' <"$h/qt-other.err")"
+    check other-qt-no-bridge 0 "$(grep -c 'bridge: on in' "$h/qt-other.err")"
+    kill "$pid"; wait "$pid" 2>/dev/null
     # No host: the app's own menu, waiting in exec() until Esc.
     : >"$h/qt.log"
     "$TT_TRAYAPP" "$h/qt.log" qmenu >>"$h/app.log" 2>&1 &
