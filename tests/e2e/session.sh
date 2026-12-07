@@ -721,6 +721,9 @@ files)
     check opens "true" "$(ask ShowFileActions "array:string:$url" "int32:$X" "int32:$Y")"
     checkmatch hub-names-the-file "note.txt*" "$(prop Hub)"
     check zoom-key file "$(prop ZoomKey)"
+    # The overlay's window is named, for screen readers: Qt gives a window's
+    # title to its accessible object (audit F-19).
+    check surface-title "note.txt – context pie" "$(prop SurfaceTitle)"
     # Eight categories in fixed places (maintainer decision; PLACEHOLDER layout).
     check categories "Open|Share|Organize|Mark|Remove|Info|Edit|More" "$(prop Slices)"
     first=$(prop SliceAngles)
