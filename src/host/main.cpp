@@ -859,9 +859,13 @@ public Q_SLOTS:
     {
         const QVariantMap l = newestLevel();
         const QVariantList slices = l.value(u"slices"_s).toList();
+        // "id:<id>" finds a slice by its id, so tests need not spell labels
+        // (ellipses, wording; audit F-20); anything else is a label.
+        const bool byId = label.startsWith(u"id:"_s);
+        const QString wanted = byId ? label.mid(3) : label;
         for (int i = 0; i < slices.size(); ++i) {
             const QVariantMap sl = slices.at(i).toMap();
-            if (sl.value(u"back"_s).toBool() || sl.value(u"label"_s).toString() != label) {
+            if (sl.value(u"back"_s).toBool() || sl.value(byId ? u"id"_s : u"label"_s).toString() != wanted) {
                 continue;
             }
             const double x = l.value(u"x"_s).toDouble(), y = l.value(u"y"_s).toDouble();
@@ -1105,6 +1109,7 @@ private:
                     "callDBus(\"org.ticktock.ContextPies\", \"/ContextPies\", \"org.ticktock.ContextPies\", \"PlaceIs\",\n"
                     "         String(workspace.cursorPos.x), String(workspace.cursorPos.y), wx, wy);\n");
         }
+        f.close(); // written out before KWin reads it (audit F-17)
         unloadPointerScript();
         QDBusMessage load = QDBusMessage::createMethodCall(u"org.kde.KWin"_s, u"/Scripting"_s, u"org.kde.kwin.Scripting"_s, u"loadScript"_s);
         load << script << pointerScriptName;

@@ -740,6 +740,9 @@ files)
     check zoom-key file "$(prop ZoomKey)"
     # Eight categories in fixed places (maintainer decision; PLACEHOLDER layout).
     check categories "Open|Share|Organize|Mark|Remove|Info|Edit|More" "$(prop Slices)"
+    # A slice found by its id as well as by its label (audit F-20).
+    check slice-point-by-id "$(ask SlicePoint string:Organize)" "$(ask SlicePoint string:id:organize)"
+    check edit-wears-its-own-icon yes "$(prop MenuDocument | grep -o '"id":"edit","label":"Edit","icon":"[^"]*"' | grep -q tt-copy && echo no || echo yes)"
     first=$(prop SliceAngles)
     info "first: $first"
     ask Snapshot "string:$h/files.png" >/dev/null

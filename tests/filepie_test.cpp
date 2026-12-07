@@ -316,6 +316,19 @@ int main()
         CHECK(std::string(zoomKeyFor(*gt)) == "image");
     }
 
+    {
+        // The host's own file pie: Copy to… and the Edit category each have
+        // an icon of their own, not Copy's (audit F-13).
+        FileTarget own;
+        own.title = "a.txt";
+        own.urls = "file:///tmp/a.txt";
+        const Slice p = filePie(own);
+        const Slice *copy = find(p.items[6], "copy");
+        const Slice *copyTo = find(p.items[2], "copy-to");
+        CHECK(copy && copyTo && copy->icon != copyTo->icon);
+        CHECK(p.items[6].icon != copy->icon);
+    }
+
     if (failures) {
         std::fprintf(stderr, "%d check(s) failed\n", failures);
         return 1;
