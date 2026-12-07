@@ -61,6 +61,7 @@
 #include <QMenu>
 #include <QQmlComponent>
 #include <QQmlEngine>
+#include <QQuickItem>
 #include <QQuickWindow>
 #include <QScreen>
 #include <QStandardPaths>
@@ -149,6 +150,10 @@ class ContextPieHost : public QObject, protected QDBusContext
     Q_PROPERTY(bool SurfaceClosing READ surfaceClosing) ///< Up only for the close motion (tests).
     Q_PROPERTY(bool ListForm READ listForm) ///< The open menu shows as the themed classic list (rule 2.41; tests).
     Q_PROPERTY(double MotionScale READ motionScale) ///< The open pie's animation speed (AnimationSpeed; tests).
+    /// The open pie has the keyboard: its surface is active and the pie's
+    /// input item has the focus. A key sent before that is lost (tests wait
+    /// on this, not on PieOpen; audit F-08).
+    Q_PROPERTY(bool KeyboardReady READ keyboardReady)
 
 public:
     ContextPieHost(QQmlEngine *engine, QObject *parent = nullptr)
@@ -1541,6 +1546,14 @@ private:
     {
         QObject *pie = m_window ? m_window->property("contextPie").value<QObject *>() : nullptr;
         return pie ? pie->property("motionScale").toDouble() : 0.0;
+    }
+    bool keyboardReady() const
+    {
+        if (!m_window || !m_window->isActive() || !pieOpen()) {
+            return false;
+        }
+        auto *input = m_window->findChild<QQuickItem *>(u"pieInput"_s);
+        return input && input->hasActiveFocus();
     }
     bool listForm() const
     {
