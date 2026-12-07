@@ -278,6 +278,44 @@ int main()
     CHECK(find(df.items[6], "paste") && find(df.items[6], "paste")->actionArgs.at("ref") == "Paste Into Folder");
     CHECK(engineAccepts(filePieDocument(*ft)));
 
+    {
+        // Gwenview's image view (ViewMainPage::showContextMenu): Copy, Copy
+        // To, Move To, Link To and Open With, but no Rename or Trash. It opens
+        // as the file pie, its own actions in the built-in slices (live walk
+        // LW-65), not as the dynamic pie's reel.
+        SourceMenu gwenview;
+        gwenview.title = "p.png \xe2\x80\x94 Gwenview";
+        gwenview.actionType = "dbusmenu.event";
+        SourceItem sep;
+        sep.kind = SourceItem::Kind::Separator;
+        gwenview.items = {app("Full Screen Mode", "fullscreen", "view-fullscreen"), sep, app("Previous", "go_previous"), app("Next", "go_next"), sep,
+                          app("Zoom to Fit", "view_zoom_to_fit"), app("Zoom In", "view_zoom_in"), app("Zoom Out", "view_zoom_out"), sep,
+                          app("Copy", "edit_copy", "edit-copy"), app("Copy To\xe2\x80\xa6", "file_copy_to", "edit-copy"),
+                          app("Move To\xe2\x80\xa6", "file_move_to", "go-jump"), app("Link To\xe2\x80\xa6", "file_link_to", "edit-link"), sep,
+                          app("Open in New Window", "file_open_in_new_window", "window-new"), app("Open With", "file_open_with"),
+                          app("Open Containing Folder", "file_open_containing_folder", "document-open-folder")};
+        auto gt = fileItemMenu(gwenview);
+        CHECK(gt && gt->appOnly && !gt->folder);
+        const Slice gp = filePie(*gt);
+        CHECK(find(gp.items[2], "copy-to") && find(gp.items[2], "move-to")); // Organize
+        CHECK(find(gp.items[6], "copy")); // Edit
+        CHECK(gp.items[2].items.size() >= 2 && engineAccepts(filePieDocument(*gt)));
+        // Its browse view's names fill Rename, Trash and Properties too.
+        SourceMenu browse;
+        browse.items = {app("Copy", "edit_copy"), app("Rename\xe2\x80\xa6", "file_rename"), app("Move to Trash", "file_trash"),
+                        app("Properties", "file_show_properties")};
+        const auto bt = fileItemMenu(browse);
+        CHECK(bt);
+        const Slice bp = filePie(*bt);
+        CHECK(find(bp.items[6], "rename") && find(bp.items[4], "trash") && find(bp.items[5], "properties"));
+        // An image viewer (most of its MIME types are images) makes it the image variant.
+        CHECK(imageViewerApp({"image/png", "image/jpeg", "image/gif", "video/mp4"}));
+        CHECK(!imageViewerApp({"text/plain", "image/png", "application/pdf"}));
+        CHECK(!imageViewerApp({}));
+        gt->image = true;
+        CHECK(std::string(zoomKeyFor(*gt)) == "image");
+    }
+
     if (failures) {
         std::fprintf(stderr, "%d check(s) failed\n", failures);
         return 1;
