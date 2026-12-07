@@ -3,7 +3,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
 # Milestone M5's exit check for context pies, end to end in a headless nested
-# KWin (kwin_wayland --virtual, 1280x800). One case per run:
+# KWin (kwin_wayland --virtual, 1366x768 like the Dell's screen at scale 1;
+# TICKTOCK_TEST_WIDTH and TICKTOCK_TEST_HEIGHT change it). One case per run:
 #   tray   a tray app's own menu (KStatusNotifierItem over DBusMenu) opens as
 #          a pie: Mute flips and the pie stays open, Open reaches the app,
 #          Quit is pulled past the rim. The app runs again with its menu in
@@ -72,14 +73,14 @@ if [ -n "${TICKTOCK_KWIN_PLUGINS:-}" ]; then
     export QT_PLUGIN_PATH="$TICKTOCK_KWIN_PLUGINS${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}"
 fi
 
-# Two screens side by side for the screens case (each 1280x800).
+# Two screens side by side for the screens case (each of that size).
 outputs=""
 [ "$CASE" = screens ] && outputs="--output-count 2"
 
 TT_KWINSCRIPT="${TICKTOCK_KWIN_SCRIPT:-}" TT_QTPLUGINS="${TICKTOCK_QT_PLUGINS:-}" TT_GDB="${TICKTOCK_TEST_GDB:-0}" TT_HOME="$home" TT_CASE="$CASE" TT_APP="$APP" TT_QMLPATH="$QMLPATH" TT_FAKE="$FAKE" TT_TRAYAPP="$TRAYAPP" \
 XDG_CONFIG_HOME="$home/config" XDG_DATA_HOME="$home/data" XDG_STATE_HOME="$home/state" XDG_RUNTIME_DIR="$runtime" \
 XDG_MENU_PREFIX=plasma- KWIN_WAYLAND_NO_PERMISSION_CHECKS=1 LIBGL_ALWAYS_SOFTWARE=1 QT_FORCE_STDERR_LOGGING=1 \
-    timeout 150 dbus-run-session -- "${TICKTOCK_KWIN_BINARY:-kwin_wayland}" --virtual --width 1280 --height 800 $outputs --no-lockscreen \
+    timeout 150 dbus-run-session -- "${TICKTOCK_KWIN_BINARY:-kwin_wayland}" --virtual --width "${TICKTOCK_TEST_WIDTH:-1366}" --height "${TICKTOCK_TEST_HEIGHT:-768}" $outputs --no-lockscreen \
     --exit-with-session "$E2E/session.sh" >"$home/kwin.log" 2>&1
 
 # A crash (the files case sends SIGSEGV) leaves DrKonqi and its coredump

@@ -773,7 +773,7 @@ files)
     # 2.49); the target's own actions come first, so "tt h" and Enter run the
     # service menu's TT Hello (20 = T, 57 = space, 35 = H, 28 = Enter, 1 = Esc).
     ask ShowFileActions "array:string:$url" "int32:$X" "int32:$Y" >/dev/null
-    waitprop PieOpen "boolean true"
+    waitprop KeyboardReady "boolean true" # PieOpen is true before the keyboard is (audit F-08)
     "$TT_FAKE" key 20
     waitprop SearchActive "boolean true"
     check typing-opens-the-search "boolean true" "$(prop SearchActive)"
@@ -781,19 +781,33 @@ files)
     "$TT_FAKE" key 1
     waitprop SearchActive "boolean false"
     check esc-brings-the-pie-back "boolean false" "$(prop SearchActive)"
-    waitprop PieOpen "boolean true"
+    waitprop KeyboardReady "boolean true"
     check pie-still-open "boolean true" "$(prop PieOpen)"
     before=$(grep -c hello "$h/files.log")
     "$TT_FAKE" key 20 key 20 key 57 key 35 sleep 1500 key 28 sleep 1000
     i=0; while [ "$i" -lt 30 ] && [ "$(grep -c hello "$h/files.log")" = "$before" ]; do sleep 0.1; i=$((i + 1)); done
     check search-runs-the-targets-action "$((before + 1))" "$(grep -c hello "$h/files.log")"
     check search-closed-the-pie "boolean false" "$(prop PieOpen)"
+    # Once KeyboardReady, the very next key lands (audit F-08): three tries.
+    landed=0
+    for try in 1 2 3; do
+        ask ShowFileActions "array:string:$url" "int32:$X" "int32:$Y" >/dev/null
+        waitprop KeyboardReady "boolean true"
+        "$TT_FAKE" key 20
+        waitprop SearchActive "boolean true" 20 && landed=$((landed + 1))
+        ask Dismiss >/dev/null; sleep 0.6
+    done
+    check first-key-after-keyboard-ready-lands 3 "$landed"
     # Turned off (ticktockrc [Home] TypeToSearch): typing stays with the pie.
     kwriteconfig6 --file ticktockrc --group Home --key TypeToSearch false
+    # The keyboard is the pie's first: a lost key would pass this check for
+    # the wrong reason (audit F-14); the same key opened the search above.
     ask ShowFileActions "array:string:$url" "int32:$X" "int32:$Y" >/dev/null
-    sleep 0.5
+    waitprop KeyboardReady "boolean true"
+    check type-to-search-off-keyboard-ready "boolean true" "$(prop KeyboardReady)"
     "$TT_FAKE" key 20 sleep 600
     check type-to-search-off "boolean false" "$(prop SearchActive)"
+    check type-to-search-off-pie-stays "boolean true" "$(prop PieOpen)"
     ask Dismiss >/dev/null
     kwriteconfig6 --file ticktockrc --group Home --key TypeToSearch --delete
     sleep 0.5
@@ -854,7 +868,7 @@ files)
     start_host
     ;;
 screens)
-    # Two screens of 1280x800 side by side (run-e2e.sh: --output-count 2). A
+    # Two screens of 1366x768 side by side (run-e2e.sh: --output-count 2). A
     # point on the second screen opens the pie there, centred on that point,
     # and its slices take input there (audit F-06); a point on no screen
     # opens on the primary one.
