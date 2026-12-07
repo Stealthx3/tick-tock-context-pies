@@ -325,10 +325,21 @@ public:
     /// dismissed because another pie opened (one pie at a time,
     /// tick-tock-pie-engine docs/one-pie.md). A surface this host already put
     /// away for a newer pie closes late; it changes nothing.
-    Q_INVOKABLE void pieClosed(QObject *surface)
+    Q_INVOKABLE void pieClosed(QObject *surface, int reason = -1)
     {
         if (surface != m_window || m_folding) {
             return;
+        }
+        // An app pie closed with Esc at its top level (CloseReason
+        // Cancelled): when the home pie's search opened it from a row, the
+        // search comes back with its query (home-search#80, live walk
+        // LW-56). Home answers false, and nothing opens, otherwise.
+        if (reason == 1 && m_appPie) {
+            QDBusConnectionInterface *bus = QDBusConnection::sessionBus().interface();
+            if (bus && bus->isServiceRegistered(u"org.ticktock.Home"_s)) {
+                QDBusConnection::sessionBus().asyncCall(
+                    QDBusMessage::createMethodCall(u"org.ticktock.Home"_s, u"/Home"_s, u"org.ticktock.Home"_s, u"ReturnToSearch"_s));
+            }
         }
         // What the close means is settled at once; the surface stays up for
         // the look's close motion, taking no more input.
@@ -743,7 +754,9 @@ private:
         t.canVersionSource = discover;
         t.canUninstall = discover;
         t.canEdit = KService::serviceByDesktopName(u"org.kde.kmenuedit"_s) != nullptr;
-        return openDocument(arrangedDocument(appIconPie(t), zoomkeys::App), x, y, QLatin1String(zoomkeys::App));
+        const bool ok = openDocument(arrangedDocument(appIconPie(t), zoomkeys::App), x, y, QLatin1String(zoomkeys::App));
+        m_appPie = ok;
+        return ok;
     }
 
 public Q_SLOTS:
@@ -1170,6 +1183,7 @@ private:
     }
 
     bool m_folding = false; ///< The pie has closed; its close motion is playing.
+    bool m_appPie = false; ///< The open pie is an app-icon pie (ShowAppActions).
     std::optional<Last> m_last;
     std::optional<std::pair<QString, QString>> m_held; ///< An app menu not yet told "closed".
     bool m_goingHome = false;
@@ -1414,6 +1428,7 @@ public:
         m_last.reset();
         m_document = document;
         m_zoomKey = zoomKey;
+        m_appPie = false; // openAppActions sets it once its pie is open
         m_list = list;
         m_targetUrls = std::exchange(m_nextTargetUrls, {});
         m_chose = false;

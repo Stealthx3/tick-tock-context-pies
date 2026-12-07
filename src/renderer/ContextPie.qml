@@ -63,8 +63,10 @@ Item {
     signal activated(var path, string actionType, var args)
     /// A flip slice was flipped (rule 2.26).
     signal toggled(var path, bool checked, string actionType, var args)
-    /// The pie closed, chosen or dismissed.
-    signal closed()
+    /// The pie closed, chosen or dismissed. `reason`: the engine's
+    /// CloseReason (0 Chosen, 1 Cancelled: Esc or a right-click at the top
+    /// level, 2 Dismissed, 3 Swap).
+    signal closed(int reason)
     /// The look's close motion has played (tick-tock-pie-engine docs/looks.md,
     /// "Closing"): only now may the surface be hidden or destroyed.
     /// `reason`: the engine's CloseReason, as given to PieView.closeFinished.
@@ -123,7 +125,7 @@ Item {
         screen: Qt.rect(0, 0, root.width, root.height)
         onActivated: (path, actionType, args) => root.activated(path, actionType, args)
         onToggled: (path, checked, binding, actionType, args) => root.toggled(path, checked, actionType, args)
-        onClosed: root.closed()
+        onClosed: reason => root.closed(reason)
         onHomeRequested: (x, y) => root.homeRequested(x, y)
     }
     ControlHost {
