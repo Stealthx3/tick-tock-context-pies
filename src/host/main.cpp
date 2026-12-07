@@ -1830,6 +1830,16 @@ private:
         w.title = state.value(u"title"_s).toString().toStdString();
         w.app = state.value(u"app"_s).toString().toStdString();
         w.appId = state.value(u"appId"_s).toString().toStdString();
+        // The hub's metadata line names the app as people know it ("Konsole"),
+        // as the windows overview does, not by its window class
+        // ("org.kde.konsole"; live walk LW-41).
+        if (!w.appId.empty()) {
+            if (const KService::Ptr service = KService::serviceByDesktopName(QString::fromStdString(std::string(desktopIdStem(w.appId))))) {
+                if (!service->name().isEmpty()) {
+                    w.app = service->name().toStdString();
+                }
+            }
+        }
         w.maximized = state.value(u"maximized"_s).toBool();
         w.canMaximize = state.value(u"canMaximize"_s, true).toBool();
         w.keepOnTop = state.value(u"keepOnTop"_s).toBool();
