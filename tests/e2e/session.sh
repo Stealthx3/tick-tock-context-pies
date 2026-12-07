@@ -314,6 +314,19 @@ quickbridge)
     check quick-plain-click-a-pie "boolean false" "$(prop ListForm)"
     check quick-plain-click-opens "boolean true" "$(prop PieOpen)"
     ask Dismiss >/dev/null
+    # A menu drawn in the window (Popup.Item, Kirigami's and Plasma's text
+    # field menus): the bridge opens it again as a native menu, so a pie
+    # (live walk LW-75). Choosing runs its item; the menu closes.
+    ask Dismiss >/dev/null; sleep 0.8
+    "$TT_FAKE" move "$px" $((qy + 350)) sleep 200 click right sleep 1500
+    check item-menu-asked "item menu" "$(grep -x 'item menu' "$h/quick.log" | tail -n 1)"
+    check item-menu-opens "boolean true" "$(prop PieOpen)"
+    checkmatch item-menu-slices "*action:paste*" "$(prop SliceIds)"
+    click Paste
+    waitfor "$h/quick.log" "chose paste"
+    check item-menu-chose "chose paste" "$(grep 'chose paste' "$h/quick.log" | tail -n 1)"
+    waitfor "$h/quick.log" "item menu closed"
+    check item-menu-closed "item menu closed" "$(grep -x 'item menu closed' "$h/quick.log" | tail -n 1)"
     ;;
 qtbridge)
     start_host

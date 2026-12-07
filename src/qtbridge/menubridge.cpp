@@ -9,6 +9,8 @@
 #include <QAccessible>
 
 #include <algorithm>
+#include <functional>
+#include <memory>
 #include <QApplication>
 #include <QCursor>
 #include <QDBusConnection>
@@ -24,6 +26,9 @@
 #include <QLoggingCategory>
 #include <QMenu>
 #include <QMenuBar>
+#include <QPointer>
+#include <QWindow>
+#include <QTimer>
 #include <QTextEdit>
 
 using namespace Qt::StringLiterals;
@@ -500,9 +505,88 @@ MenuBridge::MenuBridge(QObject *parent)
     (new ContextService(this))->registerLater();
 }
 
+namespace
+{
+bool isQuickMenu(const QObject *o)
+{
+    for (const QMetaObject *m = o->metaObject(); m; m = m->superClass()) {
+        if (qstrcmp(m->className(), "QQuickMenu") == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+bool isQuickWindow(const QObject *o)
+{
+    for (const QMetaObject *m = o->metaObject(); m; m = m->superClass()) {
+        if (qstrcmp(m->className(), "QQuickWindow") == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+} // namespace
+
+/// Qt Quick Controls menus drawn in the window (Popup.Item, the default:
+/// Kirigami's and Plasma's text field menus) that a right-press or the Menu
+/// key just opened: each is closed before it is drawn and opened again as
+/// Popup.Native, which this theme turns into a pie (platformmenu.h). Only
+/// such menus change, so a window's other menus (a hamburger menu, a combo
+/// box) stay as they are (live walk LW-75).
+void MenuBridge::quickMenusAsPies(QWindow *window)
+{
+    if (!window || !hostPresent() || qEnvironmentVariable("TICKTOCK_QTBRIDGE_QUICK") == u"0"_s) {
+        return;
+    }
+    constexpr int native = 2; // Popup.Native (Qt 6.8)
+    const QList<QObject *> objects = window->findChildren<QObject *>();
+    for (QObject *o : objects) {
+        // visible, not opened: opened waits for the enter transition.
+        if (!isQuickMenu(o) || !o->property("visible").toBool()) {
+            continue;
+        }
+        const QVariant type = o->property("popupType");
+        if (!type.isValid() || type.toInt() == native) {
+            continue;
+        }
+        qCInfo(lcBridge, "tick-tock Qt bridge: a Qt Quick menu drawn in the window: opened again as a native one (a pie)");
+        // Closed at once (no exit transition), then, once it is down, made
+        // native and opened again with popup(), the call that takes the
+        // native path (at the pointer; the host places the pie anyway). A
+        // popup's type changes only while it is closed.
+        o->setProperty("exit", QVariant::fromValue<QObject *>(nullptr));
+        QMetaObject::invokeMethod(o, "close");
+        const auto reopen = std::make_shared<std::function<void(int)>>();
+        *reopen = [menu = QPointer<QObject>(o), reopen](int tries) {
+            if (!menu) {
+                return;
+            }
+            if (menu->property("visible").toBool() && tries > 0) {
+                QTimer::singleShot(10, menu, [reopen, tries] {
+                    (*reopen)(tries - 1);
+                });
+                return;
+            }
+            menu->setProperty("popupType", native);
+            qCInfo(lcBridge, "tick-tock Qt bridge: Qt Quick menu now %s", menu->property("popupType").toInt() == native ? "native" : "still drawn in the window");
+            QMetaObject::invokeMethod(menu, "popup");
+        };
+        (*reopen)(50);
+    }
+}
+
 bool MenuBridge::eventFilter(QObject *watched, QEvent *event)
 {
     noteInput(event);
+    // A right-press, or the Menu key, in a Qt Quick window may open a menu
+    // drawn in the window: once the event is handled, it opens as a pie.
+    if ((event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseButtonRelease)
+            && static_cast<QMouseEvent *>(event)->button() == Qt::RightButton && isQuickWindow(watched)
+        || event->type() == QEvent::KeyPress && static_cast<QKeyEvent *>(event)->key() == Qt::Key_Menu && isQuickWindow(watched)) {
+        QTimer::singleShot(0, this, [this, window = QPointer<QWindow>(static_cast<QWindow *>(watched))] {
+            quickMenusAsPies(window);
+        });
+    }
     // Shift+F10 is the keyboard's context menu key too (rule 2.18), but Qt
     // turns only the Menu key into a context menu event. When nothing took
     // it as a shortcut (a KDE app such as Dolphin binds it itself), the
