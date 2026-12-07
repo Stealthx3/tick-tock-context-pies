@@ -323,6 +323,17 @@ qtbridge)
     ask Dismiss >/dev/null
     waitfor "$h/qt.log" "chose none"
     sleep 0.5
+    # Shift+F10 is the keyboard's context menu key too (rule 2.18): the same
+    # pie at the same focused item, though Qt itself makes no context menu
+    # event of it (audit F-03; 42 = left Shift, 68 = F10), and not the list.
+    before=$(grep -c chose "$h/qt.log")
+    "$TT_FAKE" move $((qx + 520)) $((qy + 360)) sleep 300 keydown 42 sleep 100 key 68 sleep 100 keyup 42 sleep 1200
+    check shift-f10-opens "boolean true" "$(prop PieOpen)"
+    check shift-f10-at-the-focused-item "$((qx + 260)),$((qy + 140))" "$(prop PieCenter)"
+    check shift-f10-not-the-list "boolean false" "$(prop ListForm)"
+    ask Dismiss >/dev/null
+    i=0; while [ "$i" -lt 30 ] && [ "$(grep -c chose "$h/qt.log")" = "$before" ]; do sleep 0.1; i=$((i + 1)); done
+    sleep 0.5
     # With Shift held, a right-click shows the themed classic list instead
     # (rule 2.41; 42 = left Shift); dismissing it returns none, as the pie.
     before=$(grep -c chose "$h/qt.log")

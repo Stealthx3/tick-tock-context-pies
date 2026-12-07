@@ -481,6 +481,24 @@ MenuBridge::MenuBridge(QObject *parent)
 bool MenuBridge::eventFilter(QObject *watched, QEvent *event)
 {
     noteInput(event);
+    // Shift+F10 is the keyboard's context menu key too (rule 2.18), but Qt
+    // turns only the Menu key into a context menu event. When nothing took
+    // it as a shortcut (a KDE app such as Dolphin binds it itself), the
+    // focused widget gets the same keyboard context menu event the Menu key
+    // would give it, at its focused item (audit F-03).
+    if (event->type() == QEvent::KeyPress) {
+        const auto *k = static_cast<const QKeyEvent *>(event);
+        QWidget *focus = QApplication::focusWidget();
+        if (k->key() == Qt::Key_F10 && k->modifiers() == Qt::ShiftModifier && !k->isAutoRepeat() && focus && watched == focus && hostPresent()) {
+            const QPoint at = focus->mapFrom(focus->window(), keyboardAnchor(focus).center());
+            QContextMenuEvent menu(QContextMenuEvent::Keyboard, at, focus->mapToGlobal(at), Qt::NoModifier);
+            menu.setAccepted(false);
+            QApplication::sendEvent(focus, &menu);
+            if (menu.isAccepted()) {
+                return true;
+            }
+        }
+    }
     // Every QMenu is polished before its first showing; follow its openings.
     if (event->type() == QEvent::ContextMenu) {
         auto *e = static_cast<QContextMenuEvent *>(event);
