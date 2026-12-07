@@ -87,9 +87,15 @@ SourceMenu qmenuSource(QMenu *menu);
 /// The action at a ref from qmenuSource(), or null.
 QAction *qmenuAction(QMenu *menu, const QString &ref);
 
+/// The files a caller named (ShowFileActions): each string as a URL or a
+/// path (QUrl::fromUserInput), without the empty and the invalid ones. An
+/// empty list means there is nothing to open a file pie on.
+QList<QUrl> fileTargetUrls(const QStringList &urls);
+
 /// A file's actions from KFileItemActions: Open with… (the preferred app as
 /// the default action) and the service menus, in a QMenu that lives as long
-/// as this object. `targetKind` is the first file's MIME type.
+/// as this object. `targetKind` is the first file's MIME type. With no valid
+/// URL the menu stays empty (KFileItemActions crashes on an empty list).
 class FileActions
 {
 public:
