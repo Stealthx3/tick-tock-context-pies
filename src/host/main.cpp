@@ -526,16 +526,22 @@ public Q_SLOTS:
         setDelayedReply(true);
         m_context = ContextAsk{message(), ++m_contextSerial, QPoint(x, y), input, 0};
         const bool keyboard = input == u"keyboard"_s;
+        // Tick-Tock's own windows (the home pie's, which may still be up as
+        // it hands over, the Timepiece's) are never what the Context slice
+        // is for: look past them, by app id (audit LW-02).
         runKWinScript(contextScriptName,
                       "var p = {x: " + QByteArray::number(x) + ", y: " + QByteArray::number(y) + "}, found = null;\n"
-                          + (keyboard ? QByteArray("found = workspace.activeWindow;\n")
-                                      : QByteArray("const order = workspace.stackingOrder;\n"
-                                                   "for (let i = order.length - 1; i >= 0 && !found; --i) {\n"
-                                                   "    const w = order[i];\n"
-                                                   "    if (w.deleted || w.minimized || !(w.normalWindow || w.dialog)) { continue; }\n"
-                                                   "    const g = w.frameGeometry;\n"
-                                                   "    if (p.x >= g.x && p.x < g.x + g.width && p.y >= g.y && p.y < g.y + g.height) { found = w; }\n"
-                                                   "}\n"))
+                      "function ours(w) { const c = String(w.resourceClass || \"\"); return c.startsWith(\"org.ticktock.\") || c.startsWith(\"tick-tock-\"); }\n"
+                      "function usable(w) { return !w.deleted && !w.minimized && (w.normalWindow || w.dialog) && !ours(w); }\n"
+                      "const order = workspace.stackingOrder;\n"
+                      + (keyboard ? QByteArray("if (workspace.activeWindow && usable(workspace.activeWindow)) { found = workspace.activeWindow; }\n"
+                                               "for (let i = order.length - 1; i >= 0 && !found; --i) { if (usable(order[i])) { found = order[i]; } }\n")
+                                  : QByteArray("for (let i = order.length - 1; i >= 0 && !found; --i) {\n"
+                                               "    const w = order[i];\n"
+                                               "    if (!usable(w)) { continue; }\n"
+                                               "    const g = w.frameGeometry;\n"
+                                               "    if (p.x >= g.x && p.x < g.x + g.width && p.y >= g.y && p.y < g.y + g.height) { found = w; }\n"
+                                               "}\n"))
                           + "callDBus(\"org.ticktock.ContextPies\", \"/ContextPies\", \"org.ticktock.ContextPies\", \"ContextWindowIs\",\n"
                             "         found ? String(found.pid) : \"\", found ? String(found.clientGeometry.x) : \"\",\n"
                             "         found ? String(found.clientGeometry.y) : \"\", found ? found.caption : \"\");\n");

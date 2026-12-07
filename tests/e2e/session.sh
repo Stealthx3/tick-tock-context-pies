@@ -927,6 +927,26 @@ context)
     info "$geo"
     qx=$(echo "$geo" | sed 's/.*{"x":\([0-9]*\),"y":\([0-9]*\).*/\1/'); qy=$(echo "$geo" | sed 's/.*{"x":[0-9]*,"y":\([0-9]*\).*/\1/')
     px=$((qx + 300)); py=$((qy + 200))
+    # A Tick-Tock window over everything (the home pie's, still up as it
+    # hands over to the Context slice, with the Qt bridge loaded): the
+    # context pie is the app's under it, not that window's (audit LW-02),
+    # from the mouse and from the keyboard.
+    : >"$h/homewin.log"
+    QT_QPA_PLATFORMTHEME=ticktock QT_PLUGIN_PATH="$TT_QTPLUGINS" "$TT_TRAYAPP" "$h/homewin.log" homewindow >>"$h/app.log" 2>&1 &
+    homewin=$!
+    waitfor "$h/homewin.log" ready
+    sleep 0.5
+    check own-window-mouse-opens true "$(ask ShowContextAt "int32:$px" "int32:$py" string:mouse)"
+    checkmatch own-window-looked-past "*action:file-open*" "$(prop SliceIds)"
+    ask Dismiss >/dev/null
+    waitfor "$h/qt.log" "chose none"
+    sleep 0.5
+    check own-window-keyboard-opens true "$(ask ShowContextAt "int32:$px" "int32:$py" string:keyboard)"
+    checkmatch own-window-keyboard-looked-past "*action:file-open*" "$(prop SliceIds)"
+    check own-window-no-menu-of-its-own 0 "$(grep -c 'home window menu' "$h/homewin.log")"
+    ask Dismiss >/dev/null
+    kill "$homewin"
+    sleep 1
     # The pointer is elsewhere: the pie opens at the asked point anyway.
     "$TT_FAKE" move 20 20 sleep 100
     check mouse-opens true "$(ask ShowContextAt "int32:$px" "int32:$py" string:mouse)"

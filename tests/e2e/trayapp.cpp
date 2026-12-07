@@ -49,6 +49,11 @@
 // Search(s text, i x, i y) logs "search <text> <x> <y>". Logs
 // "ready".
 //
+// contextpies-test-trayapp <log file> homewindow: a window as tick-tock-home's
+// pie shows one (app id org.ticktock.Home), full screen over everything,
+// with a context menu of its own: what ShowContextAt must look past (audit
+// LW-02). Logs "ready".
+//
 // contextpies-test-trayapp <log file> windows: a stand-in for
 // tick-tock-windows' org.ticktock.Windows (FakeWindows below). Logs "ready".
 //
@@ -62,6 +67,7 @@
 
 #include <QApplication>
 #include <QContextMenuEvent>
+#include <QCursor>
 #include <QIcon>
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
@@ -543,6 +549,29 @@ ApplicationWindow {
         }
         dialog.exec();
         return 0;
+    }
+    if (qstrcmp(argv[2], "homewindow") == 0) {
+        QGuiApplication::setDesktopFileName(QStringLiteral("org.ticktock.Home"));
+        QWidget window;
+        window.setWindowTitle(QStringLiteral("TT Home pie"));
+        window.setContextMenuPolicy(Qt::CustomContextMenu);
+        QObject::connect(&window, &QWidget::customContextMenuRequested, &window, [&window, logPath] {
+            QFile f(logPath);
+            if (f.open(QIODevice::Append)) {
+                f.write("home window menu\n");
+            }
+            QMenu menu;
+            menu.addAction(QStringLiteral("Home window item"))->setObjectName(QStringLiteral("home_item"));
+            menu.exec(QCursor::pos());
+        });
+        window.showFullScreen();
+        QTimer::singleShot(500, &window, [logPath] {
+            QFile f(logPath);
+            if (f.open(QIODevice::Append)) {
+                f.write("ready\n");
+            }
+        });
+        return app.exec();
     }
     if (qstrcmp(argv[2], "home") == 0) {
         FakeHome home(logPath);
