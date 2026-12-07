@@ -94,6 +94,16 @@ int main()
     CHECK(l.label == "Link"); // untitled: PLACEHOLDER name, as the engine wants every level named
     CHECK(engineAccepts(linkPieDocument(*tv)));
 
+    // The same text view on plain text: Copy Link Location is there but
+    // disabled. Not a link menu: the text pie takes it (live walk LW-73).
+    SourceMenu plainText = textView;
+    plainText.items[1].enabled = false;
+    CHECK(!linkItemMenu(plainText));
+    CHECK(textItemMenu(plainText));
+    // ...unless the app says which link the menu is for.
+    plainText.link = "https://ticktock.invalid/";
+    CHECK(linkItemMenu(plainText));
+
     // No way to copy a link: not a link menu.
     SourceMenu plain;
     plain.items = {app("Open"), app("Copy", "edit-copy")};

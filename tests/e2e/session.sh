@@ -466,6 +466,14 @@ qtbridge)
     checkmatch link-pie-copy-ran "dbusmenu.event *link*" "$(prop LastAction)"
     ask Dismiss >/dev/null
     sleep 0.8
+    # Plain text in the same browser (below the link): its menu carries
+    # Copy Link Location disabled, so the text pie opens, not the link pie
+    # (live walk LW-73).
+    "$TT_FAKE" move $((qx + 450)) $((qy + 345)) sleep 200 click right sleep 1500
+    check plain-text-opens "boolean true" "$(prop PieOpen)"
+    check plain-text-not-the-link-pie text "$(prop ZoomKey)"
+    ask Dismiss >/dev/null
+    sleep 0.8
     # The settings (ticktockrc [ContextMenus], decision 45/18): this app in
     # ListApps (its desktop file id, with or without ".desktop"), or
     # Style=list, open a plain right-click as the list; another app listed
