@@ -126,13 +126,13 @@ void PlatformMenu::showPopup(const QWindow *parentWindow, const QRect &targetRec
         return;
     }
     Q_EMIT aboutToShow();
-    connect(exported, &PlatformMenuExport::chosen, this, [finish](PlatformMenuItem *item) {
+    exported->onChosen = [finish](PlatformMenuItem *item) {
         if (item) {
             Q_EMIT item->activated();
         }
         finish();
-    });
-    connect(exported, &PlatformMenuExport::dismissed, this, finish);
+    };
+    exported->onDismissed = finish;
 }
 
 void PlatformMenu::dismiss()
@@ -142,7 +142,7 @@ void PlatformMenu::dismiss()
     }
     // The app closes the menu itself: close the pie too.
     QDBusConnection::sessionBus().asyncCall(QDBusMessage::createMethodCall(hostService, u"/ContextPies"_s, hostService, u"Dismiss"_s));
-    Q_EMIT static_cast<PlatformMenuExport *>(m_export.data())->dismissed();
+    static_cast<PlatformMenuExport *>(m_export.data())->dismissed();
 }
 
 // ---- PlatformMenuExport -----------------------------------------------------
@@ -258,9 +258,11 @@ void PlatformMenuExport::Event(int id, const QString &eventId, const QDBusVarian
         if (!item || !item->isEnabled() || item->menu()) {
             return;
         }
-        Q_EMIT chosen(item);
+        if (onChosen) {
+            onChosen(item);
+        }
     } else if (eventId == u"closed"_s && id == 0) {
-        Q_EMIT dismissed();
+        dismissed();
     }
 }
 
