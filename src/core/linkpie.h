@@ -43,6 +43,7 @@ enum class LinkCategory {
 struct LinkTarget {
     std::string title; ///< The hub (the window's title, as the menu says).
     std::string description;
+    std::string link; ///< The link itself, when the app says: then it is the hub, the window its metadata line.
     std::vector<SourceItem> appActions; ///< The menu's items: they all run in the app.
     std::string appActionType;
     std::map<std::string, std::string> appActionArgs;

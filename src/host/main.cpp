@@ -57,6 +57,7 @@
 #include <QThread>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QPointer>
 #include <QTimer>
 #include <QMenu>
 #include <QQmlComponent>
@@ -150,6 +151,8 @@ class ContextPieHost : public QObject, protected QDBusContext
     Q_PROPERTY(QString SearchChip READ searchChip) ///< The search's target chip (rule 2.48; tests).
     Q_PROPERTY(bool SurfaceClosing READ surfaceClosing) ///< Up only for the close motion (tests).
     Q_PROPERTY(QString SurfaceTitle READ surfaceTitle) ///< The open pie's window title (tests; audit F-19).
+    Q_PROPERTY(int SwappingOut READ swappingOut) ///< Surfaces of pies folding away for a newer one in their place (tests; audit F-04).
+    Q_PROPERTY(bool SwappedIn READ swappedIn) ///< The open pie took another's place without a bloom (tests).
     Q_PROPERTY(bool ListForm READ listForm) ///< The open menu shows as the themed classic list (rule 2.41; tests).
     Q_PROPERTY(double MotionScale READ motionScale) ///< The open pie's animation speed (AnimationSpeed; tests).
     /// The open pie has the keyboard: its surface is active and the pie's
@@ -343,7 +346,44 @@ public:
     {
         if (surface == m_window && m_folding) {
             destroySurface();
+        } else if (m_leaving.removeOne(surface)) {
+            // A pie that gave way to another (swapOut) has folded.
+            auto *window = qobject_cast<QQuickWindow *>(surface);
+            if (window) {
+                window->hide();
+                window->deleteLater();
+            }
         }
+    }
+    /// A pie still open gives way to the one about to open in its place:
+    /// its app hears "closed" as for any dismissal, it folds its slices into
+    /// the hub (CloseReason Swap, 90 ms) with no more input, and its surface
+    /// goes once the fold has played, while the new pie opens over it with
+    /// no bloom (motion studies, "Home and context swap in place"; audit
+    /// F-04). False when there is no open pie to swap, or the engine has no
+    /// swapOut (an older one): the caller closes it at once as before.
+    bool swapOutSurface()
+    {
+        QObject *pie = pieController();
+        if (!m_window || m_folding || !pie || !pie->property("open").toBool() || pie->metaObject()->indexOfMethod("swapOut()") < 0) {
+            return false;
+        }
+        settleClosed();
+        LayerShellQt::Window::get(m_window)->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityNone);
+        m_window->setFlag(Qt::WindowTransparentForInput, true);
+        m_leaving.append(m_window);
+        QQuickWindow *leaving = m_window;
+        m_window = nullptr; // pieClosed from it changes nothing now
+        QMetaObject::invokeMethod(pie, "swapOut");
+        // A look that plays no fold still says so (closeFinished); should it
+        // never come, the surface goes after the longest close a look may take.
+        QTimer::singleShot(2500, this, [this, guard = QPointer<QQuickWindow>(leaving)] {
+            if (guard && m_leaving.removeOne(guard.data())) {
+                guard->hide();
+                guard->deleteLater();
+            }
+        });
+        return true;
     }
     /// Puts the open surface away and releases its keyboard (the layer
     /// surface's exclusive keyboard goes with it). Never reopens anything.
@@ -820,9 +860,13 @@ public Q_SLOTS:
     {
         const QVariantMap l = newestLevel();
         const QVariantList slices = l.value(u"slices"_s).toList();
+        // "id:<id>" finds a slice by its id, so tests need not spell labels
+        // (ellipses, wording; audit F-20); anything else is a label.
+        const bool byId = label.startsWith(u"id:"_s);
+        const QString wanted = byId ? label.mid(3) : label;
         for (int i = 0; i < slices.size(); ++i) {
             const QVariantMap sl = slices.at(i).toMap();
-            if (sl.value(u"back"_s).toBool() || sl.value(u"label"_s).toString() != label) {
+            if (sl.value(u"back"_s).toBool() || sl.value(byId ? u"id"_s : u"label"_s).toString() != wanted) {
                 continue;
             }
             const double x = l.value(u"x"_s).toDouble(), y = l.value(u"y"_s).toDouble();
@@ -1066,6 +1110,7 @@ private:
                     "callDBus(\"org.ticktock.ContextPies\", \"/ContextPies\", \"org.ticktock.ContextPies\", \"PlaceIs\",\n"
                     "         String(workspace.cursorPos.x), String(workspace.cursorPos.y), wx, wy);\n");
         }
+        f.close(); // written out before KWin reads it (audit F-17)
         unloadPointerScript();
         QDBusMessage load = QDBusMessage::createMethodCall(u"org.kde.KWin"_s, u"/Scripting"_s, u"org.kde.kwin.Scripting"_s, u"loadScript"_s);
         load << script << pointerScriptName;
@@ -1112,7 +1157,11 @@ private:
         }
         m_listForm = p.list;
         m_listHeld = p.held;
+        // The menu the Context slice asked for opens in the home pie's place,
+        // which folded into its hub as it handed over (audit F-04).
+        m_swapInNext = m_context && p.pid != 0 && p.pid == m_context->pid;
         const bool ok = openMenu(p.menu, p.options, p.service, p.path, at.x(), at.y());
+        m_swapInNext = false;
         m_content.reset();
         m_listForm = false;
         m_listHeld = false;
@@ -1171,6 +1220,8 @@ private:
     }
 
     bool m_folding = false; ///< The pie has closed; its close motion is playing.
+    QList<QObject *> m_leaving; ///< Surfaces of pies that gave way to another, folding (swapOut).
+    bool m_swapInNext = false; ///< The pie about to open takes the home pie's place (the Context slice).
     std::optional<Last> m_last;
     std::optional<std::pair<QString, QString>> m_held; ///< An app menu not yet told "closed".
     bool m_goingHome = false;
@@ -1409,8 +1460,12 @@ public:
             list = true;
         }
         // A pie still open gives way to this one: its app hears "closed" as
-        // for any dismissal, so a QMenu::exec() waiting on it returns.
-        closeSurface();
+        // for any dismissal, so a QMenu::exec() waiting on it returns. It
+        // folds into its hub while this one opens in its place (audit F-04).
+        const bool swapped = !list && swapOutSurface();
+        if (!swapped) {
+            closeSurface();
+        }
         releaseHeld(); // a new pie: no way back to the one before
         m_last.reset();
         m_document = document;
@@ -1456,6 +1511,12 @@ public:
         m_window->show();
 
         QObject *pie = m_window->property("contextPie").value<QObject *>();
+        // In another pie's place (one this host swapped out, or the home pie
+        // that handed over to the Context slice): no bloom, the slices unfold
+        // from the hub (pie engine's swapIn, for this one summon).
+        if (QObject *controller = pieController(); controller && (swapped || m_swapInNext)) {
+            controller->setProperty("swapIn", true);
+        }
         const ticktock::contextpies::PieOpenResult opened = list ? ticktock::contextpies::openContextList(pie, m_document, x, y, zoomKey, held)
                                                                  : ticktock::contextpies::openContextPie(pie, m_document, x, y, zoomKey, ring);
         bool ok = opened.opened;
@@ -1600,6 +1661,15 @@ private:
     bool surfaceClosing() const
     {
         return m_folding;
+    }
+    int swappingOut() const
+    {
+        return int(m_leaving.size());
+    }
+    bool swappedIn() const
+    {
+        QObject *pie = pieController();
+        return pie && pie->property("swappedIn").toBool();
     }
     bool searchActive() const
     {
@@ -1774,6 +1844,16 @@ private:
         w.title = state.value(u"title"_s).toString().toStdString();
         w.app = state.value(u"app"_s).toString().toStdString();
         w.appId = state.value(u"appId"_s).toString().toStdString();
+        // The hub's metadata line names the app as people know it ("Konsole"),
+        // as the windows overview does, not by its window class
+        // ("org.kde.konsole"; live walk LW-41).
+        if (!w.appId.empty()) {
+            if (const KService::Ptr service = KService::serviceByDesktopName(QString::fromStdString(std::string(desktopIdStem(w.appId))))) {
+                if (!service->name().isEmpty()) {
+                    w.app = service->name().toStdString();
+                }
+            }
+        }
         w.maximized = state.value(u"maximized"_s).toBool();
         w.canMaximize = state.value(u"canMaximize"_s, true).toBool();
         w.keepOnTop = state.value(u"keepOnTop"_s).toBool();

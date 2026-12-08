@@ -254,7 +254,7 @@ The window pie and the fixed category slices name the artbook's icons (`tt-<key>
 
 ## The close motion (tick-tock-pie-engine#57): branch `m5-close-motion`
 
-The host settles a close at once (the app's "closed", state) and keeps the surface, with no input, until `PieView.closeFinished`; a new pie replaces it right away. e2e `menu` (`fold-*`).
+The host settles a close at once (the app's "closed", state) and keeps the surface, with no input, until `PieView.closeFinished`. A new pie opening over an open one takes its place: the old one closes with the engine's `swapOut()` (its slices fold into the hub, 90 ms) on its own surface, and the new one opens with `swapIn`, without a bloom (audit F-04, #96). e2e `menu` (`fold-*`, `swap-*`).
 
 ## Remembered zoom keys (tick-tock-pie-engine#10): branch `m5-zoom-keys`
 

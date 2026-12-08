@@ -229,6 +229,7 @@ SourceMenu dbusMenuSource(const DBusMenuNode &root, const QString &service, cons
         m.selection.push_back(s(name));
     }
     m.selectionCount = std::size_t(std::max(0, root.properties.value(u"x-ticktock-selection-count"_s).toInt()));
+    m.link = s(root.properties.value(u"x-ticktock-link"_s).toString());
     for (const DBusMenuNode &child : root.children) {
         m.items.push_back(dbusItem(child));
     }
