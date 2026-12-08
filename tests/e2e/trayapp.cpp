@@ -448,9 +448,25 @@ ApplicationWindow {
         MenuItem { text: "Quit"; icon.name: "application-exit"; onTriggered: console.log("tt: chose quit") }
         onClosed: console.log("tt: closed")
     }
+    // Drawn in the window (Popup.Item, the default), as Kirigami's and
+    // Plasma's text field menus are: the bridge opens it as a pie too.
+    Menu {
+        id: itemMenu
+        MenuItem { text: "Paste"; icon.name: "edit-paste"; onTriggered: console.log("tt: chose paste") }
+        MenuItem { text: "Select All"; onTriggered: console.log("tt: chose select-all") }
+        onClosed: console.log("tt: item menu closed")
+    }
     TapHandler {
         acceptedButtons: Qt.RightButton
-        onTapped: { console.log("tt: menu"); menu.popup() }
+        onTapped: (eventPoint) => {
+            if (eventPoint.position.y >= 300) {
+                console.log("tt: item menu")
+                itemMenu.popup()
+            } else {
+                console.log("tt: menu")
+                menu.popup()
+            }
+        }
     }
     Component.onCompleted: console.log("tt: ready")
 }

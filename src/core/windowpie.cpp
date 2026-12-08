@@ -104,7 +104,7 @@ Slice windowPie(const WindowState &w)
         leaf("new-desktop", "New desktop", "list-add", windowactions::ToNewDesktop, with(w), canMove && w.canCreateDesktop),
         leaf("ungroup", "Ungroup", "tt-ungroup", windowactions::Ungroup, with(w), w.grouped),
         leaf("group-with", "Group with\xe2\x80\xa6", "object-group", windowactions::GroupWith, with(w), w.canGroup),
-        leaf("previous-desktop", "Previous desktop", "go-previous", windowactions::ToDesktop, with(w, {{"desktop", previous ? previous->id : std::string()}}), canMove && previous),
+        leaf("previous-desktop", "Previous desktop", "tt-prevdesk", windowactions::ToDesktop, with(w, {{"desktop", previous ? previous->id : std::string()}}), canMove && previous),
         choose,
     };
 

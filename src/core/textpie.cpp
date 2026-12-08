@@ -35,28 +35,6 @@ constexpr std::array<CategoryInfo, categoryCount> categories{{
     {"more", "More", "view-more-symbolic"},
 }};
 
-/// The selected text as the hub's name: one line, at most 40 characters
-/// (UTF-8 aware), with an ellipsis when cut. PLACEHOLDER length.
-std::string hubText(const std::string &text)
-{
-    std::string line;
-    for (const char ch : text) {
-        line += (ch == '\n' || ch == '\r' || ch == '\t') ? ' ' : ch;
-    }
-    constexpr std::size_t maxChars = 40;
-    std::size_t chars = 0, cut = line.size();
-    for (std::size_t i = 0; i < line.size(); ++i) {
-        if ((static_cast<unsigned char>(line[i]) & 0xC0) != 0x80) {
-            if (chars == maxChars) {
-                cut = i;
-                break;
-            }
-            ++chars;
-        }
-    }
-    return cut < line.size() ? line.substr(0, cut) + "\xe2\x80\xa6" : line;
-}
-
 bool isSelectAll(const SourceItem &item)
 {
     const std::string name = lower(item.name);

@@ -185,6 +185,21 @@ menu)
     sleep 2.5
     check fold-surface-gone "boolean false" "$(prop SurfaceClosing)"
     write_notify Animation AllEffects --delete
+    # One pie opening over another takes its place (audit F-04): the first
+    # folds away on its own surface (SwappingOut), the new one opens with no
+    # bloom (SwappedIn), and the folded surface goes.
+    sleep 0.5
+    ask ShowMenu "string:$tray" "string:$menu" string:ticktock-test-tray "string:Test element" string:element "int32:$X" "int32:$Y" >/dev/null
+    check first-not-swapped-in "boolean false" "$(prop SwappedIn)"
+    ask ShowMenu "string:$tray" "string:$menu" string:ticktock-test-tray "string:Other element" string:element "int32:$X" "int32:$Y" >/dev/null
+    check swap-old-folds "int32 1" "$(prop SwappingOut)"
+    check swap-new-open "boolean true" "$(prop PieOpen)"
+    check swap-new-swapped-in "boolean true" "$(prop SwappedIn)"
+    checkmatch swap-new-is-the-other "Other element*" "$(prop Hub)"
+    i=0; while [ "$i" -lt 40 ] && [ "$(prop SwappingOut)" != "int32 0" ]; do sleep 0.1; i=$((i + 1)); done
+    check swap-old-gone "int32 0" "$(prop SwappingOut)"
+    ask Dismiss >/dev/null
+    sleep 0.5
     # Two menus asked at the pointer at once (x, y = -1, as the Qt bridge
     # asks): the second opens, and the first caller hears false at once
     # instead of waiting out its timeout (audit F-07).
@@ -299,6 +314,19 @@ quickbridge)
     check quick-plain-click-a-pie "boolean false" "$(prop ListForm)"
     check quick-plain-click-opens "boolean true" "$(prop PieOpen)"
     ask Dismiss >/dev/null
+    # A menu drawn in the window (Popup.Item, Kirigami's and Plasma's text
+    # field menus): the bridge opens it again as a native menu, so a pie
+    # (live walk LW-75). Choosing runs its item; the menu closes.
+    ask Dismiss >/dev/null; sleep 0.8
+    "$TT_FAKE" move "$px" $((qy + 350)) sleep 200 click right sleep 1500
+    check item-menu-asked "item menu" "$(grep -x 'item menu' "$h/quick.log" | tail -n 1)"
+    check item-menu-opens "boolean true" "$(prop PieOpen)"
+    checkmatch item-menu-slices "*action:paste*" "$(prop SliceIds)"
+    click Paste
+    waitfor "$h/quick.log" "chose paste"
+    check item-menu-chose "chose paste" "$(grep 'chose paste' "$h/quick.log" | tail -n 1)"
+    waitfor "$h/quick.log" "item menu closed"
+    check item-menu-closed "item menu closed" "$(grep -x 'item menu closed' "$h/quick.log" | tail -n 1)"
     ;;
 qtbridge)
     start_host
@@ -443,10 +471,20 @@ qtbridge)
     check link-pie-opens "boolean true" "$(prop PieOpen)"
     check link-pie-categories "Open|Share|Save|More|Copy" "$(prop Slices)"
     check link-pie-zoom-key link "$(prop ZoomKey)"
+    # The hub names the link under the pointer (live walk LW-63).
+    checkmatch link-hub-names-the-link '*"id":"link","label":"ticktock.invalid","description":"*' "$(prop MenuDocument)"
     click Copy
     info "link copy level: $(prop Slices)"
     click "Copy Link Location"
     checkmatch link-pie-copy-ran "dbusmenu.event *link*" "$(prop LastAction)"
+    ask Dismiss >/dev/null
+    sleep 0.8
+    # Plain text in the same browser (below the link): its menu carries
+    # Copy Link Location disabled, so the text pie opens, not the link pie
+    # (live walk LW-73).
+    "$TT_FAKE" move $((qx + 450)) $((qy + 345)) sleep 200 click right sleep 1500
+    check plain-text-opens "boolean true" "$(prop PieOpen)"
+    check plain-text-not-the-link-pie text "$(prop ZoomKey)"
     ask Dismiss >/dev/null
     sleep 0.8
     # The settings (ticktockrc [ContextMenus], decision 45/18): this app in
@@ -723,6 +761,9 @@ files)
     check zoom-key file "$(prop ZoomKey)"
     # Eight categories in fixed places (maintainer decision; PLACEHOLDER layout).
     check categories "Open|Share|Organize|Mark|Remove|Info|Edit|More" "$(prop Slices)"
+    # A slice found by its id as well as by its label (audit F-20).
+    check slice-point-by-id "$(ask SlicePoint string:Organize)" "$(ask SlicePoint string:id:organize)"
+    check edit-wears-its-own-icon yes "$(prop MenuDocument | grep -o '"id":"edit","label":"Edit","icon":"[^"]*"' | grep -q tt-copy && echo no || echo yes)"
     first=$(prop SliceAngles)
     info "first: $first"
     ask Snapshot "string:$h/files.png" >/dev/null
@@ -996,6 +1037,16 @@ ungroup)
     trigger "{tt-other}"
     checkmatch ungrouped-ungroup-dim '*"enabled"' "$(ungroupSlice)"
     ask Dismiss >/dev/null
+    # The hub names the app as people know it, from its desktop entry, not
+    # by its window class (live walk LW-41).
+    mkdir -p "$XDG_DATA_HOME/applications"
+    printf '[Desktop Entry]\nType=Application\nName=TT Editor\nExec=true\n' >"$XDG_DATA_HOME/applications/org.example.tteditor.desktop"
+    kbuildsycoca6 --noincremental >>"$h/app.log" 2>&1
+    gdbus call --session --dest org.ticktock.WindowPie --object-path /WindowPie --method org.ticktock.WindowPie.ContextTrigger \
+        "{tt-named}" mouse "$X" "$Y" "{'title': <'notes.txt'>, 'app': <'org.example.tteditor'>, 'appId': <'org.example.tteditor'>}" >/dev/null 2>&1
+    waitprop PieOpen "boolean true" 30
+    checkmatch hub-names-the-app '*"id":"window","label":"notes.txt","description":"TT Editor"*' "$(prop MenuDocument)"
+    ask Dismiss >/dev/null
     ;;
 dialog)
     # A file in KDE's file dialog (atlas pp. 65, 66: "in a file manager, a
@@ -1140,6 +1191,8 @@ context)
     check mouse-pie-open "boolean true" "$(prop PieOpen)"
     checkmatch mouse-the-apps-menu "*action:file-open*" "$(prop SliceIds)"
     check mouse-at-the-point "$px,$py" "$(prop PieCenter)"
+    # In the home pie's place (it folded into its hub as it handed over): no bloom (audit F-04).
+    check mouse-swapped-in "boolean true" "$(prop SwappedIn)"
     # The hub leads home (SummonFromContext, with the target's name); the
     # stand-in takes over as the active pie. The app is not told "closed",
     # so ReopenLast brings the same pie back and its action still runs.

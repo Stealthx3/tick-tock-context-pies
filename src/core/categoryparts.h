@@ -21,6 +21,10 @@ namespace ticktock::contextpies::detail
 std::string lower(std::string s);
 /// `text` contains one of `words` (lower case).
 bool hasWord(const std::string &text, std::initializer_list<const char *> words);
+
+/// Text as a hub's name: one line, at most 40 characters (UTF-8 aware), with
+/// an ellipsis when cut. PLACEHOLDER length.
+std::string hubText(const std::string &text);
 /// The app's own action as a slice, with an id from its name or label
 /// (docs/translation.md) and the source's action type and arguments, with
 /// "action" (the key) and "ref" added; a submenu keeps its items.
