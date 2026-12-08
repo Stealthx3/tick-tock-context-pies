@@ -143,6 +143,17 @@ struct TranslateOptions {
     bool appOrder = false;
     /// Where positions are remembered across uses; null: this opening only.
     SlotMemory *memory = nullptr;
+    /// When a remembered slice that the menu no longer shows is forgotten
+    /// (its slot freed). Rule 2.30 keeps every slice, so the default is
+    /// never (maintainer decision on audit F-09, 2026-12-08); the settings
+    /// ([ContextMenus] ForgetSlices) can turn it on.
+    struct Forgetting {
+        enum Mode { Never, AfterOpenings, AfterDays };
+        Mode mode = Never;
+        int openings = 20; ///< AfterOpenings: missing this many openings in a row.
+        int days = 30; ///< AfterDays: not in the menu for this many days.
+        long long today = 0; ///< Days since 1970-01-01 (UTC), from the host.
+    } forgetting;
 };
 
 /// Removes a mnemonic marker: `marker` once removes it, twice is a literal

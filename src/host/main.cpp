@@ -1437,6 +1437,18 @@ private:
             }
             return openDocument(arrangedDocument(textPie(*text), zoomkeys::Text), x, y, QLatin1String(zoomkeys::Text), ring);
         }
+        // Forgetting slices gone for long, only when the settings ask (audit F-09).
+        {
+            ContextMenuSettings *settings = ContextMenuSettings::self();
+            settings->load();
+            using F = TranslateOptions::Forgetting;
+            options.forgetting.mode = settings->forgetSlices() == ContextMenuSettings::EnumForgetSlices::afterOpenings ? F::AfterOpenings
+                : settings->forgetSlices() == ContextMenuSettings::EnumForgetSlices::afterDays                       ? F::AfterDays
+                                                                                                                     : F::Never;
+            options.forgetting.openings = settings->forgetAfterOpenings();
+            options.forgetting.days = settings->forgetAfterDays();
+            options.forgetting.today = QDateTime::currentSecsSinceEpoch() / 86400;
+        }
         // Slot memory (rule 2.30), shared with other processes under a lock.
         QString document;
         const bool remembered = updateSlotMemory(memoryPath(), [&](SlotMemory &memory) {

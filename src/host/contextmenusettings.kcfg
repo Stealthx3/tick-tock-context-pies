@@ -24,5 +24,29 @@ classic list system-wide" (rules 2.41 to 2.43) write these keys.
     <entry name="ListApps" type="StringList">
       <label>Desktop file ids of the apps whose menus open as the themed classic list.</label>
     </entry>
+    <!-- Slot memory (rule 2.30; maintainer decision on audit F-09): a slice
+         an app's menu no longer shows stays dimmed in its slot for good,
+         unless forgetting is turned on here. -->
+    <entry name="ForgetSlices" type="Enum">
+      <label>When a remembered slice the menu no longer shows is forgotten, freeing its slot.</label>
+      <choices>
+        <choice name="never"/>
+        <choice name="afterOpenings"/>
+        <choice name="afterDays"/>
+      </choices>
+      <default>never</default>
+    </entry>
+    <entry name="ForgetAfterOpenings" type="Int">
+      <label>With ForgetSlices=afterOpenings: openings in a row a slice may be missing before it is forgotten.</label>
+      <default>20</default>
+      <min>1</min>
+      <max>1000</max>
+    </entry>
+    <entry name="ForgetAfterDays" type="Int">
+      <label>With ForgetSlices=afterDays: days a slice may be missing before it is forgotten.</label>
+      <default>30</default>
+      <min>1</min>
+      <max>3650</max>
+    </entry>
   </group>
 </kcfg>

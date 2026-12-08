@@ -90,7 +90,8 @@ std::string SlotMemory::save() const
     for (const auto &[key, slices] : m_levels) {
         out += '[' + escape(key) + "]\n";
         for (const auto &s : slices) {
-            out += escape(s.id) + '\t' + escape(s.label) + '\t' + escape(s.icon) + '\t' + std::to_string(s.role) + '\t' + std::to_string(s.priority) + '\n';
+            out += escape(s.id) + '\t' + escape(s.label) + '\t' + escape(s.icon) + '\t' + std::to_string(s.role) + '\t' + std::to_string(s.priority) + '\t'
+                + std::to_string(s.missed) + '\t' + std::to_string(s.lastSeenDay) + '\n';
         }
     }
     return out;
@@ -117,7 +118,9 @@ bool SlotMemory::load(const std::string &text)
             continue;
         }
         const auto f = splitTabs(line);
-        if (!inLevel || f.size() != 5) {
+        // Five fields, or seven with how long it has been missing (version 1
+        // files from before forgetting have five).
+        if (!inLevel || (f.size() != 5 && f.size() != 7)) {
             return false;
         }
         RememberedSlice s;
@@ -126,6 +129,12 @@ bool SlotMemory::load(const std::string &text)
         s.icon = unescape(f[2]);
         if (!number(f[3], s.role) || !number(f[4], s.priority)) {
             return false;
+        }
+        if (f.size() == 7) {
+            const auto [end, error] = std::from_chars(f[6].data(), f[6].data() + f[6].size(), s.lastSeenDay);
+            if (!number(f[5], s.missed) || error != std::errc() || end != f[6].data() + f[6].size()) {
+                return false;
+            }
         }
         levels[key].push_back(std::move(s));
     }

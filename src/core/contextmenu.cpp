@@ -262,13 +262,36 @@ std::vector<Entry> withMemory(std::vector<Entry> current, const TranslateOptions
             knownIds.insert(e.slice.id);
         }
     }
-    // Refresh what is remembered of the slices present now.
+    // Refresh what is remembered of the slices present now, and count the
+    // openings the others have been missing.
+    const auto &f = o.forgetting;
     for (auto &r : known) {
+        bool present = false;
         for (const Entry &e : current) {
             if (e.slice.id == r.id) {
-                r = {e.slice.id, e.slice.label, e.slice.icon, int(e.role), int(e.priority)};
+                r = {e.slice.id, e.slice.label, e.slice.icon, int(e.role), int(e.priority), 0, f.today};
+                present = true;
             }
         }
+        if (!present) {
+            ++r.missed;
+            if (r.lastSeenDay == 0) {
+                r.lastSeenDay = f.today; // not known (an older file): count from now
+            }
+        }
+    }
+    // Forgetting, only when the settings ask for it (audit F-09): a slice
+    // gone long enough frees its slot, and the level is laid out again.
+    if (f.mode != TranslateOptions::Forgetting::Never) {
+        known.erase(std::remove_if(known.begin(), known.end(),
+                                   [&](const RememberedSlice &r) {
+                                       if (r.missed == 0) {
+                                           return false;
+                                       }
+                                       return f.mode == TranslateOptions::Forgetting::AfterOpenings ? r.missed >= std::max(1, f.openings)
+                                                                                                    : f.today - r.lastSeenDay >= std::max(1, f.days);
+                                   }),
+                    known.end());
     }
     o.memory->setLevel(key, known);
 

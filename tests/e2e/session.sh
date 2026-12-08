@@ -155,6 +155,16 @@ tray)
     waitfor "$h/tray.log" settings
     check settings-reached-the-app "settings" "$(grep -x settings "$h/tray.log")"
     checkmatch memory-saved "*ticktock-test-tray|tray|*" "$(cat "$XDG_STATE_HOME/tick-tock/context-pie-slots" 2>/dev/null | tr '\n' ' ')"
+    # Forgetting on (ticktockrc [ContextMenus] ForgetSlices, audit F-09):
+    # Mute, missing again, is forgotten after one opening; off, it stays.
+    ask Dismiss >/dev/null; sleep 0.5
+    kwriteconfig6 --file ticktockrc --group ContextMenus --key ForgetSlices afterOpenings
+    kwriteconfig6 --file ticktockrc --group ContextMenus --key ForgetAfterOpenings 1
+    ask ShowTrayMenu "string:$tray" string:/StatusNotifierItem "int32:$X" "int32:$Y" >/dev/null
+    check forgotten-when-asked "" "$(prop SliceIds | tr '|' '\n' | grep -x action:mute)"
+    ask Dismiss >/dev/null; sleep 0.5
+    kwriteconfig6 --file ticktockrc --group ContextMenus --key ForgetSlices --delete
+    kwriteconfig6 --file ticktockrc --group ContextMenus --key ForgetAfterOpenings --delete
     ;;
 menu)
     start_host
