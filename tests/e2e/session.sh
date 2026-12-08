@@ -1124,6 +1124,26 @@ app)
     click "Widget actions"
     waitfor "$h/table.log" "widgetpie tt-app.desktop"
     check widget-pie-asked "widgetpie tt-app.desktop" "$(grep widgetpie "$h/table.log")"
+    # Esc at the top of an app pie: back to the home pie's search it may have
+    # come from (org.ticktock.Home ReturnToSearch, home-search#80; live walk
+    # LW-56). Not for another kind of pie, nor for a choice.
+    ask Dismiss >/dev/null; sleep 0.5
+    : >"$h/home.log"
+    "$TT_TRAYAPP" "$h/home.log" home >>"$h/app.log" 2>&1 &
+    homePid=$!
+    waitfor "$h/home.log" ready
+    ask ShowAppActions string:tt-app "int32:$X" "int32:$Y" >/dev/null
+    waitprop KeyboardReady "boolean true"
+    "$TT_FAKE" key 1
+    waitfor "$h/home.log" "return to search"
+    check esc-returns-to-search "return to search" "$(grep -x 'return to search' "$h/home.log")"
+    : >"$h/home.log"
+    ask ShowAppActions string:tt-app "int32:$X" "int32:$Y" >/dev/null
+    click Open
+    click Open
+    sleep 1
+    check a-choice-does-not-return 0 "$(grep -c 'return to search' "$h/home.log")"
+    kill "$homePid"
     ;;
 context)
     # The Context slice (rule 1.5): ShowContextAt opens the context pie of

@@ -23,7 +23,7 @@ Window {
         anchors.fill: parent
         onActivated: (path, actionType, args) => win.host.run(path, actionType, args, false, false)
         onToggled: (path, checked, actionType, args) => win.host.run(path, actionType, args, true, checked)
-        onClosed: win.host.pieClosed(win)
+        onClosed: reason => win.host.pieClosed(win, reason)
         onCloseFinished: win.host.pieFolded(win)
         onHomeRequested: (x, y) => win.host.goHome(x, y)
     }

@@ -367,6 +367,16 @@ public Q_SLOTS:
         }
         return true;
     }
+    /// home-search#80: the app pie opened from a search row closed with Esc;
+    /// logs "return to search".
+    bool ReturnToSearch()
+    {
+        QFile f(m_log);
+        if (f.open(QIODevice::Append)) {
+            f.write("return to search\n");
+        }
+        return true;
+    }
 
 private:
     QString m_log;
