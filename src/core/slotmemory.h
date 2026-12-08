@@ -23,6 +23,11 @@ struct RememberedSlice {
     std::string icon;
     int role = 0; ///< Role, as its number.
     int priority = 1; ///< Priority, as its number.
+    /// Openings in a row it was not in the menu (0: it was there last time).
+    int missed = 0;
+    /// The day (days since 1970-01-01, UTC) it was last in the menu; 0 when
+    /// not known (a file written before this field).
+    long long lastSeenDay = 0;
 
     bool operator==(const RememberedSlice &) const = default;
 };

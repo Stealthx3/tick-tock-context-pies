@@ -309,6 +309,87 @@ void classicList()
     CHECK(ids(translate(m, o)) != ids(list));
 }
 
+// Forgetting (audit F-09): by default a slice gone from the menu stays
+// dimmed in its slot for good (rule 2.30); with forgetting on, after N
+// openings in a row, or N days, missing, it is forgotten and its slot freed.
+void forgetting()
+{
+    SourceMenu full;
+    full.actionType = "test";
+    full.items = {item("Open"), item("Device A"), item("Settings")};
+    SourceMenu without = full;
+    without.items.erase(without.items.begin() + 1); // Device A gone
+
+    const auto run = [&](TranslateOptions::Forgetting f, int openings, long long dayStep) {
+        SlotMemory memory;
+        TranslateOptions o;
+        o.app = "org.example.connect";
+        o.targetKind = "tray";
+        o.memory = &memory;
+        o.forgetting = f;
+        o.forgetting.today = 20000;
+        translate(full, o);
+        Slice last;
+        for (int i = 0; i < openings; ++i) {
+            o.forgetting.today += dayStep;
+            last = translate(without, o);
+        }
+        return std::make_pair(last, memory);
+    };
+    using F = TranslateOptions::Forgetting;
+    // Never (the default): still there, dimmed, after 100 openings over 100 days.
+    {
+        const auto [pie, memory] = run(F{}, 100, 1);
+        const Slice *a = find(pie, "action:device-a");
+        CHECK(a && !a->enabled && pie.items.size() == 3);
+    }
+    // After 3 openings: there, dimmed, after 2; gone after 3.
+    {
+        F f;
+        f.mode = F::AfterOpenings;
+        f.openings = 3;
+        CHECK(find(run(f, 2, 0).first, "action:device-a"));
+        const auto [pie, memory] = run(f, 3, 0);
+        CHECK(!find(pie, "action:device-a") && pie.items.size() == 2);
+        CHECK(memory.level("org.example.connect|tray|").size() == 2);
+    }
+    // After 7 days: there after 6 days of openings, gone after 7.
+    {
+        F f;
+        f.mode = F::AfterDays;
+        f.days = 7;
+        CHECK(find(run(f, 6, 1).first, "action:device-a"));
+        CHECK(!find(run(f, 7, 1).first, "action:device-a"));
+    }
+    // A slice that comes back starts counting again.
+    {
+        SlotMemory memory;
+        TranslateOptions o;
+        o.app = "org.example.connect";
+        o.targetKind = "tray";
+        o.memory = &memory;
+        o.forgetting.mode = F::AfterOpenings;
+        o.forgetting.openings = 2;
+        translate(full, o);
+        translate(without, o);
+        translate(full, o); // back
+        translate(without, o);
+        CHECK(find(translate(full, o), "action:device-a")); // never two in a row
+    }
+    // The counts survive saving; a file from before them (five fields) still reads.
+    {
+        F f;
+        f.mode = F::AfterOpenings;
+        f.openings = 5;
+        const auto [pie, memory] = run(f, 2, 1);
+        SlotMemory reloaded;
+        CHECK(reloaded.load(memory.save()) && reloaded == memory);
+        SlotMemory old;
+        CHECK(old.load("ticktock-context-pie-slots 1\n[app|tray|]\naction:open\tOpen\t\t0\t1\n"));
+        CHECK(old.level("app|tray|").size() == 1 && old.level("app|tray|")[0].missed == 0);
+    }
+}
+
 int main()
 {
     {
@@ -335,6 +416,7 @@ int main()
     unlabelledItems();
     menuBar();
     classicList();
+    forgetting();
     if (failures) {
         std::fprintf(stderr, "%d check(s) failed\n", failures);
         return 1;
