@@ -71,6 +71,14 @@ public:
     }
     QPlatformMenuBar *createPlatformMenuBar() const override
     {
+        // With the bridge, Qt apps keep their menu bar in the window; the
+        // menu-bar pie gets it from the bridge (ContextService::
+        // ExportMenuBar), not from the global menu's registrar, which then
+        // only serves apps that are not Qt (maintainer decision on live walk
+        // LW-72).
+        if (m_bridge) {
+            return nullptr;
+        }
         return m_base ? m_base->createPlatformMenuBar() : QPlatformTheme::createPlatformMenuBar();
     }
     void showPlatformMenuBar() override
