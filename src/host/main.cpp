@@ -150,6 +150,7 @@ class ContextPieHost : public QObject, protected QDBusContext
     Q_PROPERTY(bool SearchActive READ searchActive) ///< The search overlay is in the pie's place (rule 2.44; tests).
     Q_PROPERTY(QString SearchChip READ searchChip) ///< The search's target chip (rule 2.48; tests).
     Q_PROPERTY(bool SurfaceClosing READ surfaceClosing) ///< Up only for the close motion (tests).
+    Q_PROPERTY(QString SurfaceTitle READ surfaceTitle) ///< The open pie's window title (tests; audit F-19).
     Q_PROPERTY(int SwappingOut READ swappingOut) ///< Surfaces of pies folding away for a newer one in their place (tests; audit F-04).
     Q_PROPERTY(bool SwappedIn READ swappedIn) ///< The open pie took another's place without a bloom (tests).
     Q_PROPERTY(bool ListForm READ listForm) ///< The open menu shows as the themed classic list (rule 2.41; tests).
@@ -1511,6 +1512,10 @@ public:
         }
         m_window->setScreen(screen);
         m_window->setGeometry(screen->geometry());
+        // What a screen reader names the overlay on focus: the target and
+        // what this is (PLACEHOLDER wording; audit F-19).
+        const QString target = targetLabel();
+        m_window->setTitle(target.isEmpty() ? u"Context pie"_s : target + u" – context pie"_s);
         auto *layer = LayerShellQt::Window::get(m_window);
         layer->setLayer(LayerShellQt::Window::LayerOverlay);
         layer->setAnchors(LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorTop | LayerShellQt::Window::AnchorBottom | LayerShellQt::Window::AnchorLeft
@@ -1688,6 +1693,10 @@ private:
     QString searchChip() const
     {
         return m_window ? m_window->property("searchChip").toString() : QString();
+    }
+    QString surfaceTitle() const
+    {
+        return m_window ? m_window->title() : QString();
     }
     QString menuDocument() const
     {
