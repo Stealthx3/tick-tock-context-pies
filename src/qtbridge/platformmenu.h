@@ -20,6 +20,7 @@
 #include "menubridge.h"
 
 #include <QIcon>
+#include <functional>
 #include <QKeySequence>
 #include <QList>
 #include <QPointer>
@@ -234,8 +235,20 @@ public Q_SLOTS:
 
 Q_SIGNALS:
     Q_SCRIPTABLE void LayoutUpdated(uint revision, int parent);
-    void chosen(ticktock::qtbridge::PlatformMenuItem *item);
-    void dismissed();
+
+public:
+    /// What the host did, for the PlatformMenu that exported this: plain
+    /// callbacks, not signals, since D-Bus relays an exported object's
+    /// signals and logged "Cannot relay signal … Pointers are not supported"
+    /// at each choice (the kind of noise live walk LW-31 found).
+    std::function<void(PlatformMenuItem *item)> onChosen;
+    std::function<void()> onDismissed;
+    void dismissed()
+    {
+        if (onDismissed) {
+            onDismissed();
+        }
+    }
 
 private:
     LayoutItem layoutOf(PlatformMenu *menu, int id, int depth);

@@ -327,6 +327,9 @@ quickbridge)
     check item-menu-chose "chose paste" "$(grep 'chose paste' "$h/quick.log" | tail -n 1)"
     waitfor "$h/quick.log" "item menu closed"
     check item-menu-closed "item menu closed" "$(grep -x 'item menu closed' "$h/quick.log" | tail -n 1)"
+    # Choosing logs no D-Bus relay warning (signals with pointer arguments
+    # on the exported menu; the kind of noise live walk LW-31 found).
+    check no-relay-warning 0 "$(grep -c 'Cannot relay signal' "$h/app.log")"
     ;;
 qtbridge)
     start_host
