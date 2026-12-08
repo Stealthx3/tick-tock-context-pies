@@ -2,6 +2,11 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "contextservice.h"
+#include "menubridge.h"
+#include <QTimer>
+#include <QMenu>
+#include <QMenuBar>
+#include <QMainWindow>
 
 #include <QApplication>
 #include <QContextMenuEvent>
@@ -81,6 +86,62 @@ bool ContextService::ShowContextMenu(const QString &caption, int x, int y, const
                                 new QContextMenuEvent(keyboard ? QContextMenuEvent::Keyboard : QContextMenuEvent::Mouse, local, target->mapToGlobal(local),
                                                       QGuiApplication::keyboardModifiers()));
     return true;
+}
+
+QString ContextService::ExportMenuBar(const QString &caption)
+{
+    auto *app = qobject_cast<QApplication *>(QCoreApplication::instance());
+    if (!app) {
+        return {};
+    }
+    QWidget *window = nullptr;
+    const QWidgetList tops = QApplication::topLevelWidgets();
+    for (QWidget *w : tops) {
+        if (w->isVisible() && !caption.isEmpty() && w->windowTitle() == caption) {
+            window = w;
+            break;
+        }
+    }
+    if (!window) {
+        window = QApplication::activeWindow();
+    }
+    if (!window) {
+        for (QWidget *w : tops) {
+            if (w->isVisible() && qobject_cast<QMainWindow *>(w)) {
+                window = w;
+                break;
+            }
+        }
+    }
+    QMenuBar *bar = nullptr;
+    if (auto *main = qobject_cast<QMainWindow *>(window)) {
+        bar = main->menuWidget() ? qobject_cast<QMenuBar *>(main->menuWidget()) : nullptr;
+    }
+    if (!bar && window) {
+        bar = window->findChild<QMenuBar *>();
+    }
+    if (!bar || bar->actions().isEmpty()) {
+        return {};
+    }
+    // The bar's menus in one menu (the same QActions), exported as the
+    // bridge exports a context menu: choosing triggers the action.
+    auto *menu = new QMenu;
+    menu->addActions(bar->actions());
+    auto *exported = new MenuExport(menu, this);
+    const QString path = u"/org/ticktock/qtbridge/menubar%1"_s.arg(++m_menuBars);
+    QDBusConnection::sessionBus().registerObject(path, exported, QDBusConnection::ExportAllSlots | QDBusConnection::ExportScriptableSignals);
+    const auto finish = [exported, menu, path] {
+        QDBusConnection::sessionBus().unregisterObject(path);
+        exported->deleteLater();
+        menu->deleteLater();
+    };
+    connect(exported, &MenuExport::chosen, exported, [finish](QAction *action) {
+        action->trigger();
+        finish();
+    });
+    connect(exported, &MenuExport::dismissed, exported, finish);
+    QTimer::singleShot(60000, exported, finish);
+    return path;
 }
 
 } // namespace ticktock::qtbridge

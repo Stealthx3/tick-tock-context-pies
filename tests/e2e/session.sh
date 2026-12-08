@@ -1276,6 +1276,7 @@ menubar)
     check host-is-the-menu-view true "$(owned org.kde.kappmenuview)"
     check real-registrar true "$(owned com.canonical.AppMenu.Registrar)"
     QT_QPA_PLATFORMTHEME=kde "$TT_TRAYAPP" "$h/menubar.log" menubar >>"$h/app.log" 2>&1 &
+    menuPid=$!
     i=0; while [ "$i" -lt 50 ] && ! grep -q '^ready' "$h/menubar.log"; do sleep 0.1; i=$((i + 1)); done
     info "menu app: $(head -n 1 "$h/menubar.log")"
     sleep 1.5
@@ -1324,6 +1325,26 @@ JS
     check no-menu-no-pie "boolean false" "$(prop PieOpen)"
     plainId=$(echo "$seen" | awk '{print $NF}')
     check no-menu-refused false "$(ask ShowMenuBar "string:$plainId" "int32:$X" "int32:$Y")"
+    # A Qt app with the bridge (the ticktock theme) keeps its menu bar in its
+    # window, and exports none to the registrar; the menu-bar pie gets it
+    # from the app's own bridge (maintainer decision on live walk LW-72).
+    kill "$menuPid"; sleep 1
+    : >"$h/menubar2.log"
+    QT_QPA_PLATFORMTHEME=ticktock QT_PLUGIN_PATH="$TT_QTPLUGINS" "$TT_TRAYAPP" "$h/menubar2.log" menubar >>"$h/app.log" 2>&1 &
+    i=0; while [ "$i" -lt 50 ] && ! grep -q '^ready' "$h/menubar2.log"; do sleep 0.1; i=$((i + 1)); done
+    check bridged-bar-stays-in-the-window ready "$(head -n 1 "$h/menubar2.log")"
+    sleep 1.5
+    seen=$(altTap 3 "TT Menu app")
+    info "$seen"
+    bridgedId=$(echo "$seen" | awk '{print $NF}')
+    check bridged-bar-opens true "$(ask ShowMenuBar "string:$bridgedId" "int32:$X" "int32:$Y")"
+    checkmatch bridged-bar-one-slice-per-menu "File*Edit*View*" "$(prop Slices)"
+    # By id: the same app's bar, read through the registrar above, left its
+    # label-keyed ids in the slot memory, dimmed in their places.
+    click id:action:file
+    click id:action:file-open
+    waitfor "$h/menubar2.log" "chose file_open"
+    check bridged-bar-chose-reached-the-app "chose file_open" "$(grep chose "$h/menubar2.log" | tail -n 1)"
     kill "$kded" 2>/dev/null
     ;;
 esac

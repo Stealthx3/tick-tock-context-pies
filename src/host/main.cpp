@@ -1300,11 +1300,28 @@ private:
         AppMenu bar;
         bar.service = i.data(AbstractTasksModel::ApplicationMenuServiceName).toString();
         bar.path = i.data(AbstractTasksModel::ApplicationMenuObjectPath).toString();
-        if (bar.service.isEmpty() || bar.path.isEmpty()) {
-            return std::nullopt;
-        }
         bar.app = i.data(AbstractTasksModel::AppId).toString();
         bar.title = i.data(Qt::DisplayRole).toString();
+        if (bar.service.isEmpty() || bar.path.isEmpty()) {
+            // Qt apps keep their menu bar in the window (the ticktock theme
+            // exports none; maintainer decision on live walk LW-72): the
+            // app's own Qt bridge exports it on request.
+            const QString bridge = u"org.ticktock.QtBridge.pid%1"_s.arg(i.data(AbstractTasksModel::AppPid).toUInt());
+            QDBusConnectionInterface *bus = QDBusConnection::sessionBus().interface();
+            if (!bus || !bus->isServiceRegistered(bridge)) {
+                return std::nullopt;
+            }
+            QDBusMessage m = QDBusMessage::createMethodCall(bridge, u"/QtBridge"_s, u"org.ticktock.QtBridge"_s, u"ExportMenuBar"_s);
+            m << bar.title;
+            const QDBusMessage reply = QDBusConnection::sessionBus().call(m, QDBus::Block, 1000);
+            const QString path = reply.type() == QDBusMessage::ReplyMessage && !reply.arguments().isEmpty() ? reply.arguments().first().toString() : QString();
+            if (path.isEmpty()) {
+                return std::nullopt;
+            }
+            qInfo("tick-tock-context-pies: the menu bar from the app's Qt bridge");
+            bar.service = bridge;
+            bar.path = path;
+        }
         return bar;
 #else
         Q_UNUSED(window)
