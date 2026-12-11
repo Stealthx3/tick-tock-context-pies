@@ -50,7 +50,7 @@
 # TICKTOCK_TEST_KEEP=<dir> keeps the logs and snapshots there; TICKTOCK_TEST_GDB=1
 # runs the host under gdb, for a backtrace in app.log.
 set -u
-CASE="$1"; APP="$2"; QMLPATH="$3"; FAKE="$4"; TRAYAPP="$5"; E2E="$6"
+CASE="$1"; APP="$2"; QMLPATH="$3"; FAKE="$4"; TRAYAPP="$5"; E2E="$6"; NOCORE="${7:-}"
 
 if [ -n "${TICKTOCK_TEST_KEEP:-}" ]; then
     home="$TICKTOCK_TEST_KEEP/$CASE"; rm -rf "$home"; mkdir -p "$home"
@@ -80,7 +80,7 @@ outputs=""
 limit=150
 [ "$CASE" = realapps ] && limit=360
 
-TICKTOCK_TEST_HOOKS=1 TT_KWINSCRIPT="${TICKTOCK_KWIN_SCRIPT:-}" TT_QTPLUGINS="${TICKTOCK_QT_PLUGINS:-}" TT_GDB="${TICKTOCK_TEST_GDB:-0}" TT_HOME="$home" TT_CASE="$CASE" TT_APP="$APP" TT_QMLPATH="$QMLPATH" TT_FAKE="$FAKE" TT_TRAYAPP="$TRAYAPP" \
+TICKTOCK_TEST_HOOKS=1 TT_NOCORE="$NOCORE" TT_KWINSCRIPT="${TICKTOCK_KWIN_SCRIPT:-}" TT_QTPLUGINS="${TICKTOCK_QT_PLUGINS:-}" TT_GDB="${TICKTOCK_TEST_GDB:-0}" TT_HOME="$home" TT_CASE="$CASE" TT_APP="$APP" TT_QMLPATH="$QMLPATH" TT_FAKE="$FAKE" TT_TRAYAPP="$TRAYAPP" \
 XDG_CONFIG_HOME="$home/config" XDG_DATA_HOME="$home/data" XDG_STATE_HOME="$home/state" XDG_RUNTIME_DIR="$runtime" \
 XDG_MENU_PREFIX=plasma- KWIN_WAYLAND_NO_PERMISSION_CHECKS=1 LIBGL_ALWAYS_SOFTWARE=1 QT_FORCE_STDERR_LOGGING=1 \
     timeout "$limit" dbus-run-session -- "${TICKTOCK_KWIN_BINARY:-kwin_wayland}" --virtual --width "${TICKTOCK_TEST_WIDTH:-1366}" --height "${TICKTOCK_TEST_HEIGHT:-768}" $outputs --no-lockscreen \
@@ -91,6 +91,21 @@ XDG_MENU_PREFIX=plasma- KWIN_WAYLAND_NO_PERMISSION_CHECKS=1 LIBGL_ALWAYS_SOFTWAR
 # (--apppath <this build's bin>), anchored so no other command line matches.
 pkill -f "^[^ ]*drkonqi[^ ]* .*--apppath $(dirname "$APP")( |\$)" 2>/dev/null
 pkill -f "^[^ ]*drkonqi-coredump-launcher[^ ]* .*$(dirname "$APP")( |\$)" 2>/dev/null
+# The files case's intended crashes left no systemd-coredump entry: an
+# entry, even with no core stored, starts DrKonqi's notification in the real
+# session. Where systemd-coredump doesn't run (CI containers), nothing to ask.
+if [ -s "$home/crashed" ]; then
+    if command -v coredumpctl >/dev/null 2>&1 && [ -d /run/systemd/system ] && grep -q systemd-coredump /proc/sys/kernel/core_pattern; then
+        sleep 3
+        while read -r pid at; do
+            n=$(coredumpctl --no-pager list --no-legend --since="@$((at - 1))" "$pid" 2>/dev/null | grep -c .)
+            if [ "$n" = 0 ]; then echo "check no-coredump-$pid ok 0" >>"$home/result"
+            else echo "check no-coredump-$pid FAIL want '0' got '$n'" >>"$home/result"; fi
+        done <"$home/crashed"
+    else
+        echo "info no systemd-coredump here: entries not checked" >>"$home/result"
+    fi
+fi
 echo "--- result ($CASE)"; cat "$home/result" 2>/dev/null
 rm -rf "$runtime"
 if [ -s "$home/result" ] && ! grep -q '^check .* FAIL' "$home/result" && grep -q '^done' "$home/result"; then
