@@ -1,6 +1,11 @@
 # Status
 
-## e2e quickbridge on Qt 6.12: in review (branch `fix-window-menu`)
+## e2e qtbridge Menu key: in review (branch `fix-keyboard-race`)
+
+- Pins round 22 (shell#96, run 48763597095) failed `qtbridge`'s `keyboard-opens` and `keyboard-at-the-focused-item` once, on Ubuntu 26.04 (Plasma 6.6 LTS); Arch and Ubuntu 26.10 passed in the same run. The same pins passed 6.6 LTS in the run before, and in rounds 20 and 21. The Shift+F10 checks right after it passed. On the Dell it passed 8 of 8 runs, and 5 of 5 on two loaded cores. So it is a race, not a Qt version gap.
+- The Menu key went 0.3 s after the previous pie's dismissal, with no wait for the pie to close or for the keyboard to settle back in the app, and was checked after a fixed 1.2 s. It now waits for `PieOpen` false and 0.5 s (as the Shift+F10 step already did), then up to 4 s for the pie to open. The Shift+F10 step waits the same bounded way. After the Menu key's pie, the test waits for a new `chose` line; it used to match the earlier one.
+
+## e2e quickbridge on Qt 6.12: done, merged (#111)
 
 - Pins round 20 failed `quickbridge`'s window-menu checks on Arch, which has Qt 6.12.1; the Ubuntu runs, on Qt 6.11, passed. Reproduced in the Dell's `arch-plasma` container. With Qt 6.12, in a nested headless KWin, `popup()` leaves a `Popup.Window` menu hidden: there is no `aboutToShow` and `visible` stays false. That happens with the bridge and with Plasma's own `kde` theme alike, so it isn't the bridge.
 - The test app logs `window menu shows` on `aboutToShow`. The window-menu checks run only when Qt opened the menu. Otherwise an info line is logged, and a check confirms that no pie opened.
