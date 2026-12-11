@@ -19,3 +19,4 @@ The three follow-ups the integration session sent to every component, in one PR.
 
 - From this PR on, each PR adds its own file here, `docs/status/<YYYY-MM-DD>-<short-branch>.md`, and `docs/status.md` is no longer added to. Its older sections stay where they are.
 - tick-tock-context-pies#112 (the qtbridge Menu key race, listed in `docs/status.md` as in review) has merged.
+- `CLAUDE.md`: the maintainer approved this in this session. Four lines changed: the rule line and the end-of-session step now name the per-PR entry file, and the start-of-session steps read `docs/status/` alongside `docs/status.md`.
