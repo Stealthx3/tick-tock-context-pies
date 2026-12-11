@@ -463,6 +463,7 @@ ApplicationWindow {
         MenuItem { text: "Rename"; onTriggered: console.log("tt: chose rename") }
         MenuItem { text: "Remove"; onTriggered: console.log("tt: chose remove") }
         onClosed: console.log("tt: window menu closed")
+        onAboutToShow: console.log("tt: window menu shows")
     }
     Menu {
         id: itemMenu

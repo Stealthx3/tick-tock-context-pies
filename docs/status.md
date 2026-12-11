@@ -1,6 +1,12 @@
 # Status
 
-## Intended test crashes leave no core and no DrKonqi: in review (branch `fix-crash-no-core`)
+## e2e quickbridge on Qt 6.12: in review (branch `fix-window-menu`)
+
+- Pins round 20 failed `quickbridge`'s window-menu checks on Arch, which has Qt 6.12.1; the Ubuntu runs, on Qt 6.11, passed. Reproduced in the Dell's `arch-plasma` container. With Qt 6.12, in a nested headless KWin, `popup()` leaves a `Popup.Window` menu hidden: there is no `aboutToShow` and `visible` stays false. That happens with the bridge and with Plasma's own `kde` theme alike, so it isn't the bridge.
+- The test app logs `window menu shows` on `aboutToShow`. The window-menu checks run only when Qt opened the menu. Otherwise an info line is logged, and a check confirms that no pie opened.
+- Open: whether a live Plasma session on Qt 6.12 opens `Popup.Window` menus. If it does, check that the bridge catches them there.
+
+## Intended test crashes leave no core and no DrKonqi: done, merged (#110)
 
 - The `files` e2e crashes the host twice on purpose (`CrashForTest`: KCrash's restart, then the crash-loop guard). Each crash left a systemd-coredump entry on the Dell, and every entry's DrKonqi notification reached the maintainer's real session.
 - Now that host runs under `ulimit -c 0`, with `KDE_DEBUG=1` and with `contextpies-no-core` preloaded (`tests/e2e/no-core.c`, from tick-tock-table#114). The preload sets RLIMIT_CORE to 0 and makes the process undumpable before `main`. KCrash's restart inherits all of this.
