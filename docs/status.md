@@ -1,5 +1,15 @@
 # Status
 
+## Intended test crashes leave no core and no DrKonqi: in review (branch `fix-crash-no-core`)
+
+- The `files` e2e crashes the host twice on purpose (`CrashForTest`: KCrash's restart, then the crash-loop guard). Each crash left a systemd-coredump entry on the Dell, and every entry's DrKonqi notification reached the maintainer's real session.
+- Now that host runs under `ulimit -c 0`, with `KDE_DEBUG=1` and with `contextpies-no-core` preloaded (`tests/e2e/no-core.c`, from tick-tock-table#114). The preload sets RLIMIT_CORE to 0 and makes the process undumpable before `main`. KCrash's restart inherits all of this.
+- The case checks, for each crashed pid:
+  - the preload's log line;
+  - root owns its `/proc/PID/status` (unless the test runs as root);
+  - where systemd-coredump runs, no `coredumpctl` entry (`run-e2e.sh`).
+- Other cases keep their cores: a crash there is a real bug.
+
 ## Milestone M5 (context pies): in progress
 
 Brief: Prompt 9 of `tick-tock-shell/docs/handoff/starting-prompts.md`, with task 5 (the dynamic fallback pie, maintainer decision of 2026-11-30).
