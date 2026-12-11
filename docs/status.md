@@ -1,5 +1,11 @@
 # Status
 
+## e2e quickbridge on Qt 6.12: in review (branch `fix-window-menu`)
+
+- Pins round 20 failed `quickbridge`'s window-menu checks on Arch, which has Qt 6.12.1; the Ubuntu runs, on Qt 6.11, passed. Reproduced in the Dell's `arch-plasma` container. With Qt 6.12, in a nested headless KWin, `popup()` leaves a `Popup.Window` menu hidden: there is no `aboutToShow` and `visible` stays false. That happens with the bridge and with Plasma's own `kde` theme alike, so it isn't the bridge.
+- The test app logs `window menu shows` on `aboutToShow`. The window-menu checks run only when Qt opened the menu. Otherwise an info line is logged, and a check confirms that no pie opened.
+- Open: whether a live Plasma session on Qt 6.12 opens `Popup.Window` menus. If it does, check that the bridge catches them there.
+
 ## Milestone M5 (context pies): in progress
 
 Brief: Prompt 9 of `tick-tock-shell/docs/handoff/starting-prompts.md`, with task 5 (the dynamic fallback pie, maintainer decision of 2026-11-30).
