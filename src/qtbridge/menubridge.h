@@ -21,6 +21,8 @@
 
 #pragma once
 
+#include <functional>
+
 #include <QDBusArgument>
 #include <QDBusVariant>
 #include <QHash>
@@ -118,9 +120,14 @@ public Q_SLOTS:
 
 Q_SIGNALS:
     Q_SCRIPTABLE void LayoutUpdated(uint revision, int parent);
-    /// The host chose an action, or closed the pie without a choice (null).
-    void chosen(QAction *action);
-    void dismissed();
+
+public:
+    /// The host chose an action, or closed the pie without a choice. Plain
+    /// callbacks, not signals: D-Bus relays an exported object's signals and
+    /// logged "Cannot relay signal … Pointers are not supported" (as #105
+    /// fixed for the Qt Quick native menus).
+    std::function<void(QAction *action)> onChosen;
+    std::function<void()> onDismissed;
 
 private:
     LayoutItem layoutOf(QMenu *menu, int id, int depth);
@@ -153,7 +160,11 @@ protected:
 
 private:
     void aboutToShow(QMenu *menu);
-    void quickMenusAsPies(QWindow *window);
+    void quickMenusAsPies();
+    void catchShownMenu();
+    static bool isContextMenuOf(QMenu *menu);
+    QPointer<QMenu> m_handledMenu;
+    void exportQuickMenu(QObject *menu);
     static bool isContextMenu(QMenu *menu);
 
     /// The widget a keyboard context menu event (the Menu key, Shift+F10)

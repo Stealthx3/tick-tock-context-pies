@@ -84,6 +84,12 @@
 #include <QMenuBar>
 #include <QQmlApplicationEngine>
 #include <QWidget>
+#include <QDir>
+#include <QTemporaryFile>
+#include <QUrl>
+#if TICKTOCK_TEST_HAVE_QUICKWIDGETS
+#include <QQuickWidget>
+#endif
 
 #include <KStatusNotifierItem>
 
@@ -450,6 +456,14 @@ ApplicationWindow {
     }
     // Drawn in the window (Popup.Item, the default), as Kirigami's and
     // Plasma's text field menus are: the bridge opens it as a pie too.
+    // Its own window (Popup.Window), as Plasma's style shows menus on Wayland.
+    Menu {
+        id: windowMenu
+        popupType: Popup.Window
+        MenuItem { text: "Rename"; onTriggered: console.log("tt: chose rename") }
+        MenuItem { text: "Remove"; onTriggered: console.log("tt: chose remove") }
+        onClosed: console.log("tt: window menu closed")
+    }
     Menu {
         id: itemMenu
         MenuItem { text: "Paste"; icon.name: "edit-paste"; onTriggered: console.log("tt: chose paste") }
@@ -459,7 +473,10 @@ ApplicationWindow {
     TapHandler {
         acceptedButtons: Qt.RightButton
         onTapped: (eventPoint) => {
-            if (eventPoint.position.y >= 300) {
+            if (eventPoint.position.x >= 450 && eventPoint.position.y < 300) {
+                console.log("tt: window menu")
+                windowMenu.popup()
+            } else if (eventPoint.position.y >= 300) {
                 console.log("tt: item menu")
                 itemMenu.popup()
             } else {
@@ -476,6 +493,59 @@ ApplicationWindow {
         }
         return app.exec();
     }
+#if TICKTOCK_TEST_HAVE_QUICKWIDGETS
+    if (qstrcmp(argv[2], "quickwidget") == 0) {
+        // A Qt Widgets window whose content is a QQuickWidget, as System
+        // Settings' sidebar (with its search field's menu) is: a Qt Quick
+        // Controls Menu drawn in the scene (Popup.Item) on a right-click.
+        static QString quickLog = logPath;
+        qInstallMessageHandler([](QtMsgType, const QMessageLogContext &, const QString &message) {
+            if (message.startsWith(QLatin1String("tt: "))) {
+                QFile f(quickLog);
+                if (f.open(QIODevice::Append)) {
+                    f.write(message.mid(4).toUtf8() + '\n');
+                }
+            } else {
+                fprintf(stderr, "%s\n", qPrintable(message));
+            }
+        });
+        QWidget window;
+        window.setWindowTitle(QStringLiteral("TT Quick widget"));
+        window.resize(600, 400);
+        auto *view = new QQuickWidget(&window);
+        view->setResizeMode(QQuickWidget::SizeRootObjectToView);
+        view->setGeometry(0, 0, 600, 400);
+        QTemporaryFile qml(QDir::tempPath() + QStringLiteral("/tt-quickwidget-XXXXXX.qml"));
+        qml.open();
+        qml.write(R"(
+import QtQuick
+import QtQuick.Controls
+Rectangle {
+    color: "white"
+    Menu {
+        id: menu
+        MenuItem { text: "Cut"; onTriggered: console.log("tt: chose cut") }
+        MenuItem { text: "Copy"; icon.name: "edit-copy"; onTriggered: console.log("tt: chose copy") }
+        onClosed: console.log("tt: closed")
+    }
+    TapHandler {
+        acceptedButtons: Qt.RightButton
+        onTapped: { console.log("tt: menu"); menu.popup() }
+    }
+}
+)");
+        qml.flush();
+        view->setSource(QUrl::fromLocalFile(qml.fileName()));
+        window.show();
+        QTimer::singleShot(500, &window, [logPath] {
+            QFile f(logPath);
+            if (f.open(QIODevice::Append)) {
+                f.write("ready\n");
+            }
+        });
+        return app.exec();
+    }
+#endif
     if (qstrcmp(argv[2], "table") == 0) {
         FakeTable table(logPath);
         QDBusConnection bus = QDBusConnection::sessionBus();

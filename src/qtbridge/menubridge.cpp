@@ -26,6 +26,9 @@
 #include <QLoggingCategory>
 #include <QMenu>
 #include <QMenuBar>
+#include <QQuickItem>
+#include <QQuickWindow>
+#include <QSet>
 #include <QPointer>
 #include <QWindow>
 #include <QTimer>
@@ -468,9 +471,13 @@ void MenuExport::Event(int id, const QString &eventId, const QDBusVariant &, uin
             a->trigger();
             return;
         }
-        Q_EMIT chosen(a);
+        if (onChosen) {
+            onChosen(a);
+        }
     } else if (eventId == u"closed"_s && id == 0) {
-        Q_EMIT dismissed();
+        if (onDismissed) {
+            onDismissed();
+        }
     }
 }
 
@@ -525,6 +532,15 @@ bool isQuickWindow(const QObject *o)
     }
     return false;
 }
+bool isQuickWidget(const QObject *o)
+{
+    for (const QMetaObject *m = o->metaObject(); m; m = m->superClass()) {
+        if (qstrcmp(m->className(), "QQuickWidget") == 0) {
+            return true;
+        }
+    }
+    return false;
+}
 } // namespace
 
 /// Qt Quick Controls menus drawn in the window (Popup.Item, the default:
@@ -533,14 +549,49 @@ bool isQuickWindow(const QObject *o)
 /// Popup.Native, which this theme turns into a pie (platformmenu.h). Only
 /// such menus change, so a window's other menus (a hamburger menu, a combo
 /// box) stay as they are (live walk LW-75).
-void MenuBridge::quickMenusAsPies(QWindow *window)
+void MenuBridge::quickMenusAsPies()
 {
-    if (!window || !hostPresent() || qEnvironmentVariable("TICKTOCK_QTBRIDGE_QUICK") == u"0"_s) {
+    if (!hostPresent() || qEnvironmentVariable("TICKTOCK_QTBRIDGE_QUICK") == u"0"_s) {
         return;
     }
     constexpr int native = 2; // Popup.Native (Qt 6.8)
-    const QList<QObject *> objects = window->findChildren<QObject *>();
-    for (QObject *o : objects) {
+    // Every Qt Quick scene of the app: its Qt Quick windows, offscreen ones
+    // included, and its QQuickWidgets (System Settings' sidebar, where the
+    // search field is: live walk LW-75, round 19), whose QML objects hang
+    // under the widget rather than under a window.
+    QList<QObject *> objects;
+    // An open popup's item sits in its window's overlay, and the popup is
+    // that item's QObject parent: so a menu with no QObject parent of its
+    // own (a QML singleton, as Plasma's text field menu is) is found too.
+    const std::function<void(QQuickItem *)> walk = [&](QQuickItem *item) {
+        for (QQuickItem *child : item->childItems()) {
+            if (child->parent() && isQuickMenu(child->parent())) {
+                objects << child->parent();
+            }
+            walk(child);
+        }
+    };
+    for (QWindow *w : QGuiApplication::allWindows()) {
+        if (auto *quick = qobject_cast<QQuickWindow *>(w)) {
+            objects += w->findChildren<QObject *>();
+            if (quick->contentItem()) {
+                walk(quick->contentItem());
+            }
+        }
+    }
+    if (qobject_cast<QApplication *>(QCoreApplication::instance())) {
+        for (QWidget *w : QApplication::allWidgets()) {
+            if (isQuickWidget(w)) {
+                objects += w->findChildren<QObject *>();
+            }
+        }
+    }
+    QSet<QObject *> seen;
+    for (QObject *o : std::as_const(objects)) {
+        if (seen.contains(o)) {
+            continue;
+        }
+        seen.insert(o);
         // visible, not opened: opened waits for the enter transition.
         if (!isQuickMenu(o) || !o->property("visible").toBool()) {
             continue;
@@ -549,16 +600,27 @@ void MenuBridge::quickMenusAsPies(QWindow *window)
         if (!type.isValid() || type.toInt() == native) {
             continue;
         }
+        if (o->property("tickTockExported").toBool()) {
+            continue; // already given to the host, still open under its pie
+        }
+        if (qobject_cast<QApplication *>(QCoreApplication::instance())) {
+            exportQuickMenu(o);
+            continue;
+        }
+        // A Qt Quick app without Qt Widgets: closed and opened again as a
+        // native menu (platformmenu.h), but only when it knows the item it
+        // was opened on: popup() with no parent crashes in Qt (a singleton
+        // menu, such as Plasma's text field menu, has none once closed).
+        QQuickItem *parent = qobject_cast<QQuickItem *>(o->property("parent").value<QObject *>());
+        if (!parent) {
+            continue;
+        }
         qCInfo(lcBridge, "tick-tock Qt bridge: a Qt Quick menu drawn in the window: opened again as a native one (a pie)");
-        // Closed at once (no exit transition), then, once it is down, made
-        // native and opened again with popup(), the call that takes the
-        // native path (at the pointer; the host places the pie anyway). A
-        // popup's type changes only while it is closed.
         o->setProperty("exit", QVariant::fromValue<QObject *>(nullptr));
         QMetaObject::invokeMethod(o, "close");
         const auto reopen = std::make_shared<std::function<void(int)>>();
-        *reopen = [menu = QPointer<QObject>(o), reopen](int tries) {
-            if (!menu) {
+        *reopen = [menu = QPointer<QObject>(o), item = QPointer<QQuickItem>(parent), reopen](int tries) {
+            if (!menu || !item) {
                 return;
             }
             if (menu->property("visible").toBool() && tries > 0) {
@@ -568,24 +630,150 @@ void MenuBridge::quickMenusAsPies(QWindow *window)
                 return;
             }
             menu->setProperty("popupType", native);
-            qCInfo(lcBridge, "tick-tock Qt bridge: Qt Quick menu now %s", menu->property("popupType").toInt() == native ? "native" : "still drawn in the window");
-            QMetaObject::invokeMethod(menu, "popup");
+            QMetaObject::invokeMethod(menu, "popup", Q_ARG(QQuickItem *, item.data()));
         };
         (*reopen)(50);
     }
 }
 
+namespace
+{
+/// The open Qt Quick menu's items as QActions in `into` (submenus as
+/// submenus): each action clicks its item (QQuickAbstractButton::click(),
+/// Qt 6.8), which runs the item's own handlers and closes the menu as a
+/// click would.
+void mirrorQuickMenu(QObject *menu, QMenu *into)
+{
+    const int count = menu->property("count").toInt();
+    for (int i = 0; i < count; ++i) {
+        QQuickItem *item = nullptr;
+        QMetaObject::invokeMethod(menu, "itemAt", Q_RETURN_ARG(QQuickItem *, item), Q_ARG(int, i));
+        if (!item || !item->isVisible()) {
+            continue;
+        }
+        bool separator = false;
+        for (const QMetaObject *m = item->metaObject(); m; m = m->superClass()) {
+            separator = separator || qstrcmp(m->className(), "QQuickMenuSeparator") == 0;
+        }
+        if (separator) {
+            into->addSeparator();
+            continue;
+        }
+        QString iconName;
+        const QVariant icon = item->property("icon");
+        if (const QMetaObject *gadget = icon.metaType().metaObject()) {
+            const int at = gadget->indexOfProperty("name");
+            if (at >= 0) {
+                iconName = gadget->property(at).readOnGadget(icon.constData()).toString();
+            }
+        }
+        const QString text = item->property("text").toString();
+        if (QObject *sub = item->property("subMenu").value<QObject *>()) {
+            QMenu *subMenu = into->addMenu(QIcon::fromTheme(iconName), text);
+            mirrorQuickMenu(sub, subMenu);
+            continue;
+        }
+        QAction *a = into->addAction(QIcon::fromTheme(iconName), text);
+        a->setEnabled(item->property("enabled").toBool());
+        if (item->property("checkable").toBool()) {
+            a->setCheckable(true);
+            a->setChecked(item->property("checked").toBool());
+        }
+        QObject::connect(a, &QAction::triggered, item, [item = QPointer<QQuickItem>(item)] {
+            if (item) {
+                QMetaObject::invokeMethod(item, "click");
+            }
+        });
+    }
+}
+} // namespace
+
+/// A Qt Quick menu drawn in the window, open now: it stays open but hidden
+/// while its items go to the host as any context menu (a pie, or the
+/// themed list with Shift held). A choice clicks the item; a dismissal
+/// dismisses the menu; when the host does not take it, it shows again (live
+/// walk LW-75; round 19 found System Settings' and Discover's).
+void MenuBridge::exportQuickMenu(QObject *menu)
+{
+    qCInfo(lcBridge, "tick-tock Qt bridge: a Qt Quick menu drawn in the window: its items as a pie");
+    menu->setProperty("tickTockExported", true);
+    // Hidden while the pie shows: a menu shown as its own window
+    // (Popup.Window) keeps its window, so its content and background go too.
+    const qreal opacity = menu->property("opacity").toReal();
+    menu->setProperty("opacity", 0.0);
+    QPointer<QQuickItem> content = qobject_cast<QQuickItem *>(menu->property("contentItem").value<QObject *>());
+    QPointer<QQuickItem> background = qobject_cast<QQuickItem *>(menu->property("background").value<QObject *>());
+    for (QQuickItem *i : {content.data(), background.data()}) {
+        if (i) {
+            i->setOpacity(0.0);
+        }
+    }
+    auto *proxy = new QMenu;
+    mirrorQuickMenu(menu, proxy);
+    auto *exported = new MenuExport(proxy, this);
+    exported->setList(classicListAsked());
+    const QString path = u"/org/ticktock/qtbridge/quickmenu%1"_s.arg(++m_count);
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    bus.registerObject(path, exported, QDBusConnection::ExportAllSlots | QDBusConnection::ExportScriptableSignals);
+    const auto finish = [exported, proxy, path, menu = QPointer<QObject>(menu), opacity, content, background](bool showAgain) {
+        QDBusConnection::sessionBus().unregisterObject(path);
+        exported->deleteLater();
+        proxy->deleteLater();
+        for (QQuickItem *i : {content.data(), background.data()}) {
+            if (i) {
+                i->setOpacity(1.0);
+            }
+        }
+        if (menu) {
+            menu->setProperty("tickTockExported", false);
+            menu->setProperty("opacity", opacity);
+            if (!showAgain) {
+                QMetaObject::invokeMethod(menu, "dismiss", Qt::QueuedConnection);
+            }
+        }
+    };
+    exported->onChosen = [finish](QAction *action) {
+        action->trigger(); // clicks the item: its handlers run, the menu closes
+        finish(false);
+    };
+    exported->onDismissed = [finish] {
+        finish(false);
+    };
+    QString title;
+    if (QWidget *w = QApplication::activeWindow()) {
+        title = w->windowTitle();
+    }
+    const QString app = QGuiApplication::desktopFileName().isEmpty() ? QCoreApplication::applicationName() : QGuiApplication::desktopFileName();
+    QDBusMessage call = QDBusMessage::createMethodCall(hostService, u"/ContextPies"_s, hostService, u"ShowMenu"_s);
+    call << bus.baseService() << path << app << title << u"qmenu"_s << -1 << -1;
+    auto *watcher = new QDBusPendingCallWatcher(bus.asyncCall(call, 3000), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [finish](QDBusPendingCallWatcher *w) {
+        const QDBusPendingReply<bool> reply = *w;
+        w->deleteLater();
+        if (!(reply.isValid() && reply.value())) {
+            finish(true); // not taken: the app's own menu after all
+        }
+    });
+}
+
 bool MenuBridge::eventFilter(QObject *watched, QEvent *event)
 {
     noteInput(event);
-    // A right-press, or the Menu key, in a Qt Quick window may open a menu
-    // drawn in the window: once the event is handled, it opens as a pie.
-    if ((event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseButtonRelease)
-            && static_cast<QMouseEvent *>(event)->button() == Qt::RightButton && isQuickWindow(watched)
-        || event->type() == QEvent::KeyPress && static_cast<QKeyEvent *>(event)->key() == Qt::Key_Menu && isQuickWindow(watched)) {
-        QTimer::singleShot(0, this, [this, window = QPointer<QWindow>(static_cast<QWindow *>(watched))] {
-            quickMenusAsPies(window);
-        });
+    // A right-press, or the Menu key, in a Qt Quick window or a QQuickWidget
+    // may open a menu drawn in the scene: once the event is handled, it
+    // opens as a pie.
+    const bool quick = isQuickWindow(watched) || isQuickWidget(watched);
+    if (quick
+        && ((event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseButtonRelease)
+                && static_cast<QMouseEvent *>(event)->button() == Qt::RightButton
+            || event->type() == QEvent::KeyPress && static_cast<QKeyEvent *>(event)->key() == Qt::Key_Menu)) {
+        // Again a little later: a menu created on first use (a QML
+        // singleton) or shown as its own window opens a moment after.
+        for (const int ms : {0, 60, 160, 320, 600}) {
+            QTimer::singleShot(ms, this, [this] {
+                quickMenusAsPies();
+            });
+        }
     }
     // Shift+F10 is the keyboard's context menu key too (rule 2.18), but Qt
     // turns only the Menu key into a context menu event. When nothing took
@@ -616,9 +804,19 @@ bool MenuBridge::eventFilter(QObject *watched, QEvent *event)
         } else if (w && (w == QApplication::focusWidget() || !QApplication::focusWidget())) {
             m_keyboardTarget = w;
         }
+        // Once the event is handled: a menu it popped up that never came
+        // through aboutToShow() (live walk, Kate's text area) is caught here.
+        QTimer::singleShot(0, this, [this] {
+            catchShownMenu();
+        });
     }
-    if (event->type() == QEvent::Polish) {
-        if (auto *menu = qobject_cast<QMenu *>(watched)) {
+    // Every QMenu, once, before it can show: at its first action (KTextEditor
+    // builds a new menu and pops it up at once, and Qt emits aboutToShow
+    // inside popup(), before the menu's first Polish), else at its Polish.
+    if (event->type() == QEvent::Polish || event->type() == QEvent::ActionAdded) {
+        auto *menu = qobject_cast<QMenu *>(watched);
+        if (menu && !menu->property("tickTockHooked").toBool()) {
+            menu->setProperty("tickTockHooked", true);
             connect(menu, &QMenu::aboutToShow, this, [this, guard = QPointer<QMenu>(menu)] {
                 if (guard) {
                     aboutToShow(guard);
@@ -643,8 +841,71 @@ bool MenuBridge::isContextMenu(QMenu *menu)
     return true;
 }
 
+/// A context menu shown with popup() that the bridge did not see open
+/// (aboutToShow() never ran for it: KTextEditor's text area in Kate, live
+/// walk 2026-12-10): it is closed and its actions go to the host as any
+/// context menu (a pie, or the themed list with Shift held); a choice
+/// triggers the action. When the host does not take it, it shows again.
+void MenuBridge::catchShownMenu()
+{
+    auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+    if (!menu || menu == m_handledMenu || menu->testAttribute(Qt::WA_DontShowOnScreen) || !isContextMenuOf(menu) || !hostPresent()) {
+        m_handledMenu.clear();
+        return;
+    }
+    m_handledMenu.clear();
+    qCInfo(lcBridge, "tick-tock Qt bridge: a context menu shown without the bridge: its actions as a pie");
+    const QPoint at = menu->pos();
+    menu->hide();
+    auto *exported = new MenuExport(menu, this);
+    const Selection selection = menuSelection();
+    exported->setSelection(selection.names, selection.count, selection.item);
+    exported->setList(classicListAsked());
+    const QString path = u"/org/ticktock/qtbridge/menu%1"_s.arg(++m_count);
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    bus.registerObject(path, exported, QDBusConnection::ExportAllSlots | QDBusConnection::ExportScriptableSignals);
+    const auto finish = [exported, path] {
+        QDBusConnection::sessionBus().unregisterObject(path);
+        exported->deleteLater();
+    };
+    exported->onChosen = [finish](QAction *action) {
+        action->trigger();
+        finish();
+    };
+    exported->onDismissed = finish;
+    QString title;
+    if (QWidget *w = QApplication::activeWindow()) {
+        title = w->windowTitle();
+    }
+    const QString app = QGuiApplication::desktopFileName().isEmpty() ? QCoreApplication::applicationName() : QGuiApplication::desktopFileName();
+    QDBusMessage call = QDBusMessage::createMethodCall(hostService, u"/ContextPies"_s, hostService, u"ShowMenu"_s);
+    call << bus.baseService() << path << app << title << u"qmenu"_s << -1 << -1;
+    auto *watcher = new QDBusPendingCallWatcher(bus.asyncCall(call, 3000), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [finish, menu = QPointer<QMenu>(menu), at](QDBusPendingCallWatcher *w) {
+        const QDBusPendingReply<bool> reply = *w;
+        w->deleteLater();
+        if (!(reply.isValid() && reply.value())) {
+            finish();
+            if (menu) {
+                menu->popup(at); // not taken: the app's own menu after all
+            }
+        }
+    });
+}
+
+bool MenuBridge::isContextMenuOf(QMenu *menu)
+{
+    for (QObject *o : menu->menuAction()->associatedObjects()) {
+        if (qobject_cast<QMenuBar *>(o) || (qobject_cast<QMenu *>(o) && o != menu)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 void MenuBridge::aboutToShow(QMenu *menu)
 {
+    m_handledMenu = menu; // seen: catchShownMenu() leaves it alone
     menu->setAttribute(Qt::WA_DontShowOnScreen, false);
     if (!isContextMenu(menu) || !hostPresent()) {
         qCInfo(lcBridge, "tick-tock Qt bridge: %s: the app's own menu", isContextMenu(menu) ? "no host" : "not a context menu");
@@ -700,13 +961,19 @@ void MenuBridge::aboutToShow(QMenu *menu)
         return;
     }
     menu->setAttribute(Qt::WA_DontShowOnScreen, true);
-    connect(exported, &MenuExport::chosen, menu, [menu](QAction *action) {
+    exported->onChosen = [menu = QPointer<QMenu>(menu)](QAction *action) {
         // exec() returns the chosen action as the app expects.
-        menu->setActiveAction(action);
-        QKeyEvent press(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
-        QCoreApplication::sendEvent(menu, &press);
-    });
-    connect(exported, &MenuExport::dismissed, menu, &QMenu::close);
+        if (menu) {
+            menu->setActiveAction(action);
+            QKeyEvent press(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
+            QCoreApplication::sendEvent(menu, &press);
+        }
+    };
+    exported->onDismissed = [menu = QPointer<QMenu>(menu)] {
+        if (menu) {
+            menu->close();
+        }
+    };
     connect(menu, &QMenu::aboutToHide, exported, finish, Qt::SingleShotConnection);
 }
 

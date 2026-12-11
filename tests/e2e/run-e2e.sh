@@ -76,11 +76,14 @@ fi
 # Two screens side by side for the screens case (each of that size).
 outputs=""
 [ "$CASE" = screens ] && outputs="--output-count 2"
+# Real apps start slowly: more time for that case.
+limit=150
+[ "$CASE" = realapps ] && limit=360
 
 TICKTOCK_TEST_HOOKS=1 TT_KWINSCRIPT="${TICKTOCK_KWIN_SCRIPT:-}" TT_QTPLUGINS="${TICKTOCK_QT_PLUGINS:-}" TT_GDB="${TICKTOCK_TEST_GDB:-0}" TT_HOME="$home" TT_CASE="$CASE" TT_APP="$APP" TT_QMLPATH="$QMLPATH" TT_FAKE="$FAKE" TT_TRAYAPP="$TRAYAPP" \
 XDG_CONFIG_HOME="$home/config" XDG_DATA_HOME="$home/data" XDG_STATE_HOME="$home/state" XDG_RUNTIME_DIR="$runtime" \
 XDG_MENU_PREFIX=plasma- KWIN_WAYLAND_NO_PERMISSION_CHECKS=1 LIBGL_ALWAYS_SOFTWARE=1 QT_FORCE_STDERR_LOGGING=1 \
-    timeout 150 dbus-run-session -- "${TICKTOCK_KWIN_BINARY:-kwin_wayland}" --virtual --width "${TICKTOCK_TEST_WIDTH:-1366}" --height "${TICKTOCK_TEST_HEIGHT:-768}" $outputs --no-lockscreen \
+    timeout "$limit" dbus-run-session -- "${TICKTOCK_KWIN_BINARY:-kwin_wayland}" --virtual --width "${TICKTOCK_TEST_WIDTH:-1366}" --height "${TICKTOCK_TEST_HEIGHT:-768}" $outputs --no-lockscreen \
     --exit-with-session "$E2E/session.sh" >"$home/kwin.log" 2>&1
 
 # A crash (the files case sends SIGSEGV) leaves DrKonqi and its coredump
