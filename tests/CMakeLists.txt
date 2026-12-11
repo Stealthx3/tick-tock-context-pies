@@ -118,12 +118,16 @@ if(TICKTOCK_BUILD_HOST AND KWIN_WAYLAND_EXECUTABLE AND TARGET KF6::StatusNotifie
     if(TARGET ticktock-platformtheme)
         set(_qt_plugins "$<TARGET_FILE_DIR:ticktock-platformtheme>/..")
     endif()
+    # Preloaded into the host the files case crashes on purpose (CrashForTest,
+    # KCrash's restart): no core, no DrKonqi (tick-tock-table#114).
+    add_library(contextpies-no-core MODULE e2e/no-core.c)
+    set_target_properties(contextpies-no-core PROPERTIES AUTOMOC OFF LINKER_LANGUAGE C PREFIX "")
     foreach(_case ${_cases})
         add_test(NAME tick-tock-context-pies.e2e.${_case}
             COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/e2e/run-e2e.sh" ${_case}
                 $<TARGET_FILE:tick-tock-context-pies> "${_qml_path}"
                 $<TARGET_FILE:contextpies-fake-input> $<TARGET_FILE:contextpies-test-trayapp>
-                "${CMAKE_CURRENT_SOURCE_DIR}/e2e")
+                "${CMAKE_CURRENT_SOURCE_DIR}/e2e" $<TARGET_FILE:contextpies-no-core>)
         set_tests_properties(tick-tock-context-pies.e2e.${_case} PROPERTIES LABELS e2e TIMEOUT 400 SKIP_RETURN_CODE 77
             ENVIRONMENT "TICKTOCK_INPUT_MATRIX=${TICKTOCK_INPUT_MATRIX};TICKTOCK_KWIN_PLUGINS=${_kwin_plugins};TICKTOCK_QT_PLUGINS=${_qt_plugins}")
     endforeach()

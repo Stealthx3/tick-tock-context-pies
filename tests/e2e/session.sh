@@ -80,6 +80,11 @@ start_host() {
         gdb -batch -nx -ex "set startup-with-shell off" -ex "set disable-randomization off" -ex "set follow-fork-mode parent" \
             -ex "set detach-on-fork on" -ex "handle SIGCHLD SIGPIPE SIGALRM SIGUSR1 SIGUSR2 SIGHUP nostop noprint pass" \
             -ex run -ex bt -ex "thread apply all bt" --args env QML_IMPORT_PATH="$TT_QMLPATH" "$TT_APP" </dev/null >>"$h/app.log" 2>&1 &
+    elif [ -n "${TT_NOCORE_HOST:-}" ] && [ -n "${TT_NOCORE:-}" ]; then
+        # A run the test crashes on purpose (and KCrash's restarts of it,
+        # which inherit all this): no core and no DrKonqi (tests/e2e/no-core.c).
+        (ulimit -c 0; LD_PRELOAD="$TT_NOCORE${LD_PRELOAD:+:$LD_PRELOAD}" TICKTOCK_NO_CORE_LOG=1 KDE_DEBUG=1 \
+            QML_IMPORT_PATH="$TT_QMLPATH" exec "$TT_APP") >>"$h/app.log" 2>&1 &
     else
         QML_IMPORT_PATH="$TT_QMLPATH" "$TT_APP" >>"$h/app.log" 2>&1 &
     fi
@@ -824,6 +829,7 @@ files)
     chmod +x "$XDG_DATA_HOME/kio/servicemenus/tt-hello.desktop"
     kbuildsycoca6 --noincremental >>"$h/app.log" 2>&1
     export TICKTOCK_TEST_CRASH=1 # the host's CrashForTest, at the end of this case
+    TT_NOCORE_HOST=1 # ... which leaves no core and no DrKonqi
     start_host
     url="file://$h/files/note.txt"
     check opens "true" "$(ask ShowFileActions "array:string:$url" "int32:$X" "int32:$Y")"
@@ -1015,6 +1021,17 @@ files)
     mkdir -p "$XDG_RUNTIME_DIR/tick-tock"
     printf '%s\n%s\n' "$(($(date +%s) - 6))" "$(($(date +%s) - 3))" >"$XDG_RUNTIME_DIR/tick-tock/tick-tock-context-pies.crashes"
     crash() { gdbus call --session --dest org.ticktock.ContextPies --object-path /ContextPies --method org.ticktock.ContextPies.CrashForTest >/dev/null 2>&1; }
+    # Each intended crash leaves no core: the preload ran in that very process,
+    # and the kernel made the files in its /proc entry root's, as for any
+    # undumpable process (unless the test runs as root). run-e2e.sh then asks
+    # systemd-coredump for an entry for each pid in $h/crashed.
+    nocore() { # pid
+        if [ -z "${TT_NOCORE:-}" ]; then info "no no-core library: $1 not checked"; return; fi
+        check "no-core-preload-$1" 1 "$(grep -c "tick-tock-no-core: pid $1 core limit 0, undumpable" "$h/app.log")"
+        [ "$(id -u)" = 0 ] || check "no-core-undumpable-$1" 0 "$(stat -c %u "/proc/$1/status" 2>/dev/null)"
+        echo "$1 $(date +%s)" >>"$h/crashed"
+    }
+    nocore "$hostPid"
     crash
     i=0
     while [ "$i" -lt 50 ]; do
@@ -1042,11 +1059,12 @@ files)
     # restart a run that crashes soon after its start, so 11 s pass first: the
     # run would restart were the guard not off.
     sleep 11
-    gp=$(owner); crash
+    gp=$(owner); nocore "$gp"; crash
     i=0; while [ "$i" -lt 50 ] && [ "$(owner)" = "$gp" ]; do sleep 0.2; i=$((i + 1)); done
     sleep 3
     check crash-guard-stays-down "" "$(owner)"
     check crash-guard-noted 3 "$(wc -l <"$XDG_RUNTIME_DIR/tick-tock/tick-tock-context-pies.crashes")"
+    TT_NOCORE_HOST=
     start_host
     ;;
 screens)
