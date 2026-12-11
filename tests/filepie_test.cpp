@@ -329,6 +329,22 @@ int main()
         CHECK(p.items[6].icon != copy->icon);
     }
 
+    {
+        // A file-action plugin's action with no text (an icon-only or widget
+        // action): left out, so the engine still takes the folder pie (it
+        // refused the whole pie over that unnamed slice; Dell, round 19).
+        FileTarget folder;
+        folder.title = "sub";
+        folder.folder = true;
+        folder.urls = "file:///tmp/sub";
+        SourceItem blank = app("", "", "");
+        SourceItem named = app("Zeta Tool");
+        folder.appActions = {blank, named};
+        const Slice p = filePie(folder);
+        CHECK(engineAccepts(filePieDocument(folder)));
+        CHECK(find(p.items[7], "action:zeta-tool") && p.items[7].items.size() == 1);
+    }
+
     if (failures) {
         std::fprintf(stderr, "%d check(s) failed\n", failures);
         return 1;

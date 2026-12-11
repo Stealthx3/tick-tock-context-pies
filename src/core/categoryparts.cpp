@@ -48,6 +48,11 @@ std::string hubText(const std::string &text)
 }
 
 
+bool showable(const SourceItem &item)
+{
+    return !item.children.empty() || item.label.find_first_not_of(" \t\n") != std::string::npos;
+}
+
 /// The app's own action as a slice, with an id from its name or label
 /// (docs/translation.md) and the source's action.
 Slice appSlice(const SourceItem &item, const std::string &key, const std::string &actionType, const std::map<std::string, std::string> &actionArgs)
