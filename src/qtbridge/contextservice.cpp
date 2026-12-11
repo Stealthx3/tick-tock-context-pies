@@ -135,11 +135,11 @@ QString ContextService::ExportMenuBar(const QString &caption)
         exported->deleteLater();
         menu->deleteLater();
     };
-    connect(exported, &MenuExport::chosen, exported, [finish](QAction *action) {
+    exported->onChosen = [finish](QAction *action) {
         action->trigger();
         finish();
-    });
-    connect(exported, &MenuExport::dismissed, exported, finish);
+    };
+    exported->onDismissed = finish;
     QTimer::singleShot(60000, exported, finish);
     return path;
 }

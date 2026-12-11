@@ -10,5 +10,7 @@ qt_add_plugin(ticktock-platformtheme SHARED CLASS_NAME TickTockThemePlugin
 set_target_properties(ticktock-platformtheme PROPERTIES
     OUTPUT_NAME ticktock
     LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/platformthemes")
-target_link_libraries(ticktock-platformtheme PRIVATE Qt6::GuiPrivate Qt6::Widgets Qt6::DBus)
+# Qt Quick: to find a Qt Quick menu open in a scene (menubridge.cpp). Plasma's
+# own platform theme already loads it into every app.
+target_link_libraries(ticktock-platformtheme PRIVATE Qt6::GuiPrivate Qt6::Widgets Qt6::DBus Qt6::Quick)
 install(TARGETS ticktock-platformtheme DESTINATION ${KDE_INSTALL_QTPLUGINDIR}/platformthemes)

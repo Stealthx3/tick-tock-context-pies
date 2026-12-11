@@ -337,9 +337,58 @@ quickbridge)
     check item-menu-chose "chose paste" "$(grep 'chose paste' "$h/quick.log" | tail -n 1)"
     waitfor "$h/quick.log" "item menu closed"
     check item-menu-closed "item menu closed" "$(grep -x 'item menu closed' "$h/quick.log" | tail -n 1)"
+    # With Shift held, the same menu as the themed classic list (rule 2.41).
+    ask Dismiss >/dev/null; sleep 0.8
+    "$TT_FAKE" move "$px" $((qy + 350)) sleep 200 keydown 42 sleep 120 click right sleep 120 keyup 42 sleep 1500
+    check item-menu-shift-opens "boolean true" "$(prop PieOpen)"
+    check item-menu-shift-is-the-list "boolean true" "$(prop ListForm)"
+    ask Dismiss >/dev/null
+    waitfor "$h/quick.log" "item menu closed"
+    # A menu in its own window (Popup.Window): a pie too, and nothing of the
+    # app's own menu left showing (live walk round 19: Discover).
+    sleep 0.8
+    "$TT_FAKE" move $((qx + 520)) $((qy + 100)) sleep 200 click right sleep 1500
+    check window-menu-asked "window menu" "$(grep -x 'window menu' "$h/quick.log" | tail -n 1)"
+    check window-menu-opens "boolean true" "$(prop PieOpen)"
+    checkmatch window-menu-slices "*action:rename*" "$(prop SliceIds)"
+    click Rename
+    waitfor "$h/quick.log" "chose rename"
+    check window-menu-chose "chose rename" "$(grep 'chose rename' "$h/quick.log" | tail -n 1)"
     # Choosing logs no D-Bus relay warning (signals with pointer arguments
     # on the exported menu; the kind of noise live walk LW-31 found).
     check no-relay-warning 0 "$(grep -c 'Cannot relay signal' "$h/app.log")"
+    # The same in a QQuickWidget (System Settings' sidebar, with its search
+    # field: live walk LW-75, round 19), whose scene is offscreen and whose
+    # QML objects hang under the widget.
+    : >"$h/qw.log"
+    QT_QPA_PLATFORMTHEME=ticktock QT_PLUGIN_PATH="$TT_QTPLUGINS" QT_LOGGING_RULES="ticktock.qtbridge.info=true" \
+        "$TT_TRAYAPP" "$h/qw.log" quickwidget >>"$h/app.log" 2>&1 &
+    qwPid=$!
+    waitfor "$h/qw.log" ready
+    if grep -qx ready "$h/qw.log"; then
+        sleep 1
+        printf 'for (const w of workspace.windowList()) { if (w.caption === "TT Quick widget") { workspace.activeWindow = w; print("tt-qw client " + JSON.stringify(w.clientGeometry)); } }\n' >"$h/findqw.js"
+        id=$(dbus-send --session --print-reply=literal --dest=org.kde.KWin /Scripting org.kde.kwin.Scripting.loadScript "string:$h/findqw.js" string:tt-findqw 2>/dev/null | awk '{print $2}')
+        dbus-send --session --print-reply --dest=org.kde.KWin "/Scripting/Script$id" org.kde.kwin.Script.run >/dev/null 2>&1
+        sleep 0.5
+        geo=$(grep -o 'tt-qw client .*' "$h/kwin.log" | tail -n 1)
+        # Whole pixels: KWin may report fractions (a scaled or centred window).
+        wx=$(echo "$geo" | sed 's/.*"x":\([0-9]*\).*/\1/'); wy=$(echo "$geo" | sed 's/.*"y":\([0-9]*\).*/\1/')
+        "$TT_FAKE" move $((wx + 200)) $((wy + 150)) sleep 200 click right sleep 1500
+        check quickwidget-menu-asked "menu" "$(grep -x menu "$h/qw.log" | tail -n 1)"
+        check quickwidget-menu-opens "boolean true" "$(prop PieOpen)"
+        checkmatch quickwidget-menu-slices "*action:copy*" "$(prop SliceIds)"
+        click Copy
+        waitfor "$h/qw.log" "chose copy"
+        check quickwidget-menu-chose "chose copy" "$(grep chose "$h/qw.log" | tail -n 1)"
+        ask Dismiss >/dev/null; sleep 0.8
+        "$TT_FAKE" move $((wx + 200)) $((wy + 150)) sleep 200 keydown 42 sleep 120 click right sleep 120 keyup 42 sleep 1500
+        check quickwidget-shift-is-the-list "boolean true" "$(prop ListForm)"
+        ask Dismiss >/dev/null
+    else
+        info "no QQuickWidget in this build: the quickwidget check is left out"
+    fi
+    kill "$qwPid" 2>/dev/null
     ;;
 qtbridge)
     start_host
@@ -1025,6 +1074,111 @@ screens)
     check nowhere-opens true "$(ask ShowFileActions "array:string:$url" int32:640 int32:5000)"
     checkmatch nowhere-on-the-primary "640,*" "$(prop PieCenter)"
     ask Dismiss >/dev/null
+    ;;
+realapps)
+    # Real KDE apps, where installed (the Dell; CI images have none): a right-
+    # click gives the pie, Shift with it the themed classic list (rule 2.41),
+    # on every path the Qt bridge covers. Each path also logs a PATH line.
+    start_host
+    geo_of() { # resourceClass substring -> "x y w h" of its client area, or ""
+        printf 'for (const w of workspace.windowList()) { if (String(w.resourceClass).indexOf("%s") >= 0 && w.normalWindow) { const g = w.clientGeometry; print("tt-geo %s " + Math.round(g.x) + " " + Math.round(g.y) + " " + Math.round(g.width) + " " + Math.round(g.height)); workspace.activeWindow = w; } }\n' "$1" "$1" >"$h/geo.js"
+        n=tt-geo$(date +%s%N)
+        id=$(dbus-send --session --print-reply=literal --dest=org.kde.KWin /Scripting org.kde.kwin.Scripting.loadScript "string:$h/geo.js" "string:$n" 2>/dev/null | awk '{print $2}')
+        dbus-send --session --print-reply --dest=org.kde.KWin "/Scripting/Script$id" org.kde.kwin.Script.run >/dev/null 2>&1
+        sleep 0.4
+        dbus-send --session --dest=org.kde.KWin /Scripting org.kde.kwin.Scripting.unloadScript "string:$n" >/dev/null 2>&1
+        grep -o "tt-geo $1 .*" "$h/kwin.log" | tail -n 1 | cut -d' ' -f3-
+    }
+    wait_geo() { i=0; g=""; while [ "$i" -lt 40 ] && [ -z "$g" ]; do g=$(geo_of "$1"); [ -n "$g" ] || sleep 0.5; i=$((i + 1)); done; echo "$g"; }
+    outcome() { echo "pie=$(prop PieOpen | awk '{print $2}') list=$(prop ListForm | awk '{print $2}') hub=$(prop Hub | head -c 40) ids=$(prop SliceIds | head -c 60)"; }
+    shiftclick() { # name x y
+        "$TT_FAKE" move "$2" "$3" sleep 200 keydown 42 sleep 120 click right sleep 120 keyup 42 sleep 1800
+        echo "PATH $1 shift+right: $(outcome)" >>"$r"
+        check "$1-shift-is-the-list" "boolean true" "$(prop ListForm)"
+        ask Dismiss >/dev/null; "$TT_FAKE" key 1 sleep 500
+    }
+    plainclick() { # name x y
+        "$TT_FAKE" move "$2" "$3" sleep 200 click right sleep 1800
+        echo "PATH $1 right: $(outcome)" >>"$r"
+        check "$1-right-is-a-pie" "boolean true boolean false" "$(prop PieOpen) $(prop ListForm)"
+        ask Dismiss >/dev/null; "$TT_FAKE" key 1 sleep 500
+    }
+    keypath() { # name keys...
+        n=$1; shift
+        "$TT_FAKE" "$@" sleep 1800
+        echo "PATH $n: $(outcome)" >>"$r"
+        check "$n-opens-a-pie" "boolean true boolean false" "$(prop PieOpen) $(prop ListForm)"
+        ask Dismiss >/dev/null; "$TT_FAKE" key 1 sleep 500
+    }
+    export QT_QPA_PLATFORMTHEME=ticktock QT_PLUGIN_PATH="$TT_QTPLUGINS${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}" QT_LOGGING_RULES="ticktock.qtbridge.info=true"
+    mkdir -p "$h/files"; echo hi >"$h/files/a.txt"
+    run_app() { # class command...
+        cls=$1; shift
+        "$@" >>"$h/apps.log" 2>&1 &
+        appPid=$!
+        g=$(wait_geo "$cls"); echo "info $cls at [$g]" >>"$r"
+        [ -n "$g" ] && sleep 2
+    }
+    stop_app() { kill "$appPid" 2>/dev/null; sleep 1; }
+    xy() { set -- $g; echo $(( $1 + $3 * $5 / 100 )) $(( $2 + $4 * $6 / 100 )); } # g + px% py%
+    at() { set -- $g "$1" "$2"; echo $(( $1 + $3 * $5 / 100 )) $(( $2 + $4 * $6 / 100 )); }
+    # Dolphin: a file, and the view's background
+    if command -v dolphin >/dev/null; then
+        run_app dolphin dolphin --new-window "$h/files"
+        if [ -n "$g" ]; then
+            set -- $(at 30 25); shiftclick dolphin-file "$1" "$2"; plainclick dolphin-file "$1" "$2"
+            set -- $(at 70 80); shiftclick dolphin-background "$1" "$2"
+            keypath dolphin-menu-key key 127
+            keypath dolphin-shift-f10 keydown 42 key 68 keyup 42
+        fi
+        stop_app
+    fi
+    # Kate: the editor
+    if command -v kate >/dev/null; then
+        run_app kate kate -b -n "$h/files/a.txt"
+        if [ -n "$g" ]; then
+            set -- $(at 50 50); shiftclick kate-editor "$1" "$2"; plainclick kate-editor "$1" "$2"
+        fi
+        stop_app
+    fi
+    # KCharSelect: its search field (a QLineEdit)
+    if command -v kcharselect >/dev/null; then
+        run_app kcharselect kcharselect
+        [ -n "$g" ] && { set -- $(at 40 6); shiftclick kcharselect-search-field "$1" "$2"; plainclick kcharselect-search-field "$1" "$2"; }
+        stop_app
+    fi
+    # System Settings: the sidebar's search field (a QQuickWidget), and a page
+    if command -v systemsettings >/dev/null; then
+        run_app systemsettings systemsettings
+        if [ -n "$g" ]; then
+            # A Kirigami text field opens its menu once it has the focus.
+            set -- $(at 12 6); "$TT_FAKE" move "$1" "$2" sleep 200 click left sleep 500
+            # Recorded, not checked: in a nested headless session System
+            # Settings' sidebar opens no menu of its own at all (its
+            # QQuickWidget scene), so this path is the live walk's.
+            "$TT_FAKE" move "$1" "$2" sleep 200 click right sleep 1800
+            echo "info systemsettings-search-field right: $(outcome)" >>"$r"
+            ask Dismiss >/dev/null; "$TT_FAKE" key 1 sleep 500
+            set -- $(at 60 50); echo "info systemsettings page: $(outcome)" >>"$r"
+        fi
+        stop_app
+    fi
+    # Discover: Kirigami; its search field at the top
+    if command -v plasma-discover >/dev/null; then
+        run_app discover plasma-discover
+        if [ -n "$g" ]; then
+            set -- $(at 15 5); "$TT_FAKE" move "$1" "$2" sleep 200 click left sleep 500
+            plainclick discover-search-field "$1" "$2"; shiftclick discover-search-field "$1" "$2"
+        fi
+        stop_app
+    fi
+    # A title bar (with the KWin plugin)
+    if command -v kcalc >/dev/null && [ -n "${TICKTOCK_KWIN_PLUGINS:-}" ]; then
+        run_app kcalc kcalc
+        [ -n "$g" ] && { set -- $g; shiftclick titlebar $(( $1 + $3 / 2 )) $(( $2 - 15 )); plainclick titlebar $(( $1 + $3 / 2 )) $(( $2 - 15 )); }
+        stop_app
+    fi
+    grep -i -E "bridge|ShowMenu" "$h/apps.log" | sort | uniq -c | sort -rn | head -12 | sed 's/^/info apps: /' >>"$r"
     ;;
 ungroup)
     # The window pie's Ungroup asks tick-tock-windows' Grouped(s) → b (here a

@@ -96,7 +96,13 @@ if(TICKTOCK_BUILD_HOST AND KWIN_WAYLAND_EXECUTABLE AND TARGET KF6::StatusNotifie
     target_link_libraries(contextpies-fake-input PRIVATE Wayland::Client m)
     add_executable(contextpies-test-trayapp e2e/trayapp.cpp)
     target_link_libraries(contextpies-test-trayapp PRIVATE Qt6::Widgets Qt6::DBus Qt6::Qml Qt6::Quick KF6::StatusNotifierItem)
-    set(_cases tray menu files ungroup app screens)
+    # A QQuickWidget scene (System Settings' sidebar is one), for the Qt bridge's in-scene menus.
+    find_package(Qt6 ${QT_MIN_VERSION} QUIET COMPONENTS QuickWidgets)
+    if(TARGET Qt6::QuickWidgets)
+        target_link_libraries(contextpies-test-trayapp PRIVATE Qt6::QuickWidgets)
+        target_compile_definitions(contextpies-test-trayapp PRIVATE TICKTOCK_TEST_HAVE_QUICKWIDGETS=1)
+    endif()
+    set(_cases tray menu files ungroup app screens realapps)
     if(TARGET PW::LibTaskManager)
         list(APPEND _cases menubar) # the host reads app menus through LibTaskManager
     endif()
@@ -118,7 +124,7 @@ if(TICKTOCK_BUILD_HOST AND KWIN_WAYLAND_EXECUTABLE AND TARGET KF6::StatusNotifie
                 $<TARGET_FILE:tick-tock-context-pies> "${_qml_path}"
                 $<TARGET_FILE:contextpies-fake-input> $<TARGET_FILE:contextpies-test-trayapp>
                 "${CMAKE_CURRENT_SOURCE_DIR}/e2e")
-        set_tests_properties(tick-tock-context-pies.e2e.${_case} PROPERTIES LABELS e2e TIMEOUT 180 SKIP_RETURN_CODE 77
+        set_tests_properties(tick-tock-context-pies.e2e.${_case} PROPERTIES LABELS e2e TIMEOUT 400 SKIP_RETURN_CODE 77
             ENVIRONMENT "TICKTOCK_INPUT_MATRIX=${TICKTOCK_INPUT_MATRIX};TICKTOCK_KWIN_PLUGINS=${_kwin_plugins};TICKTOCK_QT_PLUGINS=${_qt_plugins}")
     endforeach()
 elseif(TICKTOCK_BUILD_HOST)
