@@ -242,7 +242,7 @@ Slice filePie(const FileTarget &t)
         std::vector<const SourceItem *> flat;
         const std::function<void(const std::vector<SourceItem> &)> collect = [&](const std::vector<SourceItem> &list) {
             for (const auto &i : list) {
-                if (i.kind != SourceItem::Kind::Action) {
+                if (i.kind != SourceItem::Kind::Action || !showable(i)) {
                     continue;
                 }
                 if (!i.children.empty() && categoryFor(i) == FileCategory::More && builtinFor(i).empty()) {

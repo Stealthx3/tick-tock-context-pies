@@ -22,6 +22,12 @@ std::string lower(std::string s);
 /// `text` contains one of `words` (lower case).
 bool hasWord(const std::string &text, std::initializer_list<const char *> words);
 
+/// An app action a category pie can show: one with a label, or a submenu.
+/// An action with no text (an icon-only or widget action a file-action
+/// plugin adds) has no name for its slice, and the engine refuses a whole
+/// pie with an unnamed slice (the folder pie on the Dell, round 19).
+bool showable(const SourceItem &item);
+
 /// Text as a hub's name: one line, at most 40 characters (UTF-8 aware), with
 /// an ellipsis when cut. PLACEHOLDER length.
 std::string hubText(const std::string &text);
