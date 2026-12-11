@@ -452,17 +452,28 @@ qtbridge)
     check dismissed-returns-none "chose none" "$(grep chose "$h/qt.log" | tail -n 1)"
     # From the keyboard (rule 2.18): the Menu key opens the pie at the focused
     # item, the app's field at (200, 120), 120 x 40, not at the pointer.
-    "$TT_FAKE" move $((qx + 520)) $((qy + 360)) sleep 300 key 127 sleep 1200
+    # The dismissed pie hands the keyboard back to the app first: wait until
+    # it is closed and let that settle (as for Shift+F10 below), then give the
+    # pie a bounded time to open (pins round 22: on a loaded runner the key
+    # came too soon after the dismissal, or the pie later than 1.2 s).
+    waitprop PieOpen "boolean false" 30
+    sleep 0.5
+    before=$(grep -c chose "$h/qt.log")
+    "$TT_FAKE" move $((qx + 520)) $((qy + 360)) sleep 300 key 127
+    waitprop PieOpen "boolean true" 40
     check keyboard-opens "boolean true" "$(prop PieOpen)"
     check keyboard-at-the-focused-item "$((qx + 260)),$((qy + 140))" "$(prop PieCenter)"
     ask Dismiss >/dev/null
-    waitfor "$h/qt.log" "chose none"
+    # A new "chose none" line: the one before is the earlier dismissal's.
+    i=0; while [ "$i" -lt 30 ] && [ "$(grep -c chose "$h/qt.log")" = "$before" ]; do sleep 0.1; i=$((i + 1)); done
+    waitprop PieOpen "boolean false" 30
     sleep 0.5
     # Shift+F10 is the keyboard's context menu key too (rule 2.18): the same
     # pie at the same focused item, though Qt itself makes no context menu
     # event of it (audit F-03; 42 = left Shift, 68 = F10), and not the list.
     before=$(grep -c chose "$h/qt.log")
-    "$TT_FAKE" move $((qx + 520)) $((qy + 360)) sleep 300 keydown 42 sleep 100 key 68 sleep 100 keyup 42 sleep 1200
+    "$TT_FAKE" move $((qx + 520)) $((qy + 360)) sleep 300 keydown 42 sleep 100 key 68 sleep 100 keyup 42
+    waitprop PieOpen "boolean true" 40
     check shift-f10-opens "boolean true" "$(prop PieOpen)"
     check shift-f10-at-the-focused-item "$((qx + 260)),$((qy + 140))" "$(prop PieCenter)"
     check shift-f10-not-the-list "boolean false" "$(prop ListForm)"
