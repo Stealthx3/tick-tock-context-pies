@@ -576,7 +576,10 @@ qtbridge)
     # The settings (ticktockrc [ContextMenus], decision 45/18): this app in
     # ListApps (its desktop file id, with or without ".desktop"), or
     # Style=list, open a plain right-click as the list; another app listed
-    # leaves this one a pie.
+    # leaves this one a pie. The file is written with no change signal at
+    # all: the host rereads these keys from disk at every opening, so a lost
+    # ConfigChanged (kwriteconfig6 --notify, tick-tock-table#117) cannot
+    # leave them stale.
     app=$(basename "$TT_TRAYAPP")
     for setting in "ListApps=org.example.other,$app.desktop" "Style=list" "ListApps=org.example.other"; do
         printf '[ContextMenus]\n%s\n' "$setting" >"$XDG_CONFIG_HOME/ticktockrc"
