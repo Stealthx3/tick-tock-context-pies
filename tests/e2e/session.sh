@@ -486,10 +486,13 @@ qtbridge)
     "$TT_FAKE" move "$px" "$py" sleep 200 keydown 42 sleep 150 click right sleep 300 keyup 42 sleep 900
     check shift-right-click-opens "boolean true" "$(prop PieOpen)"
     check shift-right-click-is-the-list "boolean true" "$(prop ListForm)"
+    # A screen reader names the list a menu, not a pie (phase 7.1).
+    checkmatch list-surface-title "TT Qt app* – context menu" "$(prop SurfaceTitle)"
     check list-zoom-key context "$(prop ZoomKey)"
     # The list is the app's own menu in its own order, nothing anchored
     # (decision 2026-12-01, docs/decisions.md 16).
     check list-in-the-apps-order "action:file-open|action:edit-copy|action:view-wrap|action:file-open-recent|action:file-quit" "$(prop SliceIds)"
+    ask Snapshot "string:$h/list.png" >/dev/null # for the artbook walk (rule 2.42)
     ask Dismiss >/dev/null
     i=0; while [ "$i" -lt 30 ] && [ "$(grep -c chose "$h/qt.log")" = "$before" ]; do sleep 0.1; i=$((i + 1)); done
     check list-dismissed-returns-none "chose none" "$(grep chose "$h/qt.log" | tail -n 1)"
@@ -804,6 +807,7 @@ titlebar)
     "$TT_FAKE" move "$tx" "$ty" sleep 200 keydown 42 sleep 150 click right sleep 300 keyup 42 sleep 800
     check shift-right-click-opens "boolean true" "$(prop PieOpen)"
     check shift-right-click-is-the-list "boolean true" "$(prop ListForm)"
+    checkmatch list-window-surface-title "?* – context menu" "$(prop SurfaceTitle)" # for screen readers (phase 7.1)
     check list-window-zoom-key window "$(prop ZoomKey)"
     ask Dismiss >/dev/null; sleep 0.5
     # Without Shift, the pie again.
@@ -1135,12 +1139,14 @@ realapps)
         "$TT_FAKE" move "$2" "$3" sleep 200 keydown 42 sleep 120 click right sleep 120 keyup 42 sleep 1800
         echo "PATH $1 shift+right: $(outcome)" >>"$r"
         check "$1-shift-is-the-list" "boolean true" "$(prop ListForm)"
+        checkmatch "$1-shift-list-named" "?* – context menu" "$(prop SurfaceTitle)" # for screen readers (phase 7.1)
         ask Dismiss >/dev/null; "$TT_FAKE" key 1 sleep 500
     }
     plainclick() { # name x y
         "$TT_FAKE" move "$2" "$3" sleep 200 click right sleep 1800
         echo "PATH $1 right: $(outcome)" >>"$r"
         check "$1-right-is-a-pie" "boolean true boolean false" "$(prop PieOpen) $(prop ListForm)"
+        checkmatch "$1-right-pie-named" "?* – context pie" "$(prop SurfaceTitle)" # for screen readers (phase 7.1)
         ask Dismiss >/dev/null; "$TT_FAKE" key 1 sleep 500
     }
     keypath() { # name keys...
