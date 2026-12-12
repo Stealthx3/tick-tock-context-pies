@@ -1542,9 +1542,11 @@ public:
         m_window->setScreen(screen);
         m_window->setGeometry(screen->geometry());
         // What a screen reader names the overlay on focus: the target and
-        // what this is (PLACEHOLDER wording; audit F-19).
+        // what this is, a pie or the classic list (PLACEHOLDER wording;
+        // audit F-19, phase 7.1).
         const QString target = targetLabel();
-        m_window->setTitle(target.isEmpty() ? u"Context pie"_s : target + u" – context pie"_s);
+        const QString kind = m_list ? u"context menu"_s : u"context pie"_s;
+        m_window->setTitle(target.isEmpty() ? (m_list ? u"Context menu"_s : u"Context pie"_s) : target + u" – "_s + kind);
         auto *layer = LayerShellQt::Window::get(m_window);
         layer->setLayer(LayerShellQt::Window::LayerOverlay);
         layer->setAnchors(LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorTop | LayerShellQt::Window::AnchorBottom | LayerShellQt::Window::AnchorLeft

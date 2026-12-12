@@ -11,11 +11,11 @@
 | cp-overflow | yes | Differs by rule 2.21: past eight opens as a list of every item, not seven and More. Rule 2.21 says an A to Z reel; the render tool shows a plain list in app order: to check in a live session. **2026-12-06: still differs.** Past eight, the translation keeps the app's order and the engine's reel sorts A to Z only for the file pie's More (decision 7); a plain menu past eight is not an A to Z reel in the lab. Needs a live check and, if it differs, a pie-engine request (reel for any ninth-and-later slices). |
 | cp-states | yes | Checks, dimmed slot and radio group are there. **Still differs (2026-12-06):** section tick and arc (rule 2.25) wait on the menu format (interface need, unchanged). Checked slices show as filled, not the plate's switch (themes). |
 | cp-keys | yes | Slots match in kind; no combination chips (opened by pointer in the tool). **Not confirmed (2026-12-06):** the render tool cannot open by keys, so the combination chips are a hand check on the sheet (open a pie with Menu or Alt and look). |
-| cp-menubar | yes | Matches: one slice per menu, app order. |
+| cp-menubar | yes | Matches: one slice per menu, app order. **Re-checked 2026-12-12** after the audit kept Qt apps' menu bars in their windows (#106): e2e `menubar` on the Dell, the bar stays in the window and the Alt pie still has one slice per menu in app order, through the global menu and through the bridge. |
 | cp-tray | yes | Model matches, Quit at the bottom. The fan from the icon is The Timepiece's. |
 | cp-phone | yes (child ring) | Found and fixed: a radio-only submenu nested its choices one level too deep. |
 | cp-thumb | layout only | Eight game categories as approved; the hollow ring is tested (unit tests), not rendered. |
-| cp-fallback | no | The themed list is tested end to end (Shift+right-click), not rendered. |
+| cp-fallback | snapshot | **Re-checked 2026-12-12** (e2e `qtbridge` snapshot of the list, Dell nested): matches in the app's order, the pie's theme, and the pull (Quit) tinted. **Still differs** from rule 2.42: no header naming the target, and a check item (Wrap lines, on) shows no check box. Both are drawn by the pie engine's list look, so they are routed to tick-tock-pie-engine and tick-tock-themes. Shift on real apps gives the list (e2e `realapps`), and the list's window is named as a menu for screen readers (fixed here). |
 | cp-sources | no | A diagram. |
 
 ## Placeholders seen
@@ -31,6 +31,7 @@ Shell icons for standard verbs are the artbook's (`tt-copy`, `tt-delete`, `tt-qu
 
 - Themes: the plates label every slice under its icon; the render shows a label on the aimed slice only.
 - Themes: the plates draw a flip slice's switch and a radio hint on the slice; check the render of checked and radio slices.
+- Pie engine and themes (2026-12-12): the classic list has no header naming the target and draws no check box for a check item (rule 2.42).
 
 ## Decided
 
