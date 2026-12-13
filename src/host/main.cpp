@@ -151,6 +151,8 @@ class ContextPieHost : public QObject, protected QDBusContext
     Q_PROPERTY(QString SearchChip READ searchChip) ///< The search's target chip (rule 2.48; tests).
     Q_PROPERTY(bool SurfaceClosing READ surfaceClosing) ///< Up only for the close motion (tests).
     Q_PROPERTY(QString SurfaceTitle READ surfaceTitle) ///< The open pie's window title (tests; audit F-19).
+    Q_PROPERTY(QString SurfaceScreen READ surfaceScreen) ///< The output the open pie's surface is bound to (tests).
+    Q_PROPERTY(double SurfaceScale READ surfaceScale) ///< Its device pixel ratio: 1.25 on a 1.25 output (fractional scale; tests).
     Q_PROPERTY(int SwappingOut READ swappingOut) ///< Surfaces of pies folding away for a newer one in their place (tests; audit F-04).
     Q_PROPERTY(bool SwappedIn READ swappedIn) ///< The open pie took another's place without a bloom (tests).
     Q_PROPERTY(bool ListForm READ listForm) ///< The open menu shows as the themed classic list (rule 2.41; tests).
@@ -1555,6 +1557,18 @@ public:
         layer->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityExclusive);
         layer->setScope(u"tick-tock-context-pie"_s);
         m_window->show();
+        // Which output the surface is on and at what scale, once it draws: on
+        // a fractional output (1.25) Qt takes wp_fractional_scale_v1 with a
+        // viewport and draws at that ratio, not at KWin's whole-number
+        // buffer scale of 2, downscaled (RC audit, 2026-12-13).
+        connect(
+            m_window, &QQuickWindow::frameSwapped, this,
+            [w = QPointer<QQuickWindow>(m_window)] {
+                if (w && w->screen()) {
+                    qInfo().noquote() << "tick-tock-context-pies: the pie is on" << w->screen()->name() << "at devicePixelRatio" << w->devicePixelRatio();
+                }
+            },
+            Qt::SingleShotConnection);
 
         QObject *pie = m_window->property("contextPie").value<QObject *>();
         // In another pie's place (one this host swapped out, or the home pie
@@ -1724,6 +1738,14 @@ private:
     QString searchChip() const
     {
         return m_window ? m_window->property("searchChip").toString() : QString();
+    }
+    QString surfaceScreen() const
+    {
+        return m_window && m_window->screen() ? m_window->screen()->name() : QString();
+    }
+    double surfaceScale() const
+    {
+        return m_window ? m_window->devicePixelRatio() : 0.0;
     }
     QString surfaceTitle() const
     {

@@ -37,7 +37,8 @@
 #          signal (patches/kwin/0001) and src/kwinscript, with no plugin: run
 #          by hand with TICKTOCK_KWIN_BINARY=<a patched kwin_wayland> and
 #          TICKTOCK_KWIN_SCRIPT=<src/kwinscript/contents/code/main.js>.
-#   screens  two screens: a pie opens on the screen its point is on, and
+#   screens  two screens laid out as the workstation's (one at scale 1.25): a
+#          pie opens on the screen its point is on, bound to it at its scale, and
 #          its slices take input there (audit F-06).
 #   titlebar  the title bar's context trigger (KWin plugin ticktock-titlebar):
 #          a right-click on a window's title bar, and Alt+F3, open the window
@@ -73,9 +74,11 @@ if [ -n "${TICKTOCK_KWIN_PLUGINS:-}" ]; then
     export QT_PLUGIN_PATH="$TICKTOCK_KWIN_PLUGINS${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}"
 fi
 
-# Two screens side by side for the screens case (each of that size).
+# Two screens for the screens case, 1920x1080 each, which session.sh lays
+# out as the workstation's (one at scale 1.25).
 outputs=""
-[ "$CASE" = screens ] && outputs="--output-count 2"
+width=${TICKTOCK_TEST_WIDTH:-1366}; height=${TICKTOCK_TEST_HEIGHT:-768}
+[ "$CASE" = screens ] && { outputs="--output-count 2"; width=1920; height=1080; }
 # Real apps start slowly: more time for that case.
 limit=150
 [ "$CASE" = realapps ] && limit=360
@@ -83,7 +86,7 @@ limit=150
 TICKTOCK_TEST_HOOKS=1 TT_NOCORE="$NOCORE" TT_KWINSCRIPT="${TICKTOCK_KWIN_SCRIPT:-}" TT_QTPLUGINS="${TICKTOCK_QT_PLUGINS:-}" TT_GDB="${TICKTOCK_TEST_GDB:-0}" TT_HOME="$home" TT_CASE="$CASE" TT_APP="$APP" TT_QMLPATH="$QMLPATH" TT_FAKE="$FAKE" TT_TRAYAPP="$TRAYAPP" \
 XDG_CONFIG_HOME="$home/config" XDG_DATA_HOME="$home/data" XDG_STATE_HOME="$home/state" XDG_RUNTIME_DIR="$runtime" \
 XDG_MENU_PREFIX=plasma- KWIN_WAYLAND_NO_PERMISSION_CHECKS=1 LIBGL_ALWAYS_SOFTWARE=1 QT_FORCE_STDERR_LOGGING=1 \
-    timeout "$limit" dbus-run-session -- "${TICKTOCK_KWIN_BINARY:-kwin_wayland}" --virtual --width "${TICKTOCK_TEST_WIDTH:-1366}" --height "${TICKTOCK_TEST_HEIGHT:-768}" $outputs --no-lockscreen \
+    timeout "$limit" dbus-run-session -- "${TICKTOCK_KWIN_BINARY:-kwin_wayland}" --virtual --width "$width" --height "$height" $outputs --no-lockscreen \
     --exit-with-session "$E2E/session.sh" >"$home/kwin.log" 2>&1
 
 # A crash (the files case sends SIGSEGV) leaves DrKonqi and its coredump
