@@ -1,0 +1,6 @@
+# The Context slice always opens a pie over a window: in review (branch `context-fallbacks`)
+
+- RC report (0.1.0~20261212, the maintainer's workstation): the home pie's Context slice did nothing over Chrome, Discord or Betterbird, and over the empty Table.
+- Over a window with no readable menu there, `ShowContextAt` now opens that window's pie, the one its title bar gives, in the home pie's place. That covers: its app has no Qt bridge (GTK, Electron), the bridge opened no menu, or no menu came within 1.5 s. The KWin script passes the window's id and window pie state (`ContextWindowIs`, a six-argument form), and the window pie service reports when it has opened.
+- Over no window (the Table, the wallpaper) it still answers false. **Interface need:** tick-tock-table has no D-Bus method to open the Table pie at a point (`org.ticktock.Table` has `AddLauncher` and `ShowWidgetPie` only). Either the Table adds one, which this host or home-search then calls, or home-search falls back to the Table on false. That is integration's to route.
+- Tests: e2e `context` (a window from an app without the bridge: the window pie at the point, swapped in, also from the keyboard; nothing there: false). e2e `realapps` (a GTK 3 test window, where Python has GTK: the window pie). `tray`'s interface list now has the two `ContextWindowIs` forms.
