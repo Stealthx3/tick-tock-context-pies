@@ -601,7 +601,7 @@ public Q_SLOTS:
             QDBusConnection::sessionBus().send(m_context->call.createReply(false));
         }
         setDelayedReply(true);
-        m_context = ContextAsk{message(), ++m_contextSerial, QPoint(x, y), input, 0};
+        m_context = ContextAsk{message(), ++m_contextSerial, QPoint(x, y), input, 0, QString(), QVariantMap(), false};
         const bool keyboard = input == u"keyboard"_s;
         // Tick-Tock's own windows (the home pie's, which may still be up as
         // it hands over, the Timepiece's) are never what the Context slice
