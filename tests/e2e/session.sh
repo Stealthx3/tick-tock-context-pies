@@ -1086,10 +1086,14 @@ files)
     start_host
     ;;
 screens)
-    # Two screens of 1366x768 side by side (run-e2e.sh: --output-count 2). A
-    # point on the second screen opens the pie there, centred on that point,
-    # and its slices take input there (audit F-06); a point on no screen
-    # opens on the primary one.
+    # Two screens laid out as the workstation's (RC audit, 2026-12-13): the
+    # first, 1920x1080 at scale 1, at (0, 72); the second, 1920x1080 at
+    # scale 1.25 (1536x864 logical), at (1920, 0); kscreen-doctor sets the
+    # second's scale and both positions before the host starts. A point on
+    # either screen opens the pie there, centred on it, on a surface bound
+    # to that output and drawn at its scale (1.25 through
+    # wp_fractional_scale_v1, not 2 downscaled); its slices take input there
+    # (audit F-06); a point on no screen opens on the primary one.
     mkdir -p "$h/files" "$XDG_DATA_HOME/applications"
     echo hello >"$h/files/note.txt"
     printf '#!/bin/sh\necho "viewer $(basename "$1")" >>"%s"\n' "$h/files.log" >"$h/tt-viewer.sh"; chmod +x "$h/tt-viewer.sh"
@@ -1098,26 +1102,54 @@ screens)
     printf '[Default Applications]\ntext/plain=tt-viewer.desktop\n' >"$XDG_CONFIG_HOME/mimeapps.list"
     kbuildsycoca6 --noincremental >>"$h/app.log" 2>&1
     : >"$h/files.log"
+    screens() { # "name@x,y,wxh scale" for each screen, from KWin
+        n=tt-screens$(date +%s%N)
+        printf 'var o=[];for (const s of workspace.screens) { o.push(s.name + "@" + s.geometry.x + "," + s.geometry.y + "," + s.geometry.width + "x" + s.geometry.height + "*" + s.devicePixelRatio); } print("%s " + o.join(" "));\n' "$n" >"$h/screens.js"
+        id=$(dbus-send --session --print-reply=literal --dest=org.kde.KWin /Scripting org.kde.kwin.Scripting.loadScript "string:$h/screens.js" "string:$n" 2>/dev/null | awk '{print $2}')
+        dbus-send --session --print-reply --dest=org.kde.KWin "/Scripting/Script$id" org.kde.kwin.Script.run >/dev/null 2>&1
+        sleep 0.5
+        grep -o "$n .*" "$h/kwin.log" | tail -n 1 | cut -d' ' -f2-
+    }
+    before=$(screens)
+    info "screens at start: $before"
+    first=$(echo "$before" | cut -d' ' -f1 | cut -d@ -f1); second=$(echo "$before" | cut -d' ' -f2 | cut -d@ -f1)
+    scaled=0
+    if command -v kscreen-doctor >/dev/null; then
+        kscreen-doctor "output.$second.scale.1.25" "output.$first.position.0,72" "output.$second.position.1920,0" >>"$h/app.log" 2>&1
+        sleep 1.5
+        after=$(screens)
+        info "screens laid out: $after"
+        check layout "$first@0,72,1920x1080*1 $second@1920,0,1536x864*1.25" "$after"
+        scaled=1
+    else
+        info "no kscreen-doctor here: both screens stay at scale 1, side by side; the 1.25 checks are left out"
+    fi
     start_host
     url="file://$h/files/note.txt"
-    printf 'var o=[];for (const s of workspace.screens) { o.push(s.name + "@" + s.geometry.x + "," + s.geometry.y + "," + s.geometry.width + "x" + s.geometry.height); } print("tt-screens " + o.join(" "));\n' >"$h/screens.js"
-    id=$(dbus-send --session --print-reply=literal --dest=org.kde.KWin /Scripting org.kde.kwin.Scripting.loadScript "string:$h/screens.js" string:tt-screens 2>/dev/null | awk '{print $2}')
-    dbus-send --session --print-reply --dest=org.kde.KWin "/Scripting/Script$id" org.kde.kwin.Script.run >/dev/null 2>&1
-    sleep 0.5
-    info "$(grep -o 'tt-screens .*' "$h/kwin.log" | tail -n 1)"
-    check second-screen-opens true "$(ask ShowFileActions "array:string:$url" int32:1920 int32:400)"
-    check second-screen-centre "1920,400" "$(prop PieCenter)"
+    # The scaled screen: bound to it, at its scale once the surface draws.
+    check second-screen-opens true "$(ask ShowFileActions "array:string:$url" int32:2300 int32:400)"
+    check second-screen-centre "2300,400" "$(prop PieCenter)"
+    check second-screen-bound "$second" "$(prop SurfaceScreen)"
+    if [ "$scaled" = 1 ]; then
+        i=0; while [ "$i" -lt 20 ] && [ "$(prop SurfaceScale)" != "double 1.25" ]; do sleep 0.1; i=$((i + 1)); done
+        check second-screen-scale "double 1.25" "$(prop SurfaceScale)"
+    fi
     ask Snapshot "string:$h/second.png" >/dev/null
     click Open
     click Open
     waitfor "$h/files.log" "viewer note.txt"
     check second-screen-runs "viewer note.txt" "$(grep viewer "$h/files.log")"
+    # The first screen, after the second: a new surface, bound to the first.
     check first-screen-opens true "$(ask ShowFileActions "array:string:$url" int32:640 int32:400)"
     check first-screen-centre "640,400" "$(prop PieCenter)"
+    check first-screen-bound "$first" "$(prop SurfaceScreen)"
+    sleep 0.5
+    check first-screen-scale "double 1" "$(prop SurfaceScale)"
     ask Dismiss >/dev/null; sleep 0.5
     check nowhere-opens true "$(ask ShowFileActions "array:string:$url" int32:640 int32:5000)"
     checkmatch nowhere-on-the-primary "640,*" "$(prop PieCenter)"
     ask Dismiss >/dev/null
+    info "$(grep 'the pie is on' "$h/app.log" | sed 's/.*the pie is on/pie on/' | tr '\n' ';')"
     ;;
 realapps)
     # Real KDE apps, where installed (the Dell; CI images have none): a right-
