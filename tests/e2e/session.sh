@@ -1113,21 +1113,27 @@ screens)
     before=$(screens)
     info "screens at start: $before"
     first=$(echo "$before" | cut -d' ' -f1 | cut -d@ -f1); second=$(echo "$before" | cut -d' ' -f2 | cut -d@ -f1)
+    scaled=0
     if command -v kscreen-doctor >/dev/null; then
         kscreen-doctor "output.$second.scale.1.25" "output.$first.position.0,72" "output.$second.position.1920,0" >>"$h/app.log" 2>&1
         sleep 1.5
+        after=$(screens)
+        info "screens laid out: $after"
+        check layout "$first@0,72,1920x1080*1 $second@1920,0,1536x864*1.25" "$after"
+        scaled=1
+    else
+        info "no kscreen-doctor here: both screens stay at scale 1, side by side; the 1.25 checks are left out"
     fi
-    after=$(screens)
-    info "screens laid out: $after"
-    check layout "$first@0,72,1920x1080*1 $second@1920,0,1536x864*1.25" "$after"
     start_host
     url="file://$h/files/note.txt"
     # The scaled screen: bound to it, at its scale once the surface draws.
     check second-screen-opens true "$(ask ShowFileActions "array:string:$url" int32:2300 int32:400)"
     check second-screen-centre "2300,400" "$(prop PieCenter)"
     check second-screen-bound "$second" "$(prop SurfaceScreen)"
-    i=0; while [ "$i" -lt 20 ] && [ "$(prop SurfaceScale)" != "double 1.25" ]; do sleep 0.1; i=$((i + 1)); done
-    check second-screen-scale "double 1.25" "$(prop SurfaceScale)"
+    if [ "$scaled" = 1 ]; then
+        i=0; while [ "$i" -lt 20 ] && [ "$(prop SurfaceScale)" != "double 1.25" ]; do sleep 0.1; i=$((i + 1)); done
+        check second-screen-scale "double 1.25" "$(prop SurfaceScale)"
+    fi
     ask Snapshot "string:$h/second.png" >/dev/null
     click Open
     click Open
