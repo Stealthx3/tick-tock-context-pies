@@ -127,8 +127,8 @@ tray)
     # Only the D-Bus interface is on the bus, not the helpers QML calls, and
     # opening a pie logs no "Skipped method" (live walk LW-31, audit F-10).
     methods=$(gdbus introspect --session --dest org.ticktock.ContextPies --object-path /ContextPies 2>/dev/null \
-        | awk '/interface org.ticktock.ContextPies /{f=1} f && /methods:/{m=1; next} m && /(signals|properties):/{exit} m && /\(/{sub(/^ */, ""); sub(/\(.*/, ""); print}' | sort | tr '\n' ' ')
-    check only-the-interface "ContextWindowIs CrashForTest Dismiss PlaceIs PointerIs ReopenLast ShowAppActions ShowContextAt ShowFileActions ShowFileActionsAround ShowLauncherActions ShowMenu ShowMenuBar ShowTrayMenu SlicePoint Snapshot " "$methods"
+        | awk '/interface org.ticktock.ContextPies /{f=1} f && /methods:/{m=1; next} m && /(signals|properties):/{exit} m && /\(/ && !/^ *@/{sub(/^ */, ""); sub(/\(.*/, ""); print}' | sort | tr '\n' ' ')
+    check only-the-interface "ContextWindowIs ContextWindowIs CrashForTest Dismiss PlaceIs PointerIs ReopenLast ShowAppActions ShowContextAt ShowFileActions ShowFileActionsAround ShowLauncherActions ShowMenu ShowMenuBar ShowTrayMenu SlicePoint Snapshot " "$methods"
     check no-skipped-methods 0 "$(grep -c 'Skipped method' "$h/app.log")"
     first=$(prop SliceAngles)
     info "first run: $first"
@@ -1218,6 +1218,21 @@ realapps)
         fi
         stop_app
     fi
+    # A GTK window (no Qt bridge, as GTK and Electron apps), where Python
+    # has GTK 3: the Context slice gives its window pie (RC report,
+    # 2026-12-13).
+    if python3 -c 'import gi; gi.require_version("Gtk", "3.0")' 2>/dev/null; then
+        run_app tt-gtk-window python3 -c 'import gi; gi.require_version("Gtk", "3.0"); from gi.repository import Gtk, GLib; GLib.set_prgname("tt-gtk-window"); w = Gtk.Window(title="TT GTK window"); w.set_default_size(600, 400); w.connect("destroy", Gtk.main_quit); w.show_all(); Gtk.main()'
+        if [ -n "$g" ]; then
+            set -- $(at 50 50)
+            check gtk-context-opens true "$(ask ShowContextAt "int32:$1" "int32:$2" string:mouse)"
+            echo "PATH gtk context: $(outcome) zoom=$(prop ZoomKey)" >>"$r"
+            check gtk-context-is-the-window-pie window "$(prop ZoomKey)"
+            checkmatch gtk-context-hub-names-the-window "TT GTK window*" "$(prop Hub)"
+            ask Dismiss >/dev/null; "$TT_FAKE" key 1 sleep 500
+        fi
+        stop_app
+    fi
     # A title bar (with the KWin plugin)
     if command -v kcalc >/dev/null && [ -n "${TICKTOCK_KWIN_PLUGINS:-}" ]; then
         run_app kcalc kcalc
@@ -1459,7 +1474,36 @@ context)
     checkmatch lookup-searches-the-text "search hello ring *" "$(grep '^search' "$h/home.log" | tail -n 1)"
     ask Dismiss >/dev/null
     sleep 0.8
-    # Nothing there: no window at the screen's top left corner.
+    # A window whose app has no Qt bridge (GTK, Electron; here the test
+    # app's plain window without the platform theme): that window's pie, as
+    # its title bar gives it, in the home pie's place; never nothing (RC
+    # report, 2026-12-13).
+    "$TT_TRAYAPP" "$h/plain.log" window >>"$h/app.log" 2>&1 &
+    plainPid=$!
+    sleep 1.5
+    printf 'for (const w of workspace.windowList()) { if (w.caption === "TT Window") { workspace.activeWindow = w; print("tt-plain client " + JSON.stringify(w.clientGeometry)); } }\n' >"$h/findp.js"
+    id=$(dbus-send --session --print-reply=literal --dest=org.kde.KWin /Scripting org.kde.kwin.Scripting.loadScript "string:$h/findp.js" string:tt-findp 2>/dev/null | awk '{print $2}')
+    dbus-send --session --print-reply --dest=org.kde.KWin "/Scripting/Script$id" org.kde.kwin.Script.run >/dev/null 2>&1
+    sleep 0.5
+    geo=$(grep -o 'tt-plain client .*' "$h/kwin.log" | tail -n 1)
+    wx=$(echo "$geo" | sed 's/.*"x":\([0-9]*\).*/\1/'); wy=$(echo "$geo" | sed 's/.*"y":\([0-9]*\).*/\1/')
+    wx=$((wx + 300)); wy=$((wy + 200))
+    check no-bridge-opens true "$(ask ShowContextAt "int32:$wx" "int32:$wy" string:mouse)"
+    check no-bridge-is-the-window-pie window "$(prop ZoomKey)"
+    checkmatch no-bridge-hub-names-the-window "TT Window*" "$(prop Hub)"
+    check no-bridge-at-the-point "$wx,$wy" "$(prop PieCenter)"
+    check no-bridge-swapped-in "boolean true" "$(prop SwappedIn)"
+    ask Dismiss >/dev/null
+    sleep 0.5
+    # From the keyboard too: the active window's pie.
+    check no-bridge-keyboard-opens true "$(ask ShowContextAt "int32:$wx" "int32:$wy" string:keyboard)"
+    check no-bridge-keyboard-is-the-window-pie window "$(prop ZoomKey)"
+    ask Dismiss >/dev/null
+    kill "$plainPid"
+    sleep 0.8
+    # Nothing there: no window at the screen's top left corner. The Table's
+    # pie would be the answer, but tick-tock-table has no interface to open
+    # it from here yet: false, and the caller goes on.
     check nothing-there false "$(ask ShowContextAt int32:2 int32:2 string:mouse)"
     check nothing-there-no-pie "boolean false" "$(prop PieOpen)"
     ;;

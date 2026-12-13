@@ -99,6 +99,7 @@
 
 #include <QLineF>
 
+#include <functional>
 #include <map>
 #include <optional>
 #include <utility>
@@ -589,9 +590,11 @@ public Q_SLOTS:
     /// is there (a short script; ContextWindowIs is its callback); the Qt
     /// bridge in that app gets a context menu event there, in the app's own
     /// process: no synthetic input. The app's menu then comes as ShowMenu
-    /// and opens as usual. A delayed reply: true once that pie opened, false
-    /// when nothing there gives a readable menu (no window, not a Qt app with
-    /// the bridge, or no menu within contextTimeoutMs).
+    /// and opens as usual. Over a window with no readable menu there (an app
+    /// without the bridge, GTK or Electron; no menu within contextTimeoutMs),
+    /// that window's pie opens instead, the one its title bar gives, so the
+    /// slice never does nothing (RC report, 2026-12-13). A delayed reply:
+    /// true once a pie opened, false over no window at all.
     Q_SCRIPTABLE bool ShowContextAt(int x, int y, const QString &input)
     {
         if (m_context) {
@@ -616,13 +619,26 @@ public Q_SLOTS:
                                                "    const g = w.frameGeometry;\n"
                                                "    if (p.x >= g.x && p.x < g.x + g.width && p.y >= g.y && p.y < g.y + g.height) { found = w; }\n"
                                                "}\n"))
-                          + "callDBus(\"org.ticktock.ContextPies\", \"/ContextPies\", \"org.ticktock.ContextPies\", \"ContextWindowIs\",\n"
-                            "         found ? String(found.pid) : \"\", found ? String(found.clientGeometry.x) : \"\",\n"
-                            "         found ? String(found.clientGeometry.y) : \"\", found ? found.caption : \"\");\n");
+                          + "if (!found) {\n"
+                            "    callDBus(\"org.ticktock.ContextPies\", \"/ContextPies\", \"org.ticktock.ContextPies\", \"ContextWindowIs\", \"\", \"\", \"\", \"\");\n"
+                            "} else {\n"
+                            // The window pie's state, as src/kwinscript sends it with ContextTrigger.
+                            "    const w = found, c = w.frameGeometry;\n"
+                            "    const others = workspace.screens.filter(function (s) { const g = s.geometry, x = c.x + c.width / 2, y = c.y + c.height / 2;\n"
+                            "        return !(x >= g.x && x < g.x + g.width && y >= g.y && y < g.y + g.height); }).map(function (s) { return s.name; });\n"
+                            "    const state = {title: w.caption, app: w.resourceClass, appId: w.desktopFileName, maximized: w.maximizeMode === 3,\n"
+                            "        canMaximize: w.maximizable, fullscreen: w.fullScreen, canFullscreen: w.fullScreenable, noBorder: w.noBorder,\n"
+                            "        keepBelow: w.keepBelow, keepOnTop: w.keepAbove, canTile: w.resizeable, canClose: w.closeable,\n"
+                            "        canMinimize: w.minimizable, onAllDesktops: w.onAllDesktops,\n"
+                            "        desktops: workspace.desktops.map(function (d) { return d.id + \"\\t\" + d.name; }),\n"
+                            "        currentDesktop: w.desktops.length > 0 ? w.desktops[0].id : \"\", otherScreens: others};\n"
+                            "    callDBus(\"org.ticktock.ContextPies\", \"/ContextPies\", \"org.ticktock.ContextPies\", \"ContextWindowIs\",\n"
+                            "             String(w.pid), String(w.clientGeometry.x), String(w.clientGeometry.y), w.caption, w.internalId.toString(), state);\n"
+                            "}\n");
         QTimer::singleShot(contextTimeoutMs, this, [this, serial = m_contextSerial] {
             if (m_context && m_context->serial == serial) {
                 qInfo("tick-tock-context-pies: no context menu came in time");
-                contextAnswered(m_context->pid, false, true);
+                contextFallback();
             }
         });
         return false; // not sent: the delayed reply is
@@ -631,6 +647,13 @@ public Q_SLOTS:
     /// its process, its client area's top left and its caption ("" when
     /// there is none).
     Q_SCRIPTABLE void ContextWindowIs(const QString &pid, const QString &clientX, const QString &clientY, const QString &caption)
+    {
+        ContextWindowIs(pid, clientX, clientY, caption, QString(), QVariantMap());
+    }
+    /// The same with the window's KWin id and its window pie state, for the
+    /// window pie when the app gives no menu there.
+    Q_SCRIPTABLE void ContextWindowIs(const QString &pid, const QString &clientX, const QString &clientY, const QString &caption, const QString &window,
+                                      const QVariantMap &state)
     {
         unloadKWinScript(contextScriptName);
         if (!m_context) {
@@ -642,12 +665,14 @@ public Q_SLOTS:
             return;
         }
         m_context->pid = pid.toUInt();
+        m_context->window = window;
+        m_context->windowState = state;
         // The bridge in that app (src/qtbridge/contextservice.h).
         const QString bridge = u"org.ticktock.QtBridge.pid%1"_s.arg(pid);
         QDBusConnectionInterface *bus = QDBusConnection::sessionBus().interface();
         if (!bus || !bus->isServiceRegistered(bridge)) {
             qInfo("tick-tock-context-pies: Context: the window's app has no Qt bridge");
-            contextAnswered(m_context->pid, false, true);
+            contextFallback();
             return;
         }
         const QPoint local = m_context->at - QPoint(qRound(clientX.toDouble()), qRound(clientY.toDouble()));
@@ -658,7 +683,7 @@ public Q_SLOTS:
             const QDBusPendingReply<bool> reply = *call;
             call->deleteLater();
             if (m_context && m_context->serial == serial && !(reply.isValid() && reply.value())) {
-                contextAnswered(m_context->pid, false, true);
+                contextFallback();
             }
         });
     }
@@ -1189,6 +1214,9 @@ private:
         QPoint at;
         QString input;
         quint32 pid = 0; ///< The app whose menu it waits for, once KWin said.
+        QString window; ///< That window's KWin id, for the window pie ("" for none).
+        QVariantMap windowState; ///< Its window pie state (src/kwinscript's).
+        bool fallingBack = false; ///< The window pie is opening in its place.
     };
     std::optional<ContextAsk> m_context;
     quint64 m_contextSerial = 0;
@@ -1196,6 +1224,33 @@ private:
     static inline const QString contextScriptName = u"ticktock-context-pies-context"_s;
     /// Answers ShowContextAt: a menu from its app (`pid`) opened (`ok`), or,
     /// with `final`, nothing will come.
+    /// Nothing readable at the Context slice's point. Over a window: that
+    /// window's pie, as its title bar gives it, in the home pie's place, so
+    /// the slice always opens a pie (RC report, 2026-12-13). Over no window
+    /// (the Table, the wallpaper): false, and the caller goes on; the Table's
+    /// pie has no interface to open it from here yet.
+    void contextFallback()
+    {
+        if (!m_context || m_context->fallingBack) {
+            return;
+        }
+        if (m_context->window.isEmpty() || !openWindowPie) {
+            contextAnswered(m_context->pid, false, true);
+            return;
+        }
+        qInfo("tick-tock-context-pies: Context: no readable menu there: the window pie");
+        m_context->fallingBack = true;
+        // The window pie opens once tick-tock-windows answers (or not) whether
+        // the window is grouped, at most a quarter second later.
+        m_swapInNext = true;
+        openWindowPie(m_context->window, m_context->windowState, m_context->at, [this, serial = m_context->serial](bool ok) {
+            m_swapInNext = false;
+            if (m_context && m_context->serial == serial) {
+                QDBusConnection::sessionBus().send(m_context->call.createReply(ok));
+                m_context.reset();
+            }
+        });
+    }
     void contextAnswered(quint32 pid, bool ok, bool final = false)
     {
         if (!m_context || (!final && (pid == 0 || pid != m_context->pid))) {
@@ -1236,6 +1291,13 @@ private:
     bool m_appPie = false; ///< The open pie is an app-icon pie (ShowAppActions).
     QList<QObject *> m_leaving; ///< Surfaces of pies that gave way to another, folding (swapOut).
     bool m_swapInNext = false; ///< The pie about to open takes the home pie's place (the Context slice).
+
+public:
+    /// Opens the window pie for a KWin window id and state at a point, then
+    /// says whether it opened (set in main(): the WindowPieService's).
+    std::function<void(const QString &window, const QVariantMap &state, QPoint at, std::function<void(bool)> done)> openWindowPie;
+
+private:
     std::optional<Last> m_last;
     std::optional<std::pair<QString, QString>> m_held; ///< An app menu not yet told "closed".
     bool m_goingHome = false;
@@ -1883,7 +1945,10 @@ private:
         }
     }
 
-    void open(const QString &window, const QVariantMap &state, double x, double y)
+public:
+    /// Opens the pie for `window` at (x, y) whatever the input's matrix row
+    /// (the Context slice's fallback), then calls `done` with whether it did.
+    void open(const QString &window, const QVariantMap &state, double x, double y, std::function<void(bool)> done = {})
     {
         WindowState w;
         w.window = window.toStdString();
@@ -1933,14 +1998,19 @@ private:
         // Shift held on the right-click (the KWin plugin's "form": "list"):
         // the themed classic list, summoned by a press still held (rule 2.41).
         const bool list = state.value(u"form"_s).toString() == u"list"_s;
-        connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, w, x, y, list](QDBusPendingCallWatcher *call) mutable {
+        connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, w, x, y, list, done](QDBusPendingCallWatcher *call) mutable {
             const QDBusPendingReply<bool> reply = *call;
             w.grouped = reply.isValid() && reply.value();
             call->deleteLater();
-            m_host->openDocument(QString::fromStdString(windowPieDocument(w, windowLayout())), qRound(x), qRound(y), QLatin1String(zoomkeys::Window), std::nullopt, list,
-                                 list);
+            const bool ok = m_host->openDocument(QString::fromStdString(windowPieDocument(w, windowLayout())), qRound(x), qRound(y),
+                                                 QLatin1String(zoomkeys::Window), std::nullopt, list, list);
+            if (done) {
+                done(ok);
+            }
         });
     }
+
+private:
 
     /// The window pie's arrangement from System Settings.
     static WindowLayout windowLayout()
@@ -2018,6 +2088,9 @@ int main(int argc, char **argv)
     // The window pie for the title bar's context trigger (src/kwinplugin). Another
     // window pie host (tick-tock-windows) may own the name instead.
     WindowPieService windowPie(&host);
+    host.openWindowPie = [&windowPie](const QString &window, const QVariantMap &state, QPoint at, std::function<void(bool)> done) {
+        windowPie.open(window, state, at.x(), at.y(), std::move(done));
+    };
     if (!bus.registerObject(u"/WindowPie"_s, &windowPie, QDBusConnection::ExportScriptableSlots) || !bus.registerService(u"org.ticktock.WindowPie"_s)) {
         qWarning().noquote() << "org.ticktock.WindowPie is taken; the title bar's window pie is another host's";
     }
