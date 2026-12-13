@@ -1149,6 +1149,47 @@ screens)
     check nowhere-opens true "$(ask ShowFileActions "array:string:$url" int32:640 int32:5000)"
     checkmatch nowhere-on-the-primary "640,*" "$(prop PieCenter)"
     ask Dismiss >/dev/null
+    # The Context slice on the second, scaled screen (RC check, 2026-12-13):
+    # a window there, and ShowContextAt at a global point inside it (home
+    # sends global logical points, as KWin gives window positions), opens
+    # its pie on that screen. First a Qt app with the bridge (its own menu),
+    # then a window whose app has none (its window pie).
+    place() { # caption: move that window to (2800, 420), 600x400, on the second screen
+        printf 'for (const w of workspace.windowList()) { if (w.caption === "%s") { w.frameGeometry = {x: 2800, y: 420, width: 600, height: 400}; workspace.activeWindow = w; } }\n' "$1" >"$h/place.js"
+        # Where it is once KWin has moved it, read by a second script.
+        printf 'for (const w of workspace.windowList()) { if (w.caption === "%s") { const g = w.frameGeometry; print("tt-placed " + Math.round(g.x) + "," + Math.round(g.y) + " " + w.output.name); } }\n' "$1" >"$h/where.js"
+        for js in place where; do
+            n=tt-$js$(date +%s%N)
+            id=$(dbus-send --session --print-reply=literal --dest=org.kde.KWin /Scripting org.kde.kwin.Scripting.loadScript "string:$h/$js.js" "string:$n" 2>/dev/null | awk '{print $2}')
+            dbus-send --session --print-reply --dest=org.kde.KWin "/Scripting/Script$id" org.kde.kwin.Script.run >/dev/null 2>&1
+            sleep 0.8
+        done
+        info "$(grep -o 'tt-placed .*' "$h/kwin.log" | tail -n 1)"
+    }
+    : >"$h/qt.log"
+    QT_QPA_PLATFORMTHEME=ticktock QT_PLUGIN_PATH="$TT_QTPLUGINS" "$TT_TRAYAPP" "$h/qt.log" qmenu >>"$h/app.log" 2>&1 &
+    qtPid=$!
+    waitfor "$h/qt.log" ready
+    sleep 1
+    place "TT Qt app"
+    check qt-window-on-the-second "tt-placed 2800,420 $second" "$(grep -o 'tt-placed .*' "$h/kwin.log" | tail -n 1)"
+    check context-second-screen-opens true "$(ask ShowContextAt int32:3311 int32:670 string:mouse)"
+    checkmatch context-second-screen-the-apps-menu "*action:file-open*" "$(prop SliceIds)"
+    check context-second-screen-at-the-point "3311,670" "$(prop PieCenter)"
+    check context-second-screen-bound "$second" "$(prop SurfaceScreen)"
+    ask Dismiss >/dev/null
+    waitfor "$h/qt.log" "chose none"
+    kill "$qtPid"; sleep 0.8
+    "$TT_TRAYAPP" "$h/plain.log" window >>"$h/app.log" 2>&1 &
+    plainPid=$!
+    sleep 1.5
+    place "TT Window"
+    check plain-window-on-the-second "tt-placed 2800,420 $second" "$(grep -o 'tt-placed .*' "$h/kwin.log" | tail -n 1)"
+    check context-second-screen-no-bridge-opens true "$(ask ShowContextAt int32:3311 int32:670 string:mouse)"
+    check context-second-screen-window-pie window "$(prop ZoomKey)"
+    check context-second-screen-no-bridge-bound "$second" "$(prop SurfaceScreen)"
+    ask Dismiss >/dev/null
+    kill "$plainPid"
     info "$(grep 'the pie is on' "$h/app.log" | sed 's/.*the pie is on/pie on/' | tr '\n' ';')"
     ;;
 realapps)
