@@ -235,12 +235,12 @@ public:
         // In its place (motion study "From a context pie to the home pie",
         // 2026-12-16): this pie's slices fold into its hub now, the empty
         // disc stays, and home says when it is on the screen.
-        QVariant fold = -1;
-        QMetaObject::invokeMethod(m_window->property("contextPie").value<QObject *>(), "giveWay", Q_RETURN_ARG(QVariant, fold));
-        if (fold.toInt() >= 0) {
+        int fold = -1; // as giveWay() declares it: another type is not converted
+        QMetaObject::invokeMethod(m_window->property("contextPie").value<QObject *>(), "giveWay", Q_RETURN_ARG(int, fold));
+        if (fold >= 0) {
             m_awaitsHome = m_window;
             if (swapOutSurface()) {
-                askHome(u"SwapFromContext"_s, {qRound(x), qRound(y), targetLabel(), fold.toInt()});
+                askHome(u"SwapFromContext"_s, {qRound(x), qRound(y), targetLabel(), fold});
                 return;
             }
             m_awaitsHome = nullptr;
@@ -1654,7 +1654,10 @@ public:
                                                         | LayerShellQt::Window::AnchorRight));
         layer->setExclusiveZone(-1);
         layer->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityExclusive);
-        layer->setScope(u"tick-tock-context-pie"_s);
+        // KWin opens every ordinary window with an effect of its own: in
+        // another pie's place it would fade in and grow over the disc that is
+        // there. "utility" is the kind that no effect of it animates.
+        layer->setScope(swapped || m_swapInNext ? u"utility"_s : u"tick-tock-context-pie"_s);
         m_window->show();
         // Which output the surface is on and at what scale, once it draws: on
         // a fractional output (1.25) Qt takes wp_fractional_scale_v1 with a

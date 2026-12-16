@@ -1506,12 +1506,35 @@ context)
     checkmatch hub-leads-home "from $px $py *" "$(grep '^from' "$h/home.log" | tail -n 1)"
     check home-took-over "boolean false" "$(prop PieOpen)"
     check app-menu-still-waits "$before" "$(grep -c chose "$h/qt.log")"
+    # In its place: the slices have folded by now, and the empty disc waits
+    # until home is on the screen (the stand-in answers after 1.5 s).
+    if grep -q '^swap' "$h/home.log"; then
+        check home-disc-waits "int32 1" "$(prop SwappingOut)"
+        i=0; while [ "$i" -lt 30 ] && [ "$(prop SwappingOut)" != "int32 0" ]; do sleep 0.1; i=$((i + 1)); done
+        check home-disc-goes "int32 0" "$(prop SwappingOut)"
+    else
+        # Only with a look that cannot keep its disc.
+        check home-no-swap-with-an-older-look 0 "$(cat "$TT_QMLPATH"/org/ticktock/themes/ThemedLook.qml 2>/dev/null | grep -c 'property bool swapHolds')"
+    fi
     check reopens true "$(ask ReopenLast "int32:$px" "int32:$py")"
     checkmatch reopened-the-same-menu "*action:file-open*" "$(prop SliceIds)"
     click Open
     waitfor "$h/qt.log" "chose file_open"
     check reopened-action-ran "chose file_open" "$(grep chose "$h/qt.log" | tail -n 1)"
     check nothing-left-to-reopen false "$(ask ReopenLast "int32:$px" "int32:$py")"
+    # Home does not open: the same pie is there again, and its app waits.
+    if grep -q '^swap' "$h/home.log"; then
+        ask ShowContextAt "int32:$px" "int32:$py" string:mouse >/dev/null
+        before=$(grep -c chose "$h/qt.log")
+        : >"$h/home.log.refuse"
+        "$TT_FAKE" move "$px" "$py" sleep 200 click left sleep 1200
+        rm "$h/home.log.refuse"
+        check home-refused-pie-back "boolean true" "$(prop PieOpen)"
+        checkmatch home-refused-same-pie "*action:file-open*" "$(prop SliceIds)"
+        check home-refused-app-waits "$before" "$(grep -c chose "$h/qt.log")"
+        ask Dismiss >/dev/null
+        sleep 0.8
+    fi
     # Home closing without coming back tells the app "closed".
     ask ShowContextAt "int32:$px" "int32:$py" string:mouse >/dev/null
     before=$(grep -c chose "$h/qt.log")

@@ -329,7 +329,7 @@ private:
 };
 
 // A stand-in for tick-tock-home's org.ticktock.Home: the home pie's SummonAt.
-class FakeHome : public QObject
+class FakeHome : public QObject, protected QDBusContext
 {
     Q_OBJECT
     Q_CLASSINFO("D-Bus Interface", "org.ticktock.Home")
@@ -347,6 +347,25 @@ public Q_SLOTS:
         if (f.open(QIODevice::Append)) {
             f.write("summon " + QByteArray::number(x) + ' ' + QByteArray::number(y) + '\n');
         }
+    }
+    // In the context pie's place: as the real one, the answer comes only once
+    // it is on the screen, here well after the context pie has folded. "gone"
+    // as the target: home does not open.
+    bool SwapFromContext(int x, int y, const QString &target, int foldMs)
+    {
+        QFile f(m_log);
+        if (f.open(QIODevice::Append)) {
+            f.write("swap " + QByteArray::number(x) + ' ' + QByteArray::number(y) + ' ' + QByteArray::number(foldMs) + ' ' + target.toUtf8() + '\n');
+        }
+        if (QFile::exists(m_log + QStringLiteral(".refuse"))) {
+            return false;
+        }
+        const bool ok = SummonFromContext(x, y, target);
+        setDelayedReply(true);
+        QTimer::singleShot(1500, this, [asked = message(), bus = connection(), ok] {
+            bus.send(asked.createReply(ok));
+        });
+        return ok;
     }
     // As the real home pie: it takes over as the active pie, so the context
     // pie closes; Done() releases it.
