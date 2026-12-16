@@ -173,7 +173,9 @@ public:
         auto *activePie = new QDBusServiceWatcher(u"org.ticktock.ActivePie"_s, QDBusConnection::sessionBus(),
                                                   QDBusServiceWatcher::WatchForUnregistration, this);
         connect(activePie, &QDBusServiceWatcher::serviceUnregistered, this, [this] {
-            if (!m_window || m_folding) {
+            // Not while this pie gives way: then it is its own name that goes,
+            // before home has taken it (askHome).
+            if (!m_awaitsHome && (!m_window || m_folding)) {
                 releaseHeld();
             }
         });
@@ -267,6 +269,10 @@ private:
             const bool gaveWay = m_awaitsHome != nullptr;
             takeAway(std::exchange(m_awaitsHome, nullptr)); // home is seen, or never will be
             if (reply.isValid() && reply.value()) {
+                QDBusConnectionInterface *bus = QDBusConnection::sessionBus().interface();
+                if (gaveWay && bus && !bus->isServiceRegistered(u"org.ticktock.ActivePie"_s)) {
+                    releaseHeld(); // home came and is closed again already
+                }
                 return;
             }
             if (unknown) {
