@@ -119,6 +119,22 @@ Item {
     function dismiss() {
         pie.dismiss()
     }
+    /// The home pie is about to take this one's place: whether it can, and
+    /// how long the slices take to fold into the hub (ms); -1 when not. It
+    /// can when this is one whole pie with its hub, not a chain, a ring round
+    /// content or a list, whose discs are not where the home pie's will be.
+    /// After the fold the empty disc stays until the surface goes
+    /// (tick-tock-themes' `swapHolds`; -1 with a look without it).
+    function giveWay(): int {
+        const levels = pie.levels
+        const look = view.lookItem
+        if (!pie.open || levels.length !== 1 || levels[0].form !== PieController.Full || levels[0].hollow === true || levels[0].hubless === true
+                || !look || !("swapHolds" in look)) {
+            return -1
+        }
+        look.swapHolds = true
+        return Math.max(0, look.swapMs ?? 0)
+    }
 
     PieController {
         id: pie

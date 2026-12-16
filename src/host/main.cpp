@@ -232,26 +232,67 @@ public:
         // keep what this pie was, and do not tell its app "closed" yet.
         m_last = Last{m_document, m_zoomKey, m_targetUrls, m_menuService, m_menuPath, m_list};
         m_goingHome = true;
-        QDBusMessage m = QDBusMessage::createMethodCall(service, u"/Home"_s, service, u"SummonFromContext"_s);
-        m << qRound(x) << qRound(y) << targetLabel();
+        // In its place (motion study "From a context pie to the home pie",
+        // 2026-12-16): this pie's slices fold into its hub now, the empty
+        // disc stays, and home says when it is on the screen.
+        QVariant fold = -1;
+        QMetaObject::invokeMethod(m_window->property("contextPie").value<QObject *>(), "giveWay", Q_RETURN_ARG(QVariant, fold));
+        if (fold.toInt() >= 0) {
+            m_awaitsHome = m_window;
+            if (swapOutSurface()) {
+                askHome(u"SwapFromContext"_s, {qRound(x), qRound(y), targetLabel(), fold.toInt()});
+                return;
+            }
+            m_awaitsHome = nullptr;
+        }
+        askHome(u"SummonFromContext"_s, {qRound(x), qRound(y), targetLabel()});
+    }
+
+private:
+    /// Asks the home pie to open (goHome): `args` begin with the point.
+    void askHome(const QString &method, const QVariantList &args)
+    {
+        const QString service = u"org.ticktock.Home"_s;
+        QDBusMessage m = QDBusMessage::createMethodCall(service, u"/Home"_s, service, method);
+        m.setArguments(args);
         auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(m), this);
-        connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, service, x, y](QDBusPendingCallWatcher *call) {
+        connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, service, method, args](QDBusPendingCallWatcher *call) {
             const QDBusPendingReply<bool> reply = *call;
             call->deleteLater();
+            const bool unknown = reply.isError() && reply.error().type() == QDBusError::UnknownMethod;
+            if (unknown && method == "SwapFromContext"_L1) {
+                askHome(u"SummonFromContext"_s, args.first(3)); // an older home
+                return;
+            }
+            const bool gaveWay = m_awaitsHome != nullptr;
+            takeAway(std::exchange(m_awaitsHome, nullptr)); // home is seen, or never will be
             if (reply.isValid() && reply.value()) {
                 return;
+            }
+            if (unknown) {
+                QDBusMessage plain = QDBusMessage::createMethodCall(service, u"/Home"_s, service, u"SummonAt"_s);
+                plain.setArguments(args.first(2));
+                QDBusConnection::sessionBus().asyncCall(plain);
+            } else if (gaveWay && ReopenLast(args.at(0).toInt(), args.at(1).toInt())) {
+                return; // home did not open: this pie is there again
             }
             // No way back: this pie's app hears "closed" as usual.
             m_goingHome = false;
             releaseHeld();
             m_last.reset();
-            if (reply.isError() && reply.error().type() == QDBusError::UnknownMethod) {
-                QDBusMessage plain = QDBusMessage::createMethodCall(service, u"/Home"_s, service, u"SummonAt"_s);
-                plain << qRound(x) << qRound(y);
-                QDBusConnection::sessionBus().asyncCall(plain);
-            }
         });
     }
+    /// Takes the surface of a pie that gave way off the screen.
+    void takeAway(QObject *surface)
+    {
+        auto *window = qobject_cast<QQuickWindow *>(surface);
+        if (window && m_leaving.removeOne(surface)) {
+            window->hide();
+            window->deleteLater();
+        }
+    }
+
+public:
     // ---- Typing into the pie (ContextPieSearch.qml, rules 2.44 to 2.48) ----
     /// Typing into a pie searches unless turned off: the shell's shared key,
     /// ticktockrc [Home] TypeToSearch (default on), read at each key.
@@ -360,14 +401,9 @@ public:
     {
         if (surface == m_window && m_folding) {
             destroySurface();
-        } else if (m_leaving.removeOne(surface)) {
-            // A pie that gave way to another (swapOut) has folded.
-            auto *window = qobject_cast<QQuickWindow *>(surface);
-            if (window) {
-                window->hide();
-                window->deleteLater();
-            }
-        }
+        } else if (surface != m_awaitsHome) {
+            takeAway(surface); // a pie that gave way to another has folded
+        } // else its empty disc stays until home is seen (askHome)
     }
     /// A pie still open gives way to the one about to open in its place:
     /// its app hears "closed" as for any dismissal, it folds its slices into
@@ -1291,6 +1327,7 @@ private:
 
     bool m_folding = false; ///< The pie has closed; its close motion is playing.
     bool m_appPie = false; ///< The open pie is an app-icon pie (ShowAppActions).
+    QPointer<QQuickWindow> m_awaitsHome; ///< The one of them whose place the home pie takes.
     QList<QObject *> m_leaving; ///< Surfaces of pies that gave way to another, folding (swapOut).
     bool m_swapInNext = false; ///< The pie about to open takes the home pie's place (the Context slice).
 
