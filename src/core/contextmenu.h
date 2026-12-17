@@ -123,10 +123,19 @@ struct Slice {
     /// also where its Icon= is a name other things use ("printer").
     std::string appId;
 
-    // Not in menu format 2 (docs/status.md, Interface needs): kept here so a
-    // later format can carry them; toMenuDocument() leaves them out.
-    bool separatorBefore = false; ///< A heavy tick on the rim before this slice (rule 2.25).
+    // Menu format 2 `separator`, `section` and `radio` (tick-tock-pie-engine,
+    // rule 2.42): the classic list's separator rows and radio dots. Every
+    // slice keeps its separator and section; toMenuDocument() writes them
+    // only for the classic list (`inAppOrder`, TranslateOptions::appOrder):
+    // a pie places its slices by rule, not in the app's order, so a separator
+    // there would sit between slices it never separated (rule 2.25's rim
+    // ticks are not drawn yet).
+    bool separatorBefore = false; ///< A separator before this slice (rules 2.25, 2.42).
     std::string section; ///< This slice starts a named section (rule 2.25).
+    bool inAppOrder = false; ///< In a classic list, in the app's order: its separator and section are written.
+    /// One option of a radio group as its own row (the classic list, rule
+    /// 2.42): a radio dot, filled when `checked`.
+    bool radio = false;
 };
 
 /// How the pie is shaped, which decides where anchored verbs go.

@@ -193,7 +193,10 @@ std::vector<Entry> entriesOf(const std::vector<SourceItem> &items, const SourceM
                 }
             } else {
                 e.slice = leafFor(item, id, keys[i], menu);
-                if (item.toggle != Toggle::None) {
+                if (item.toggle == Toggle::Radio && o.appOrder) {
+                    e.slice.radio = true; // the classic list: a radio dot (rule 2.42)
+                    e.slice.checked = item.checked;
+                } else if (item.toggle != Toggle::None) {
                     e.slice.control = "flip"; // rule 2.26
                     e.slice.checked = item.checked;
                 } else if (e.role == Role::Destructive && !e.slice.actionType.empty()) {
@@ -203,6 +206,33 @@ std::vector<Entry> entriesOf(const std::vector<SourceItem> &items, const SourceM
             if (e.slice.icon.empty()) {
                 e.slice.icon = verbIcon(e.role, item);
             }
+        } else if (o.appOrder) {
+            // The classic list keeps the app's own items (rule 2.42): each
+            // option its own row with a radio dot, the current one filled.
+            bool first = true;
+            std::vector<std::pair<std::string, std::string>> optionNames;
+            for (const SourceItem *r : u.radios) {
+                optionNames.emplace_back(r->name, r->label);
+            }
+            const std::vector<std::string> optionKeys = actionKeys(optionNames);
+            for (std::size_t k = 0; k < u.radios.size(); ++k) {
+                std::string optionId = "action:" + slug(optionKeys[k]);
+                for (int n = 2; usedIds.count(optionId); ++n) {
+                    optionId = "action:" + slug(optionKeys[k]) + '-' + std::to_string(n);
+                }
+                usedIds.insert(optionId);
+                Entry option;
+                option.slice = leafFor(*u.radios[k], optionId, optionKeys[k], menu);
+                option.slice.radio = true;
+                option.slice.checked = u.radios[k]->checked;
+                if (first) {
+                    option.slice.separatorBefore = u.separatorBefore;
+                    option.slice.section = u.section;
+                    first = false;
+                }
+                entries.push_back(std::move(option));
+            }
+            continue;
         } else {
             // A radio group: one slice showing the current choice as a hint;
             // its options open from it, the current one checked (rule 2.27).
@@ -415,7 +445,11 @@ std::vector<Slice> translateLevel(const std::vector<SourceItem> &items, const So
         std::copy_if(items.begin(), items.end(), std::back_inserter(shown), [](const SourceItem &i) {
             return i.visible;
         });
-        return place(entriesOf(shown, menu, o, path), o, false);
+        std::vector<Slice> list = place(entriesOf(shown, menu, o, path), o, false);
+        for (Slice &s : list) {
+            s.inAppOrder = true; // its separators are written (toMenuDocument())
+        }
+        return list;
     }
     return place(withMemory(entriesOf(items, menu, o, path), o, path), o, anchor);
 }
@@ -479,6 +513,19 @@ void appendSlice(std::string &out, const Slice &s)
     }
     if (!s.enabled) {
         out += ",\"enabled\":false";
+    }
+    // Only where the slices keep the app's order (the classic list): a pie
+    // places its slices by rule, and a separator there would sit between
+    // slices it never separated.
+    if (s.inAppOrder && s.separatorBefore) {
+        out += ",\"separator\":true";
+    }
+    if (s.inAppOrder && !s.section.empty()) {
+        out += ",\"section\":";
+        appendJsonString(out, s.section);
+    }
+    if (s.radio) {
+        out += s.checked ? ",\"radio\":true,\"checked\":true" : ",\"radio\":true";
     }
     if (!s.control.empty()) {
         out += ",\"control\":{\"type\":";

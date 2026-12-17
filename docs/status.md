@@ -607,7 +607,7 @@ Built from the earlier list: the themed list and its settings, keyboard-opened m
 
 ## Open points
 
-1. **Sections and separators** (rule 2.25) cannot be drawn: menu format 2 has no field for them. The translator keeps them (`separatorBefore`, `section`) and does not write them. See Interface needs.
+1. **Sections and separators** (rule 2.25): in the classic list they are written as the format's `separator` and `section` (tick-tock-pie-engine#130; `docs/status/2026-12-17-list-separators-radios.md`). In a pie they are kept on the slice but not written, since its slices leave the app's order.
 2. **Radio groups** (rule 2.27): DBusMenu and QMenu do not name a group, so radio options in a row with no separator between them count as one group (interpretation). An unnamed group shows its current choice as its label (PLACEHOLDER). Its options are flip slices with the current one checked, so the look can draw the amber dot.
 3. **Hidden items** (DBusMenu `visible` false) are dimmed in their slot instead of left out (interpretation of rules 2.28 and 2.30: the app offers them for this kind of target).
 4. **Labels that change**, such as "Pause sync" and "Resume sync" with no object name, are two keys: each keeps its own slot, and one is always dimmed. Avoidable only where the source names its items.
