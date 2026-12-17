@@ -715,16 +715,22 @@ drop)
             dbus-send --session --print-reply --dest=org.kde.KWin "/Scripting/Script$id" org.kde.kwin.Script.run >/dev/null 2>&1
         done
         sleep 4
-        # Where Target and z.txt are: the Menu key's pie opens at the selected
-        # item (rule 2.18). Home selects the first item, Target (folders come
-        # first); typing z selects z.txt.
-        "$TT_FAKE" key 102 sleep 400 key 127 sleep 2000
-        folder=$(prop PieCenter); ask Dismiss >/dev/null; sleep 1
+        # Where Target and z.txt are: the middle of the hollow ring's content
+        # when the Menu key opens each one's pie (rule 2.18; the ring itself
+        # may shift away from an icon at the screen's edge). Typing a name's
+        # first letter selects it (Dolphin's type-ahead).
+        itemat() { # the last ring's content's middle, from the host's log
+            grep -o 'a hollow ring around ([0-9-]*, [0-9-]*, [0-9]* x [0-9]*)' "$h/app.log" | tail -n 1 \
+                | sed 's/.*(\([0-9-]*\), \([0-9-]*\), \([0-9]*\) x \([0-9]*\))/\1 \2 \3 \4/' | awk '{ printf "%d,%d", $1 + $3 / 2, $2 + $4 / 2 }'
+        }
+        "$TT_FAKE" key 20 sleep 600 key 127 sleep 2000
+        folder=$(itemat); ask Dismiss >/dev/null; sleep 1.5
         "$TT_FAKE" key 44 sleep 600 key 127 sleep 2000
-        file=$(prop PieCenter); ask Dismiss >/dev/null; sleep 1
+        file=$(itemat); ask Dismiss >/dev/null; sleep 1
         info "dolphin: Target at $folder, z.txt at $file"
         fx=${folder%,*}; fy=${folder#*,}; zx=${file%,*}; zy=${file#*,}
         if [ -n "$folder" ] && [ -n "$file" ] && [ "$folder" != "$file" ]; then
+            rings=$(grep -c 'a hollow ring around' "$h/app.log")
             "$TT_FAKE" move "$zx" "$zy" sleep 300 down left sleep 200 \
                 move $((zx + 10)) $((zy + 10)) sleep 100 move $((zx + 40)) $((zy + 30)) sleep 100 \
                 move $(((zx + fx) / 2)) $(((zy + fy) / 2)) sleep 150 move $((fx + 10)) $((fy + 5)) sleep 150 \
@@ -732,13 +738,10 @@ drop)
             check dolphin-drop-menu-opens "boolean true" "$(prop PieOpen)"
             info "dolphin drop pie: $(prop Hub) / $(prop Slices) / hollow $(prop PieHollow) at $(prop PieCenter)"
             check dolphin-drop-hollow-ring "boolean true" "$(prop PieHollow)"
-            center=$(prop PieCenter); cx=${center%,*}; cy=${center#*,}
-            # Around Target: within 40 px of its middle, and nowhere near z.txt.
-            if [ -n "$center" ] && [ $(((cx - fx) * (cx - fx) + (cy - fy) * (cy - fy))) -le 1600 ]; then
-                check dolphin-drop-ring-around-the-target ok ok
-            else
-                check dolphin-drop-ring-around-the-target "near $folder" "$center"
-            fi
+            # Around Target: the ring's content is Target's item, as its own
+            # Menu key pie had it, not z.txt's.
+            check dolphin-drop-is-a-new-ring yes "$([ "$(grep -c 'a hollow ring around' "$h/app.log")" -gt "$rings" ] && echo yes)"
+            check dolphin-drop-ring-around-the-target "$folder" "$(itemat)"
             ask Snapshot "string:$h/dolphin-drop-ring.png" >/dev/null
             command -v spectacle >/dev/null && timeout 10 spectacle -b -n -f -o "$h/dolphin-drop-screen.png" >/dev/null 2>&1
             ask Dismiss >/dev/null

@@ -231,6 +231,8 @@ struct LastDrop {
 LastDrop lastDrop;
 /// How long after a drop its menu may come (KIO first asks what the target is).
 constexpr int dropMenuWithinMs = 10000;
+/// The most items of a view looked through for the one dropped on.
+constexpr int maxDropScan = 20000;
 
 /// The item of a view at `global` (Qt's global coordinates) in `root`'s
 /// window, from the accessibility tree: the deepest view (an interface with
@@ -243,7 +245,20 @@ QRect viewItemAt(QObject *root, QWindow *window, const QPoint &global)
     for (int depth = 0; iface && depth < 12; ++depth) {
         QAccessibleInterface *child = iface->childAt(global.x(), global.y());
         if (iface->selectionInterface()) {
-            if (child && child != iface && child->rect().isValid() && child->rect().contains(global)) {
+            // Dolphin's view reads childAt()'s point in its scene's
+            // coordinates, not the screen's: where the child it gives is not
+            // under the point, look for the one that is.
+            if (!child || child == iface || !child->rect().contains(global)) {
+                child = nullptr;
+                const int count = std::min(iface->childCount(), maxDropScan);
+                for (int i = 0; i < count && !child; ++i) {
+                    QAccessibleInterface *c = iface->child(i);
+                    if (c && c->rect().isValid() && c->rect().contains(global)) {
+                        child = c;
+                    }
+                }
+            }
+            if (child) {
                 const QRect r = child->rect(); // global, as Qt knows it
                 return QRect(window->mapFromGlobal(r.topLeft()), r.size());
             }
