@@ -309,6 +309,48 @@ void classicList()
     CHECK(ids(translate(m, o)) != ids(list));
 }
 
+// The classic list's look (rule 2.42, plate p. 60): separators and named
+// sections before their rows, a radio group's options each a row of their
+// own with the current one checked; a pie leaves the separators out.
+void classicListSeparatorsAndRadios()
+{
+    SourceMenu m;
+    m.actionType = "test";
+    SourceItem view;
+    view.kind = SourceItem::Kind::Section;
+    view.label = "View";
+    SourceItem icons = item("Icons", {}, "view_icons");
+    SourceItem details = item("Details", {}, "view_details");
+    icons.toggle = details.toggle = Toggle::Radio;
+    icons.checked = true;
+    SourceItem hidden = item("Hidden files", {}, "show_hidden");
+    hidden.toggle = Toggle::Check;
+    SourceItem lone = item("Only one", {}, "lone");
+    lone.toggle = Toggle::Radio;
+    m.items = {item("Create new"), separator(), item("Paste"), view, icons, details, hidden, separator(), lone};
+    TranslateOptions o;
+    o.app = "org.example.files";
+    o.appOrder = true;
+    const Slice list = translate(m, o);
+    CHECK((ids(list) == std::vector<std::string>{"action:create-new", "action:paste", "action:view-icons", "action:view-details", "action:show-hidden", "action:lone"}));
+    CHECK(!list.items[0].separatorBefore && list.items[1].separatorBefore);
+    CHECK(list.items[2].section == "View" && list.items[2].radio && list.items[2].checked);
+    CHECK(list.items[3].radio && !list.items[3].checked && list.items[3].section.empty());
+    CHECK(list.items[4].control == "flip" && !list.items[4].radio); // a check box
+    CHECK(list.items[5].separatorBefore && list.items[5].radio && list.items[5].control.empty()); // a lone option: a radio row
+    const std::string doc = toMenuDocument(list);
+    CHECK(doc.find("\"separator\":true") != std::string::npos);
+    CHECK(doc.find("\"section\":\"View\"") != std::string::npos);
+    CHECK(doc.find("\"radio\":true,\"checked\":true") != std::string::npos);
+    CHECK(engineAccepts(doc));
+    // As a pie: the group is one slice, and no separators.
+    o.appOrder = false;
+    const Slice pie = translate(m, o);
+    CHECK(toMenuDocument(pie).find("\"separator\"") == std::string::npos);
+    CHECK(toMenuDocument(pie).find("\"radio\"") == std::string::npos);
+    CHECK(find(pie, "choice:view") != nullptr);
+}
+
 // Forgetting (audit F-09): by default a slice gone from the menu stays
 // dimmed in its slot for good (rule 2.30); with forgetting on, after N
 // openings in a row, or N days, missing, it is forgotten and its slot freed.
@@ -416,6 +458,7 @@ int main()
     unlabelledItems();
     menuBar();
     classicList();
+    classicListSeparatorsAndRadios();
     forgetting();
     if (failures) {
         std::fprintf(stderr, "%d check(s) failed\n", failures);

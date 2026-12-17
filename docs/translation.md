@@ -28,9 +28,10 @@ An id must stay the same every time the same menu opens, including after the app
 | Hidden item (`visible` false) | Dimmed in its slot. INTERPRETATION: the app has the item for this kind of target but not now | 2.28, 2.30 |
 | Check item | A flip slice (`control: flip`, `checked`) | 2.26 |
 | Radio options in a row, with no separator between | One slice. Its label is the section's name (PLACEHOLDER: an unnamed group shows the current choice); its description is the current choice; the options open from it as flip slices, the current one checked. INTERPRETATION: DBusMenu and QMenu do not name a group | 2.27 |
+| Radio options, in the classic list | Each option a row of its own, in the app's order: `radio` with `checked` on the current choice (a radio dot, rule 2.42); a lone radio option too. The group's separator or section goes on its first option | 2.42 |
 | A lone radio option | A flip slice | 2.26 |
 | Destructive leaf (delete, move to trash, Quit) | `control: pull`: pulled past the rim through tick-tock-controls' `ControlHost`, never run by a click | 2.14, 2.29 |
-| Separator, named section | Kept on the slice (`separatorBefore`, `section`) but **not written**: menu format 2 has no field for them (status.md, Interface needs) | 2.25 |
+| Separator, named section | In the classic list (`appOrder`): written as the menu format's `separator` and `section` on the item after it (tick-tock-pie-engine#130), a row of ticks with the name (rule 2.42). In a pie: not written, since its slices leave the app's order (rule 2.25's rim ticks are not drawn) | 2.25, 2.42 |
 
 **Roles** come from the source where it has them, and otherwise from `guessRole()`. It checks, in order: a KStandardAction name (`edit_copy`, `edit_paste`, `edit_cut`, `file_quit`, `deletefile`, `movetotrash`), then the icon (`edit-copy`, `edit-paste`, `edit-cut`, `edit-delete`, `trash-empty`, `application-exit`), then the English label (Copy, Paste, Cut, Delete, Move to Trash, Quit, Exit). The label check is a fallback only: translated apps rely on names and icons.
 
