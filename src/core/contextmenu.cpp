@@ -659,6 +659,12 @@ std::string artbookIcon(const SourceItem &item)
     if (v.find("wallpaper") != std::string::npos || i == "preferences-desktop-wallpaper") {
         return "tt-picture"; // the Table pie's Wallpaper glyph
     }
+    // Cancel (KIO's drop menu: process-stop) is the artbook's Close and
+    // Dismiss X (the maintainer, 2026-12-17). Not every process-stop: a
+    // Stop is not a Cancel.
+    if (i == "process-stop" && startsWith(v, "cancel")) {
+        return "tt-close";
+    }
     if (i == "view-more-symbolic" || i == "overflow-menu") {
         return "tt-more";
     }

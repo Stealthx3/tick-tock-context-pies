@@ -193,8 +193,9 @@ std::string verbIcon(Role role, const SourceItem &item);
 /// a known action name, else the app's own icon. Breeze's edit-move, for
 /// example, is edit-copy with its back page faded, so Move Here read as Copy
 /// Here (round 33); the artbook's Move to… glyph is a folder with an arrow.
-/// Verbs the artbook does not draw (Link Here, Cancel, Copy To, Cut, Paste)
-/// keep the app's icon.
+/// The drop menu's Cancel wears Close's X (`tt-close`, as the artbook's
+/// Close and Dismiss; the maintainer, 2026-12-17). Verbs the artbook does not
+/// draw (Link Here, Copy To, Cut, Paste) keep the app's icon.
 std::string artbookIcon(const SourceItem &item);
 
 /// The pie for a source menu. The root is the hub (rule 2.19).
