@@ -122,6 +122,7 @@ Slice leafFor(const SourceItem &item, const std::string &id, const std::string &
     // The engine needs a label: the item's, else its key, else a PLACEHOLDER.
     s.label = !item.label.empty() ? item.label : !key.empty() ? key : std::string("\xe2\x80\xa6");
     s.icon = item.icon;
+    s.appId = item.app;
     s.description = item.description;
     s.shortcut = item.shortcut;
     s.enabled = item.enabled && item.visible;
@@ -471,6 +472,10 @@ void appendSlice(std::string &out, const Slice &s)
     if (!s.kind.empty()) {
         out += ",\"kind\":";
         appendJsonString(out, s.kind);
+    }
+    if (!s.appId.empty()) {
+        out += ",\"appId\":";
+        appendJsonString(out, s.appId);
     }
     if (!s.enabled) {
         out += ",\"enabled\":false";

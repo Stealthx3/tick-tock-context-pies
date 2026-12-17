@@ -10,7 +10,8 @@
 //    event loop runs as the app expects but no popup surface appears;
 // 2. it exports the menu over DBusMenu (com.canonical.dbusmenu) with each
 //    QAction's objectName as the extra property "x-ticktock-name", the
-//    stable key KXMLGUI apps give (case study p. 44);
+//    stable key KXMLGUI apps give (case study p. 44), and the desktop file
+//    id of the app an entry starts as "x-ticktock-app" (appofaction.h);
 // 3. it asks the context pie host (org.ticktock.ContextPies ShowMenu) to open
 //    the pie, the dynamic fallback pie of rule 2.17;
 // 4. the choice comes back as a DBusMenu "clicked" event: the bridge makes

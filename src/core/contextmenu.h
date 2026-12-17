@@ -62,6 +62,12 @@ struct SourceItem {
     std::string name;
     std::string label; ///< Mnemonic marker already removed (stripMnemonic()).
     std::string icon; ///< Freedesktop icon name, or empty.
+    /// The app this item starts, as its desktop file id without ".desktop",
+    /// where the source says (a QAction's data holding the app's KService or
+    /// its desktop file; the Qt bridge's x-ticktock-app). Set only where the
+    /// slice should show that app's icon: the reader then puts the app's own
+    /// Icon= in `icon`, and the look the theme's icon for the app (appId).
+    std::string app;
     std::string description;
     std::string shortcut; ///< As Qt writes it ("Ctrl+Q"), or empty.
     bool enabled = true;
@@ -112,6 +118,10 @@ struct Slice {
     std::map<std::string, std::string> actionArgs;
     std::vector<Slice> items;
     std::string kind; ///< "app": the slice is an application, so the hub previews its icon (rule 1.3).
+    /// The app the slice starts, its desktop file id (menu format 2 `appId`,
+    /// tick-tock-pie-engine#129): looks draw the theme's icon for that app,
+    /// also where its Icon= is a name other things use ("printer").
+    std::string appId;
 
     // Not in menu format 2 (docs/status.md, Interface needs): kept here so a
     // later format can carry them; toMenuDocument() leaves them out.

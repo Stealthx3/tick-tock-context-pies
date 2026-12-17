@@ -4,6 +4,7 @@
 // readDBusMenuLayout() follows tick-tock-timepiece's src/host/dbusmenu.cpp.
 
 #include "menureaders.h"
+#include "appofaction.h"
 
 #include <algorithm>
 
@@ -60,6 +61,16 @@ void splitShortcut(SourceItem &item)
     item.label.erase(tab);
 }
 
+/// An entry that starts an app shows that app's icon: its own Icon=, and the
+/// look the theme's for the app by its id (appofaction.h).
+void giveApp(SourceItem &item, const QString &id, const KService::Ptr &app)
+{
+    item.app = s(id.endsWith(u".desktop"_s) ? id.chopped(8) : id);
+    if (app && !app->icon().isEmpty()) {
+        item.icon = s(app->icon());
+    }
+}
+
 /// DBusMenu's shortcut property (aas): the first combination, as Qt writes it.
 QString shortcutOf(const QVariant &v)
 {
@@ -100,6 +111,11 @@ SourceItem dbusItem(const DBusMenuNode &node)
     // (a QAction's objectName); other exporters do not send it.
     item.name = s(p.value(u"x-ticktock-name"_s).toString());
     item.icon = s(p.value(u"icon-name"_s).toString());
+    // Tick-Tock's own extension too: the app the item starts (the Qt bridge,
+    // appOfAction()), so its slice shows that app's icon.
+    if (const QString app = p.value(u"x-ticktock-app"_s).toString(); !app.isEmpty()) {
+        giveApp(item, app, appByDesktopFile(app));
+    }
     item.enabled = p.value(u"enabled"_s, true).toBool();
     item.visible = p.value(u"visible"_s, true).toBool();
     item.shortcut = s(shortcutOf(p.value(u"shortcut"_s)));
@@ -152,6 +168,9 @@ SourceItem qmenuItem(QAction *a, const QString &ref, QMenu *menu)
     item.name = s(a->objectName());
     item.label = label;
     item.icon = s(a->icon().name());
+    if (const KService::Ptr app = appOfAction(a)) {
+        giveApp(item, desktopIdOf(app), app);
+    }
     item.description = s(a->toolTip() != a->text() && a->toolTip() != QString::fromStdString(label) ? a->toolTip() : QString());
     item.shortcut = s(a->shortcut().toString(QKeySequence::PortableText));
     splitShortcut(item);
