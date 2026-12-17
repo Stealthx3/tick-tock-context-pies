@@ -32,7 +32,7 @@ constexpr std::array<CategoryInfo, categoryCount> categories{{
     {"remove", "Remove", "tt-delete"},
     {"share", "Share", "tt-share"},
     {"manage", "Manage", "folder"},
-    {"more", "More", "view-more-symbolic"},
+    {"more", "More", "tt-more"},
 }};
 
 std::string textOf(const SourceItem &item)

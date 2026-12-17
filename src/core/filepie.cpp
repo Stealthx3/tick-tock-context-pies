@@ -36,8 +36,8 @@ constexpr std::array<CategoryInfo, categoryCount> categories{{
     {FileCategory::Mark, "mark", "Mark", "tt-favorite"},
     {FileCategory::Remove, "remove", "Remove", "tt-delete"},
     {FileCategory::Info, "info", "Info", "tt-info"},
-    {FileCategory::Edit, "edit", "Edit", "document-edit"}, // not Copy's own icon (audit F-13)
-    {FileCategory::More, "more", "More", "view-more-symbolic"},
+    {FileCategory::Edit, "edit", "Edit", "tt-copy"}, // rule 2.22: Edit takes its default verb's, the copy icon
+    {FileCategory::More, "more", "More", "tt-more"},
 }};
 
 std::string joinUrls(const FileTarget &t)
@@ -324,7 +324,7 @@ Slice filePie(const FileTarget &t)
             defaults[0]->kind.clear(); // a verb now, not the app
         }
         if (t.folder) {
-            std::optional<Slice> newWindow = builtin("open-new-window", "Open in new window", "window-new", fileactions::OpenInNewWindow, true);
+            std::optional<Slice> newWindow = builtin("open-new-window", "Open in new window", "tt-newwindow", fileactions::OpenInNewWindow, true);
             if (newWindow) {
                 apps.insert(apps.begin(), std::move(*newWindow));
             }
@@ -337,6 +337,7 @@ Slice filePie(const FileTarget &t)
     // Organize: Move to… (default; on images Set as wallpaper, with Move
     // to… next), Copy to…, Compress, then archive actions.
     defaults[2] = builtin("move-to", "Move to\xe2\x80\xa6", "tt-moveto", fileactions::MoveTo, w);
+    const bool wallpaperLeads = wallpaper.has_value();
     if (wallpaper) {
         add(items[2], std::move(defaults[2]));
         defaults[2] = std::move(wallpaper);
@@ -344,7 +345,7 @@ Slice filePie(const FileTarget &t)
     // Its own icon, not Copy's (audit F-13); PLACEHOLDER until the theme has
     // one, the slice shows its label.
     add(items[2], builtin("copy-to", "Copy to\xe2\x80\xa6", "tt-copyto", fileactions::CopyTo, true));
-    add(items[2], group("compress", "Compress", "archive-insert", std::move(compressTargets), std::nullopt));
+    add(items[2], group("compress", "Compress", "tt-archive", std::move(compressTargets), std::nullopt));
     for (auto &s : take(FileCategory::Organize)) {
         items[2].push_back(std::move(s));
     }
@@ -402,6 +403,11 @@ Slice filePie(const FileTarget &t)
         cat.id = categories[c].id;
         cat.label = categories[c].label;
         cat.icon = categories[c].icon;
+        // Rule 2.22: Organize wears its default's icon; on an image that is
+        // Set as wallpaper, the Wallpaper glyph (atlas p. 74).
+        if (categories[c].category == FileCategory::Organize && wallpaperLeads) {
+            cat.icon = "tt-picture";
+        }
         const double direction = slotAngle(c, categoryCount);
         if (categories[c].category == FileCategory::More) {
             cat.items = std::move(more);

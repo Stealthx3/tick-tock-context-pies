@@ -18,7 +18,7 @@
     {
       "id": "organize",
       "label": "Organize",
-      "icon": "tt-moveto"
+      "icon": "tt-picture"
     },
     {
       "id": "mark",
@@ -43,7 +43,7 @@
     {
       "id": "more",
       "label": "More",
-      "icon": "view-more-symbolic"
+      "icon": "tt-more"
     }
   ],
   "layout": [

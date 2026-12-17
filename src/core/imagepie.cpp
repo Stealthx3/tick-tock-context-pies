@@ -33,7 +33,7 @@ constexpr std::array<CategoryInfo, categoryCount> categories{{
     {"remove", "Remove", "tt-delete"},
     {"info", "Info", "tt-info"},
     {"edit", "Edit", "tt-copy"},
-    {"more", "More", "view-more-symbolic"},
+    {"more", "More", "tt-more"},
 }};
 
 std::string textOf(const SourceItem &item)
@@ -166,6 +166,16 @@ Slice imagePie(const ImageTarget &t)
         cat.icon = categories[c].icon;
         const double direction = slotAngle(c, categoryCount);
         std::vector<Slice> list = std::move(items[c]);
+        // Rule 2.22: Organize wears its default's icon where the artbook
+        // draws it: Save image as… (Save link as…'s glyph), or Set as
+        // wallpaper (the Wallpaper glyph, atlas p. 74).
+        if (c == std::size_t(ImageCategory::Organize) && !list.empty()) {
+            if (led[c]) {
+                cat.icon = "tt-save";
+            } else if (lower(list.front().label).find("wallpaper") != std::string::npos) {
+                cat.icon = "tt-picture";
+            }
+        }
         if (c == std::size_t(ImageCategory::Share)) {
             // Share… (decision 33): one slice opening a child pie of the
             // share targets.

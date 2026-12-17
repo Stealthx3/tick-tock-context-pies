@@ -187,6 +187,16 @@ Role guessRole(const SourceItem &item);
 /// The shell's icon for a standard verb, used when the app gives none (rule 2.33).
 std::string verbIcon(Role role, const SourceItem &item);
 
+/// The icon a slice for an app's action shows: the artbook's glyph
+/// (`tt-<key>`, tick-tock-themes docs/icons.md) where the action is a verb
+/// the artbook draws and the app names it with a generic freedesktop icon or
+/// a known action name, else the app's own icon. Breeze's edit-move, for
+/// example, is edit-copy with its back page faded, so Move Here read as Copy
+/// Here (round 33); the artbook's Move to… glyph is a folder with an arrow.
+/// Verbs the artbook does not draw (Link Here, Cancel, Copy To, Cut, Paste)
+/// keep the app's icon.
+std::string artbookIcon(const SourceItem &item);
+
 /// The pie for a source menu. The root is the hub (rule 2.19).
 Slice translate(const SourceMenu &menu, const TranslateOptions &options);
 

@@ -28,11 +28,11 @@ constexpr std::array<CategoryInfo, categoryCount> categories{{
     {"look-up", "Look up", "tt-search"},
     {"share", "Share", "tt-share"},
     {"paste", "Paste", "edit-paste"},
-    {"format", "Format", "format-text-bold"},
+    {"format", "Format", "tt-brush"},
     {"cut", "Cut", "edit-cut"},
     {"select", "Select", "edit-select-all"},
     {"copy", "Copy", "tt-copy"},
-    {"more", "More", "view-more-symbolic"},
+    {"more", "More", "tt-more"},
 }};
 
 bool isSelectAll(const SourceItem &item)
