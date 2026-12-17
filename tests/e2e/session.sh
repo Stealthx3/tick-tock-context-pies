@@ -1022,7 +1022,10 @@ files)
     check categories "Open|Share|Organize|Mark|Remove|Info|Edit|More" "$(prop Slices)"
     # A slice found by its id as well as by its label (audit F-20).
     check slice-point-by-id "$(ask SlicePoint string:Organize)" "$(ask SlicePoint string:id:organize)"
-    check edit-wears-its-own-icon yes "$(prop MenuDocument | grep -o '"id":"edit","label":"Edit","icon":"[^"]*"' | grep -q tt-copy && echo no || echo yes)"
+    # Edit wears the copy glyph, as rule 2.22 and the atlas pages of artbook
+    # 5.17 draw it (the maintainer, 2026-12-17; #124 replaced audit F-13's
+    # document-edit).
+    check edit-wears-the-copy-icon yes "$(prop MenuDocument | grep -o '"id":"edit","label":"Edit","icon":"[^"]*"' | grep -q tt-copy && echo yes || echo no)"
     first=$(prop SliceAngles)
     info "first: $first"
     ask Snapshot "string:$h/files.png" >/dev/null
