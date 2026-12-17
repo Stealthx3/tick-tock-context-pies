@@ -1660,10 +1660,15 @@ public:
                                                         | LayerShellQt::Window::AnchorRight));
         layer->setExclusiveZone(-1);
         layer->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityExclusive);
-        // KWin opens every ordinary window with an effect of its own: in
-        // another pie's place it would fade in and grow over the disc that is
-        // there. "utility" is the kind that no effect of it animates.
-        layer->setScope(swapped || m_swapInNext ? u"utility"_s : u"tick-tock-context-pie"_s);
+        // The scope is the kind of window KWin takes the surface for. One it
+        // does not know makes an ordinary window, which KWin's "Scale" effect
+        // (on by default) grows from 80 % about its middle as it opens: on a
+        // surface the size of the screen, a pie near an edge or a corner slid
+        // in from the middle of the screen, and in another pie's place it grew
+        // over the disc that is there. "utility" is a kind that no opening
+        // effect of KWin's animates: the pie opens with only its theme's own
+        // motion (maintainer decision, 2026-12-17). Other windows keep it.
+        layer->setScope(u"utility"_s);
         m_window->show();
         // Which output the surface is on and at what scale, once it draws: on
         // a fractional output (1.25) Qt takes wp_fractional_scale_v1 with a
