@@ -225,6 +225,8 @@ public:
             runAppAction(actionType, args);
         } else if (actionType == QLatin1String(TextSearchAction)) {
             searchFor(args.value(u"text"_s).toString());
+        } else if (actionType == QLatin1String(windowactions::MenuBar)) {
+            setMenuBarShown(args.value(u"window"_s).toString(), flip, checked);
         } else if (actionType.startsWith(u"window."_s)) {
             runWindowAction(actionType, args, flip, checked);
         }
@@ -1385,6 +1387,90 @@ private:
         QString app; ///< The app's desktop file id.
         QString title; ///< The app's name, for the hub.
     };
+#if TICKTOCK_HAVE_TASKMANAGER
+    /// The task row of `window` (KWin's internalId, braces optional), or -1;
+    /// `active` gets the active window's row.
+    int taskRowOf(const QString &window, int *active = nullptr) const
+    {
+        using TaskManager::AbstractTasksModel;
+        const auto bare = [](QString id) {
+            return id.remove(u'{').remove(u'}').trimmed().toLower();
+        };
+        const QString wanted = bare(window);
+        int match = -1;
+        for (int r = 0; m_tasks && r < m_tasks->rowCount(); ++r) {
+            const QModelIndex i = m_tasks->index(r, 0);
+            const QVariantList ids = i.data(AbstractTasksModel::WinIdList).toList();
+            if (!wanted.isEmpty() && std::any_of(ids.begin(), ids.end(), [&](const QVariant &id) {
+                    return bare(id.toString()) == wanted;
+                })) {
+                match = r;
+            }
+            if (active && i.data(AbstractTasksModel::IsActive).toBool()) {
+                *active = r;
+            }
+        }
+        return match;
+    }
+#endif
+
+public:
+    /// The Qt bridge (`org.ticktock.QtBridge.pid<pid>`) of the app that owns
+    /// `window` (KWin's internalId) and that window's title, for the window
+    /// pie's Menu bar item; empty when the app has no bridge (not a Qt app,
+    /// or the ticktock theme is off in it) or the host has no LibTaskManager.
+    std::pair<QString, QString> bridgeOfWindow(const QString &window) const
+    {
+#if TICKTOCK_HAVE_TASKMANAGER
+        using TaskManager::AbstractTasksModel;
+        const int row = taskRowOf(window);
+        if (row < 0) {
+            return {};
+        }
+        const QModelIndex i = m_tasks->index(row, 0);
+        const QString bridge = u"org.ticktock.QtBridge.pid%1"_s.arg(i.data(AbstractTasksModel::AppPid).toUInt());
+        QDBusConnectionInterface *bus = QDBusConnection::sessionBus().interface();
+        if (!bus || !bus->isServiceRegistered(bridge)) {
+            return {};
+        }
+        return {bridge, i.data(Qt::DisplayRole).toString()};
+#else
+        Q_UNUSED(window)
+        return {};
+#endif
+    }
+    /// The window pie offered the Menu bar item for `window`: whom to ask.
+    void offerMenuBar(const QString &window, const QString &bridge, const QString &caption, bool shown)
+    {
+        m_menuBarWindows.insert(window, {bridge, caption, shown});
+    }
+
+private:
+    /// Windows the window pie offered the Menu bar item for.
+    struct MenuBarWindow {
+        QString bridge, caption;
+        bool shown = true;
+    };
+    QHash<QString, MenuBarWindow> m_menuBarWindows;
+    /// The window pie's Menu bar item: the app shows or hides the bar
+    /// itself, through its Qt bridge (SetMenuBarShown), with its own "Show
+    /// Menubar" action where it has one. A flip gives the new state; run any
+    /// other way (a search result), it turns the bar the other way. One way.
+    void setMenuBarShown(const QString &window, bool flip, bool checked)
+    {
+        const auto it = m_menuBarWindows.find(window);
+        if (it == m_menuBarWindows.end()) {
+            qWarning().noquote() << "window pie: no menu bar known for" << window;
+            return;
+        }
+        const bool shown = flip ? checked : !it->shown;
+        it->shown = shown;
+        QDBusMessage m = QDBusMessage::createMethodCall(it->bridge, u"/QtBridge"_s, u"org.ticktock.QtBridge"_s, u"SetMenuBarShown"_s);
+        m << it->caption << shown;
+        QDBusConnection::sessionBus().asyncCall(m);
+        qInfo("tick-tock-context-pies: menu bar %s", shown ? "shown" : "hidden");
+    }
+
     /// The menu bar of `window` (KWin's internalId), or of the active window
     /// when no window has that id.
     std::optional<AppMenu> appMenuOf(const QString &window) const
@@ -1394,24 +1480,8 @@ private:
             return std::nullopt;
         }
         using TaskManager::AbstractTasksModel;
-        const auto bare = [](QString id) {
-            return id.remove(u'{').remove(u'}').trimmed().toLower();
-        };
-        const QString wanted = bare(window);
-        int match = -1;
         int active = -1;
-        for (int r = 0; r < m_tasks->rowCount(); ++r) {
-            const QModelIndex i = m_tasks->index(r, 0);
-            const QVariantList ids = i.data(AbstractTasksModel::WinIdList).toList();
-            if (!wanted.isEmpty() && std::any_of(ids.begin(), ids.end(), [&](const QVariant &id) {
-                    return bare(id.toString()) == wanted;
-                })) {
-                match = r;
-            }
-            if (i.data(AbstractTasksModel::IsActive).toBool()) {
-                active = r;
-            }
-        }
+        const int match = taskRowOf(window, &active);
         const int row = match >= 0 ? match : active;
         if (row < 0) {
             return std::nullopt;
@@ -2086,27 +2156,67 @@ public:
         for (const QString &o : state.value(u"otherScreens"_s).toStringList()) {
             w.otherScreens.push_back(o.toStdString());
         }
-        // Ungroup is enabled only for a window in one of tick-tock-windows'
-        // custom groups: its Grouped(s) → b, which answers from the program's
-        // own copy, without a call into KWin. Asked without blocking; with no
-        // such service, or no answer in time, the window is not grouped.
-        const QString service = u"org.ticktock.Windows"_s;
-        QDBusMessage m = QDBusMessage::createMethodCall(service, u"/Windows"_s, service, u"Grouped"_s);
-        m << window;
-        auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(m, groupedTimeoutMs), this);
         // Shift held on the right-click (the KWin plugin's "form": "list"):
         // the themed classic list, summoned by a press still held (rule 2.41).
         const bool list = state.value(u"form"_s).toString() == u"list"_s;
-        connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, w, x, y, list, done](QDBusPendingCallWatcher *call) mutable {
-            const QDBusPendingReply<bool> reply = *call;
-            w.grouped = reply.isValid() && reply.value();
-            call->deleteLater();
-            const bool ok = m_host->openDocument(QString::fromStdString(windowPieDocument(w, windowLayout())), qRound(x), qRound(y),
+        // Two questions, asked at once without blocking, each answered or
+        // given up on within groupedTimeoutMs; the pie opens after both.
+        struct Asking {
+            WindowState w;
+            int waiting = 0;
+        };
+        auto asking = std::make_shared<Asking>();
+        asking->w = w;
+        const auto answered = [this, asking, x, y, list, done] {
+            if (--asking->waiting > 0) {
+                return;
+            }
+            const bool ok = m_host->openDocument(QString::fromStdString(windowPieDocument(asking->w, windowLayout())), qRound(x), qRound(y),
                                                  QLatin1String(zoomkeys::Window), std::nullopt, list, list);
             if (done) {
                 done(ok);
             }
+        };
+        // Ungroup is enabled only for a window in one of tick-tock-windows'
+        // custom groups: its Grouped(s) → b, which answers from the program's
+        // own copy, without a call into KWin. With no such service, or no
+        // answer in time, the window is not grouped.
+        const QString service = u"org.ticktock.Windows"_s;
+        QDBusMessage m = QDBusMessage::createMethodCall(service, u"/Windows"_s, service, u"Grouped"_s);
+        m << window;
+        ++asking->waiting;
+        auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(m, groupedTimeoutMs), this);
+        connect(watcher, &QDBusPendingCallWatcher::finished, this, [asking, answered](QDBusPendingCallWatcher *call) {
+            const QDBusPendingReply<bool> reply = *call;
+            asking->w.grouped = reply.isValid() && reply.value();
+            call->deleteLater();
+            answered();
         });
+        // The Menu bar item (the maintainer's decision of 2026-12-17): only
+        // where the window's app can show and hide its menu bar, which today
+        // is a Qt app with the Qt bridge, asked for its bar's state. Other
+        // toolkits give no way to do it from outside (docs/window-pie.md).
+        const std::pair<QString, QString> found = m_host->bridgeOfWindow(window);
+        const QString bridge = found.first;
+        const QString caption = found.second;
+        if (!bridge.isEmpty()) {
+            QDBusMessage q = QDBusMessage::createMethodCall(bridge, u"/QtBridge"_s, u"org.ticktock.QtBridge"_s, u"MenuBarState"_s);
+            q << caption;
+            ++asking->waiting;
+            auto *barWatcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(q, groupedTimeoutMs), this);
+            connect(barWatcher, &QDBusPendingCallWatcher::finished, this,
+                    [this, asking, answered, window, bridge, caption](QDBusPendingCallWatcher *call) {
+                        const QDBusPendingReply<int> reply = *call;
+                        const int bar = reply.isValid() ? reply.value() : -1;
+                        asking->w.hasMenuBar = bar >= 0;
+                        asking->w.menuBarShown = bar == 1;
+                        if (bar >= 0) {
+                            m_host->offerMenuBar(window, bridge, caption, bar == 1);
+                        }
+                        call->deleteLater();
+                        answered();
+                    });
+        }
     }
 
 private:

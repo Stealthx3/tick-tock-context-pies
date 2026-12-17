@@ -130,11 +130,19 @@ Slice windowPie(const WindowState &w)
         newWindowArgs["app"] = w.appId;
     }
 
+    // Maximize holds how the window takes its space: Fullscreen, No border
+    // and, where the app can do it, its menu bar (shown, or hidden in the
+    // window). The menu bar has no artbook glyph: label only (PLACEHOLDER).
+    std::vector<Slice> frame = {flip(leaf("fullscreen", "Fullscreen", "tt-fullscreen", windowactions::Fullscreen, with(w), w.canFullscreen), w.fullscreen),
+                                flip(leaf("no-border", "No border", "edit-none-border", windowactions::NoBorder, with(w), w.canNoBorder), w.noBorder)};
+    if (w.hasMenuBar) {
+        frame.push_back(flip(leaf("menu-bar", "Menu bar", {}, windowactions::MenuBar, with(w), true), w.menuBarShown));
+    }
+
     root.items = {
         category("maximize", w.maximized ? "Restore" : "Maximize", w.maximized ? "window-restore" : "tt-maximize", 0,
                  leaf("maximize", w.maximized ? "Restore" : "Maximize", w.maximized ? "window-restore" : "tt-maximize", windowactions::Maximize, with(w), w.canMaximize),
-                 {flip(leaf("fullscreen", "Fullscreen", "tt-fullscreen", windowactions::Fullscreen, with(w), w.canFullscreen), w.fullscreen),
-                  flip(leaf("no-border", "No border", "edit-none-border", windowactions::NoBorder, with(w), w.canNoBorder), w.noBorder)}),
+                 std::move(frame)),
         category("keep-on-top", "Keep on top", "tt-pin", 1,
                  flip(leaf("keep-on-top", "Keep on top", "tt-pin", windowactions::KeepOnTop, with(w), w.canKeepOnTop), w.keepOnTop),
                  {flip(leaf("keep-below", "Keep below", "window-keep-below", windowactions::KeepBelow, with(w), w.canKeepOnTop), w.keepBelow)}),

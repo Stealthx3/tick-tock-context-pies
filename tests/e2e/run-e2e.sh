@@ -25,6 +25,10 @@
 #   menubar  the menu-bar pie (rule 2.36): an app's menu bar, exported over the
 #          appmenu protocol, opens at the pointer on the (stood-in) Alt-tap,
 #          one slice per top-level menu; a window with none opens nothing.
+#   menubartoggle  the window pie's Menu bar item: offered for a Qt app with
+#          the bridge, it hides and shows the app's menu bar (with the app's
+#          own Show Menubar action where it has one); hidden, the Alt menu-bar
+#          pie still opens it; no item without the bridge or without a bar.
 #   qtbridge  the Qt platform theme bridge (prototype): a Qt Widgets app's
 #          QMenu::exec() context menu opens as a pie at the pointer, with ids
 #          from object names and a late submenu; choosing returns the action

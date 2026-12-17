@@ -39,6 +39,19 @@ public Q_SLOTS:
     /// the object path on this connection, or "" when there is no bar. The
     /// export goes away once the host chose or closed it, or after a minute.
     QString ExportMenuBar(const QString &caption);
+    /// For the window pie's Menu bar item: whether the window titled
+    /// `caption` (else the app's active or first main window) has a menu bar
+    /// in it (QMenuBar with menus), and whether it shows. 1 shown, 0 hidden,
+    /// -1 no menu bar.
+    int MenuBarState(const QString &caption);
+    /// Shows or hides that window's menu bar. When the window has the app's
+    /// own "Show Menubar" action (KStandardAction::ShowMenubar, object name
+    /// "options_show_menubar"), it is triggered, so the app remembers the
+    /// choice and its own check stays right; otherwise the bar itself is
+    /// shown or hidden. Runs just after the reply, since an app may ask
+    /// something first (KWrite warns before it hides its bar). False when
+    /// the window has no menu bar.
+    bool SetMenuBarShown(const QString &caption, bool shown);
 
 private:
     int m_menuBars = 0;

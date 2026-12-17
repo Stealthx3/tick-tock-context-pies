@@ -1768,6 +1768,115 @@ context)
     check nothing-there false "$(ask ShowContextAt int32:2 int32:2 string:mouse)"
     check nothing-there-no-pie "boolean false" "$(prop PieOpen)"
     ;;
+menubartoggle)
+    # The window pie's Menu bar item (the maintainer's decision of
+    # 2026-12-17): offered only where the window's app can show and hide its
+    # menu bar, which is a Qt app with the bridge; it uses the app's own Show
+    # Menubar action where there is one, so the app remembers it. With the bar
+    # hidden, the Alt menu-bar pie still opens it (from the bridge).
+    start_host
+    winid() { # caption pid: the KWin internalId of that process's window
+        # (named by the pid: this runs in a subshell, and KWin loads a script
+        # name only once)
+        printf 'for (const w of workspace.windowList()) { if (w.caption === "%s" && w.pid === %s && !w.deleted) { print("tt-id%s " + w.internalId.toString()); } }\n' "$1" "$2" "$2" >"$h/id$2.js"
+        id=$(dbus-send --session --print-reply=literal --dest=org.kde.KWin /Scripting org.kde.kwin.Scripting.loadScript "string:$h/id$2.js" "string:tt-id$2" 2>/dev/null | awk '{print $2}')
+        dbus-send --session --print-reply --dest=org.kde.KWin "/Scripting/Script$id" org.kde.kwin.Script.run >/dev/null 2>&1
+        i=0; while [ "$i" -lt 20 ] && ! grep -q "tt-id$2 " "$h/kwin.log"; do sleep 0.1; i=$((i + 1)); done
+        grep -o "tt-id$2 .*" "$h/kwin.log" | tail -n 1 | awk '{print $2}'
+    }
+    trigger() { # window caption: the title bar's context trigger, as KWin's hook sends it
+        gdbus call --session --dest org.ticktock.WindowPie --object-path /WindowPie --method org.ticktock.WindowPie.ContextTrigger \
+            "$1" mouse "$X" "$Y" "{'title': <'$2'>}" >/dev/null 2>&1
+        waitprop PieOpen "boolean true" 30
+    }
+    barItem() { prop MenuDocument | grep -o '"id":"menu-bar","label":"Menu bar"[^]]*'; }
+    barChecked() { barItem | grep -o '"checked":[a-z]*' | head -n 1; }
+    toggle() { # [snapshot name]: opens Maximize and flips Menu bar, then closes the pie
+        # The category's ring opens on the click; wait for it (bounded), and
+        # click once more if the first click came before the pie took input.
+        for try in 1 2; do
+            click Maximize
+            i=0; while [ "$i" -lt 30 ] && [ -z "$(ask SlicePoint "string:Menu bar")" ]; do sleep 0.1; i=$((i + 1)); done
+            [ -n "$(ask SlicePoint "string:Menu bar")" ] && break
+        done
+        [ -n "${1:-}" ] && ask Snapshot "string:$h/$1.png" >/dev/null
+        click "Menu bar"
+        ask Dismiss >/dev/null
+        waitprop PieOpen "boolean false" 30
+    }
+    bridged() { # log mode...: a Qt app with the bridge
+        log=$1; shift
+        : >"$log"
+        QT_QPA_PLATFORMTHEME=ticktock QT_PLUGIN_PATH="$TT_QTPLUGINS" "$TT_TRAYAPP" "$log" "$@" >>"$h/app.log" 2>&1 &
+        appPid=$!
+        i=0; while [ "$i" -lt 50 ] && ! grep -q '^ready' "$log"; do sleep 0.1; i=$((i + 1)); done
+        sleep 1.5
+    }
+    # 1. The app's own Show Menubar action.
+    bridged "$h/bar1.log" menubar showaction
+    id=$(winid "TT Menu app" "$appPid")
+    info "window $id"
+    trigger "$id" "TT Menu app"
+    check own-pie-opens "boolean true" "$(prop PieOpen)"
+    checkmatch own-item-offered '"id":"menu-bar","label":"Menu bar"*' "$(barItem)"
+    checkmatch own-item-in-maximize '*"id":"no-border"*"id":"menu-bar"*"id":"keep-on-top"*' "$(prop MenuDocument)"
+    check own-item-checked '"checked":true' "$(barChecked)"
+    check own-item-no-icon "" "$(barItem | grep -o '"icon"')"
+    toggle window-pie-menu-bar
+    waitfor "$h/bar1.log" "show-menubar action off"
+    check own-action-hides "show-menubar action off" "$(grep show-menubar "$h/bar1.log" | tail -n 1)"
+    check own-bar-hidden "bar hidden" "$(grep '^bar' "$h/bar1.log" | tail -n 1)"
+    # Hidden, the Alt menu-bar pie still opens it, and choosing reaches the app.
+    check hidden-alt-opens true "$(ask ShowMenuBar "string:$id" "int32:$X" "int32:$Y")"
+    checkmatch hidden-alt-menus "File*Edit*View*" "$(prop Slices)"
+    click File
+    click Open
+    waitfor "$h/bar1.log" "chose file_open"
+    check hidden-alt-chose "chose file_open" "$(grep chose "$h/bar1.log" | tail -n 1)"
+    waitprop PieOpen "boolean false" 30
+    # The item now reads hidden, and shows the bar again.
+    trigger "$id" "TT Menu app"
+    check own-item-unchecked '"checked":false' "$(barChecked)"
+    toggle
+    waitfor "$h/bar1.log" "show-menubar action on"
+    check own-action-shows "show-menubar action on" "$(grep show-menubar "$h/bar1.log" | tail -n 1)"
+    check own-bar-shown "bar shown" "$(grep '^bar' "$h/bar1.log" | tail -n 1)"
+    kill "$appPid"; wait "$appPid" 2>/dev/null; sleep 1
+    # 2. No toggle of the app's own: the bar itself shows and hides.
+    bridged "$h/bar2.log" menubar
+    id=$(winid "TT Menu app" "$appPid")
+    trigger "$id" "TT Menu app"
+    check plain-item-checked '"checked":true' "$(barChecked)"
+    toggle
+    waitfor "$h/bar2.log" "bar hidden"
+    check plain-bar-hidden "bar hidden" "$(grep '^bar' "$h/bar2.log" | tail -n 1)"
+    trigger "$id" "TT Menu app"
+    check plain-item-unchecked '"checked":false' "$(barChecked)"
+    toggle
+    waitfor "$h/bar2.log" "bar shown"
+    check plain-bar-shown "bar shown" "$(grep '^bar' "$h/bar2.log" | tail -n 1)"
+    kill "$appPid"; sleep 1
+    # 3. Where it could do nothing, there is no item: a Qt app without the
+    # bridge, and a bridged window with no menu bar.
+    : >"$h/bar3.log"
+    QT_QPA_PLATFORMTHEME=kde "$TT_TRAYAPP" "$h/bar3.log" menubar >>"$h/app.log" 2>&1 &
+    appPid=$!
+    i=0; while [ "$i" -lt 50 ] && ! grep -q '^ready' "$h/bar3.log"; do sleep 0.1; i=$((i + 1)); done
+    sleep 1.5
+    trigger "$(winid "TT Menu app" "$appPid")" "TT Menu app"
+    check unbridged-pie-opens "boolean true" "$(prop PieOpen)"
+    check unbridged-no-item "" "$(barItem)"
+    ask Dismiss >/dev/null; waitprop PieOpen "boolean false" 30
+    kill "$appPid"; sleep 1
+    QT_QPA_PLATFORMTHEME=ticktock QT_PLUGIN_PATH="$TT_QTPLUGINS" "$TT_TRAYAPP" "$h/plain.log" window >>"$h/app.log" 2>&1 &
+    appPid=$!
+    sleep 2
+    trigger "$(winid "TT Window" "$appPid")" "TT Window"
+    check no-bar-pie-opens "boolean true" "$(prop PieOpen)"
+    check no-bar-no-item "" "$(barItem)"
+    ask Dismiss >/dev/null
+    kill "$appPid"
+    ;;
 menubar)
     # The menu-bar pie (rule 2.36): in an app that exports its menu bar (the
     # appmenu protocol; Qt does while a global menu registrar is on the bus),
@@ -1793,7 +1902,7 @@ menubar)
     QT_QPA_PLATFORMTHEME=kde "$TT_TRAYAPP" "$h/menubar.log" menubar >>"$h/app.log" 2>&1 &
     menuPid=$!
     i=0; while [ "$i" -lt 50 ] && ! grep -q '^ready' "$h/menubar.log"; do sleep 0.1; i=$((i + 1)); done
-    info "menu app: $(head -n 1 "$h/menubar.log")"
+    info "menu app: $(grep '^ready' "$h/menubar.log" | head -n 1)"
     sleep 1.5
     altTap() { # n caption: activates that window, then does what the Alt-tap script does
         n=$1
@@ -1847,7 +1956,7 @@ JS
     : >"$h/menubar2.log"
     QT_QPA_PLATFORMTHEME=ticktock QT_PLUGIN_PATH="$TT_QTPLUGINS" "$TT_TRAYAPP" "$h/menubar2.log" menubar >>"$h/app.log" 2>&1 &
     i=0; while [ "$i" -lt 50 ] && ! grep -q '^ready' "$h/menubar2.log"; do sleep 0.1; i=$((i + 1)); done
-    check bridged-bar-stays-in-the-window ready "$(head -n 1 "$h/menubar2.log")"
+    check bridged-bar-stays-in-the-window ready "$(grep '^ready' "$h/menubar2.log" | head -n 1)"
     sleep 1.5
     seen=$(altTap 3 "TT Menu app")
     info "$seen"
