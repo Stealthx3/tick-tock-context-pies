@@ -19,6 +19,17 @@
 // "chose open|copy|quit" and "closed". With QT_QPA_PLATFORMTHEME=ticktock
 // the native menu goes through the Qt bridge (src/qtbridge/platformmenu.h).
 //
+// contextpies-test-trayapp <log file> drop: a Qt Widgets window titled "TT
+// Drop app", 900 x 560, with a.txt in an icon view at its top left (a drag
+// source) and the folder Target in another icon view at its bottom right. A
+// drop there asks, as KIO's drop menu does, a moment later: Move Here
+// (drop_move), Copy Here (drop_copy), Link Here (drop_link) and Cancel. A
+// right-click elsewhere opens the window's menu: Open (file_open) and Rename
+// (file_rename). Logs
+// "ready", "target <x>,<y>,<width>,<height>" (the folder's item in the
+// window), "dropped on <item>" ("" over empty space) and "chose
+// <objectName>" or "chose none"; saves the window's picture beside the log.
+//
 // contextpies-test-trayapp <log file> window: an ordinary window titled
 // "TT Window", for the title bar's window pie.
 //
@@ -61,6 +72,7 @@
 // "ready", "open", "settings" and "mute on|off".
 
 #include <QApplication>
+#include <functional>
 #include <QContextMenuEvent>
 #include <QCursor>
 #include <QIcon>
@@ -79,6 +91,9 @@
 #include <QLabel>
 #include <QTimer>
 #include <QLineEdit>
+#include <QListWidget>
+#include <QDropEvent>
+#include <QDragMoveEvent>
 #include <QPixmap>
 #include <QTextBrowser>
 #include <QMenuBar>
@@ -253,6 +268,108 @@ protected:
 private:
     QString m_log;
     bool m_wrap = false;
+};
+
+// A folder view that takes drops anywhere, on its folder or beside it, and
+// then asks what to do, a moment later and with exec(), as KIO's drop menu
+// does (dropjob.cpp: it first asks what the target is).
+class DropView : public QListWidget
+{
+public:
+    DropView(QWidget *parent, std::function<void(const QByteArray &)> log)
+        : QListWidget(parent)
+        , m_log(std::move(log))
+    {
+        setViewMode(QListView::IconMode);
+        setAcceptDrops(true);
+        setDragDropMode(QAbstractItemView::DropOnly);
+    }
+
+protected:
+    void dragEnterEvent(QDragEnterEvent *event) override
+    {
+        event->acceptProposedAction();
+    }
+    void dragMoveEvent(QDragMoveEvent *event) override
+    {
+        event->acceptProposedAction();
+    }
+    void dropEvent(QDropEvent *event) override
+    {
+        event->acceptProposedAction();
+        QListWidgetItem *on = itemAt(event->position().toPoint());
+        m_log("dropped on " + (on ? on->text().toUtf8() : QByteArray()));
+        QTimer::singleShot(150, this, [this] {
+            QMenu menu(this);
+            const auto add = [&](const QString &label, const char *name) {
+                menu.addAction(label)->setObjectName(QString::fromLatin1(name));
+            };
+            add(QStringLiteral("&Move Here"), "drop_move");
+            add(QStringLiteral("&Copy Here"), "drop_copy");
+            add(QStringLiteral("&Link Here"), "drop_link");
+            menu.addSeparator();
+            add(QStringLiteral("C&ancel"), "drop_cancel");
+            QAction *chosen = menu.exec(QCursor::pos());
+            m_log("chose " + (chosen ? chosen->objectName().toUtf8() : QByteArray("none")));
+        });
+    }
+
+private:
+    std::function<void(const QByteArray &)> m_log;
+};
+
+class DropWindow : public QWidget
+{
+public:
+    explicit DropWindow(QString logPath)
+        : m_log(std::move(logPath))
+    {
+        setWindowTitle(QStringLiteral("TT Drop app"));
+        resize(900, 560);
+        auto *source = new QListWidget(this);
+        source->setObjectName(QStringLiteral("source"));
+        source->setViewMode(QListView::IconMode);
+        source->setDragEnabled(true);
+        source->setDragDropMode(QAbstractItemView::DragOnly);
+        source->setGeometry(20, 20, 240, 160);
+        auto *file = new QListWidgetItem(QIcon::fromTheme(QStringLiteral("text-plain")), QStringLiteral("a.txt"), source);
+        source->setCurrentItem(file);
+        source->setFocus();
+        m_target = new DropView(this, [this](const QByteArray &line) {
+            log(line);
+        });
+        m_target->setObjectName(QStringLiteral("target"));
+        m_target->setGeometry(560, 340, 320, 200);
+        new QListWidgetItem(QIcon::fromTheme(QStringLiteral("folder")), QStringLiteral("Target"), m_target);
+    }
+    void log(const QByteArray &line) const
+    {
+        QFile f(m_log);
+        if (f.open(QIODevice::Append)) {
+            f.write(line + '\n');
+        }
+    }
+    /// The folder's item, in the window's coordinates.
+    QRect targetItem() const
+    {
+        const QRect r = m_target->visualItemRect(m_target->item(0));
+        return QRect(m_target->viewport()->mapTo(this, r.topLeft()), r.size());
+    }
+
+protected:
+    // A right-click on a.txt: its own menu, as a file manager's item menu.
+    void contextMenuEvent(QContextMenuEvent *event) override
+    {
+        QMenu menu(this);
+        menu.addAction(QStringLiteral("&Open"))->setObjectName(QStringLiteral("file_open"));
+        menu.addAction(QStringLiteral("&Rename"))->setObjectName(QStringLiteral("file_rename"));
+        QAction *chosen = menu.exec(event->globalPos());
+        log("chose " + (chosen ? chosen->objectName().toUtf8() : QByteArray("none")));
+    }
+
+private:
+    QString m_log;
+    DropView *m_target = nullptr;
 };
 
 // A stand-in for tick-tock-windows' org.ticktock.Windows: Grouped(s) → b
@@ -440,6 +557,17 @@ int main(int argc, char **argv)
         MenuWindow window(logPath);
         window.show();
         window.log("ready");
+        return app.exec();
+    }
+    if (qstrcmp(argv[2], "drop") == 0) {
+        DropWindow window(logPath);
+        window.show();
+        QTimer::singleShot(300, &window, [&window, logPath] {
+            const QRect r = window.targetItem();
+            window.log(QStringLiteral("target %1,%2,%3,%4").arg(r.x()).arg(r.y()).arg(r.width()).arg(r.height()).toUtf8());
+            window.grab().save(logPath + QStringLiteral(".png")); // for pictures of the test
+            window.log("ready");
+        });
         return app.exec();
     }
     if (qstrcmp(argv[2], "quick") == 0) {
