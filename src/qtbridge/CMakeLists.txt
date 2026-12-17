@@ -13,4 +13,8 @@ set_target_properties(ticktock-platformtheme PROPERTIES
 # Qt Quick: to find a Qt Quick menu open in a scene (menubridge.cpp). Plasma's
 # own platform theme already loads it into every app.
 target_link_libraries(ticktock-platformtheme PRIVATE Qt6::GuiPrivate Qt6::Widgets Qt6::DBus Qt6::Quick)
+# KService: which app an entry starts (../host/appofaction.h). KIO, which
+# Plasma's own platform theme loads into every app, already brings it.
+target_link_libraries(ticktock-platformtheme PRIVATE KF6::Service)
+target_include_directories(ticktock-platformtheme PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../host")
 install(TARGETS ticktock-platformtheme DESTINATION ${KDE_INSTALL_QTPLUGINDIR}/platformthemes)

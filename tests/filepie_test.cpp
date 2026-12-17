@@ -55,6 +55,7 @@ FileTarget note()
     t.urls = "file:///home/user/note.txt";
     t.appActionType = "qmenu.trigger";
     SourceItem openWith = app("Open with Kate", "openwith", "kate");
+    openWith.app = "org.example.Kate"; // the reader found the app (KIO's KService)
     SourceItem other = app("Open With\xe2\x80\xa6", "openwith_browse");
     SourceItem compress = app("Compress");
     compress.children = {app("Here (as TAR.GZ)"), app("Here (as ZIP)")};
@@ -82,6 +83,10 @@ int main()
     CHECK(open.items[0].actionType == "qmenu.trigger" && open.items[0].actionArgs.at("ref") == "Open with Kate");
     CHECK(open.items[1].id == "action:openwith-browse");
     CHECK(open.items[0].kind.empty() && open.items[1].kind.empty()); // verbs, not apps
+    // Open starts the preferred app: it names it, so the look draws that
+    // app's icon (round 32, item 36); Open With… starts none.
+    CHECK(open.items[0].appId == "org.example.Kate" && open.items[1].appId.empty());
+    CHECK(filePieDocument(note()).find("\"appId\":\"org.example.Kate\"") != std::string::npos);
 
     // Share at 45 degrees (decision 33): one slice, Share…, opening a child
     // pie of what the service menus offer (here Bluetooth); no placeholder.

@@ -48,6 +48,10 @@ int main()
     // Open at 0: Open in the slot nearest the top, the jump list after it.
     const Slice &open = pie.items[0];
     CHECK((ids(open) == std::vector<std::string>{"open", "action:new-window", "action:new-document"}));
+    // The hub and Open are the app: they name it, so the look draws the
+    // theme's icon for it (round 32, item 36). Its own actions keep theirs.
+    CHECK(pie.appId == "org.kde.kate" && open.items[0].appId == "org.kde.kate" && open.items[1].appId.empty());
+    CHECK(appIconPieDocument(kate()).find("\"appId\":\"org.kde.kate\"") != std::string::npos);
     CHECK(open.items[1].actionType == appactions::Action && open.items[1].actionArgs.at("action") == "new-window"
           && open.items[1].actionArgs.at("app") == "org.kde.kate");
     // Nothing to pin to, nothing to uninstall with, nothing more: dimmed in place.

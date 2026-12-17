@@ -47,7 +47,11 @@ Slice appIconPie(const AppTarget &t)
     std::array<std::vector<Slice>, categoryCount> items;
     // Open: Open, then the app's own actions (New window among them, where
     // its entry has one), in the entry's order.
-    items[0].push_back(leaf("open", "Open", t.icon.empty() ? "system-run" : t.icon, appactions::Open, t));
+    // Open starts the app itself: it shows the app's icon, the theme's where
+    // it has one (appId). The jump list's actions keep their own.
+    Slice open = leaf("open", "Open", t.icon.empty() ? "system-run" : t.icon, appactions::Open, t);
+    open.appId = t.desktopId;
+    items[0].push_back(std::move(open));
     for (const AppAction &a : t.actions) {
         Slice s = leaf("action:" + slug(a.name), a.label.empty() ? a.name : a.label, a.icon, appactions::Action, t);
         s.actionArgs["action"] = a.name;
@@ -97,6 +101,7 @@ Slice appIconPie(const AppTarget &t)
     root.label = t.name.empty() ? (t.desktopId.empty() ? std::string("App") : t.desktopId) : t.name;
     root.description = t.description;
     root.icon = t.icon;
+    root.appId = t.desktopId; // the hub is the app
     for (std::size_t c = 0; c < categoryCount; ++c) {
         Slice cat;
         cat.id = categories[c].id;

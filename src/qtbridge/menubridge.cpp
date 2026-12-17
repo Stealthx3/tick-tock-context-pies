@@ -3,6 +3,7 @@
 
 #include "menubridge.h"
 #include "contextservice.h"
+#include "appofaction.h"
 
 #include <QAction>
 #include <QActionGroup>
@@ -377,6 +378,11 @@ QVariantMap MenuExport::propertiesOf(QAction *a) const
     }
     if (!a->icon().name().isEmpty()) {
         p[u"icon-name"_s] = a->icon().name();
+    }
+    // The app the entry starts ("Open with Kate", a launcher with a borrowed
+    // or no icon), as its desktop file id: its slice shows that app's icon.
+    if (const QString app = contextpies::desktopIdOf(contextpies::appOfAction(a)); !app.isEmpty()) {
+        p[u"x-ticktock-app"_s] = app;
     }
     if (!a->isEnabled()) {
         p[u"enabled"_s] = false;

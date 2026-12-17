@@ -61,6 +61,7 @@ Slice appSlice(const SourceItem &item, const std::string &key, const std::string
     s.id = "action:" + slug(key);
     s.label = item.label.empty() ? key : item.label;
     s.icon = item.icon;
+    s.appId = item.app;
     s.enabled = item.enabled && item.visible;
     if (!item.children.empty()) {
         std::vector<std::pair<std::string, std::string>> names;

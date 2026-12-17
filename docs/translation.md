@@ -22,7 +22,7 @@ An id must stay the same every time the same menu opens, including after the app
 
 | Source | Pie | Rule |
 |---|---|---|
-| Action | A slice; the source's icon, else the shell's icon for a standard verb (`edit-copy`, `edit-paste`, `edit-cut`, `edit-delete`, `application-exit`) | 2.33 |
+| Action | A slice; the source's icon, else the shell's icon for a standard verb (`edit-copy`, `edit-paste`, `edit-cut`, `edit-delete`, `application-exit`). An entry that starts an app (the reader found the app: `SourceItem::app`) shows that app's own `Icon=` and carries its desktop file id as `appId`, so the look draws the theme's icon for the app (an app that borrows `printer`, or shares its icon with another app) | 2.33 |
 | Submenu | A slice with its items; an empty one stays dimmed | 2.23 |
 | Disabled item | Dimmed in its slot | 2.28 |
 | Hidden item (`visible` false) | Dimmed in its slot. INTERPRETATION: the app has the item for this kind of target but not now | 2.28, 2.30 |

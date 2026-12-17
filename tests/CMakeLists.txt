@@ -43,7 +43,7 @@ endif()
 # The host layer's readers, without D-Bus or a compositor.
 if(TICKTOCK_BUILD_HOST)
     add_executable(contextpies_readers_test readers_test.cpp)
-    target_link_libraries(contextpies_readers_test PRIVATE TickTock::ContextPiesHost)
+    target_link_libraries(contextpies_readers_test PRIVATE TickTock::ContextPiesHost KF6::Service)
     if(TARGET TickTock::PieEngineCore)
         target_link_libraries(contextpies_readers_test PRIVATE TickTock::PieEngineCore)
         target_compile_definitions(contextpies_readers_test PRIVATE TICKTOCK_WITH_PIEENGINE)
