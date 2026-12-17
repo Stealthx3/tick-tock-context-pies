@@ -618,6 +618,140 @@ qtbridge)
         [ -n "$hostPid" ] && kill "$hostPid"; sleep 0.5
     done
     ;;
+drop)
+    # A menu after a drag and drop (KIO's Move Here, Copy Here, Link Here)
+    # opens around the item the files were dropped on, not around the
+    # dragged ones, which stay selected where they came from (rule 2.32).
+    start_host
+    : >"$h/drop.log"
+    QT_QPA_PLATFORMTHEME=ticktock QT_PLUGIN_PATH="$TT_QTPLUGINS" QT_LOGGING_RULES="ticktock.qtbridge.info=true" "$TT_TRAYAPP" "$h/drop.log" drop >>"$h/app.log" 2>&1 &
+    dropPid=$!
+    waitfor "$h/drop.log" ready
+    sleep 1
+    printf 'for (const w of workspace.windowList()) { if (w.caption === "TT Drop app") { workspace.activeWindow = w; print("tt-drop client " + JSON.stringify(w.clientGeometry)); } }\n' >"$h/finddrop.js"
+    id=$(dbus-send --session --print-reply=literal --dest=org.kde.KWin /Scripting org.kde.kwin.Scripting.loadScript "string:$h/finddrop.js" string:tt-finddrop 2>/dev/null | awk '{print $2}')
+    dbus-send --session --print-reply --dest=org.kde.KWin "/Scripting/Script$id" org.kde.kwin.Script.run >/dev/null 2>&1
+    sleep 0.5
+    geo=$(grep -o 'tt-drop client .*' "$h/kwin.log" | tail -n 1)
+    info "$geo"
+    qx=$(echo "$geo" | sed 's/.*{"x":\([0-9]*\),"y":\([0-9]*\).*/\1/')
+    qy=$(echo "$geo" | sed 's/.*{"x":[0-9]*,"y":\([0-9]*\).*/\1/')
+    # The folder Target's item in the window (x,y,width,height).
+    t=$(sed -n 's/^target //p' "$h/drop.log" | head -n 1)
+    tx=$(echo "$t" | cut -d, -f1); ty=$(echo "$t" | cut -d, -f2); tw=$(echo "$t" | cut -d, -f3); th=$(echo "$t" | cut -d, -f4)
+    info "target item $t"
+    # a.txt is the source view's first item, at its top left (20, 20).
+    sx=$((qx + 20 + 40)); sy=$((qy + 20 + 30))
+    dx=$((qx + tx + tw / 2)); dy=$((qy + ty + th / 2))
+    # Press on a.txt, drag in steps to Target, far away, and let go.
+    "$TT_FAKE" move "$sx" "$sy" sleep 300 down left sleep 200 \
+        move $((sx + 10)) $((sy + 10)) sleep 100 move $((sx + 40)) $((sy + 30)) sleep 100 \
+        move $(((sx + dx) / 2)) $(((sy + dy) / 2)) sleep 150 move $((dx - 10)) $((dy - 5)) sleep 150 \
+        move "$dx" "$dy" sleep 300 up left sleep 1500
+    check dropped-on-target "dropped on Target" "$(grep '^dropped on' "$h/drop.log" | tail -n 1)"
+    waitprop PieOpen "boolean true" 30
+    check drop-menu-opens "boolean true" "$(prop PieOpen)"
+    checkmatch drop-menu-is-the-apps "*Move Here*" "$(prop Slices)"
+    check drop-menu-hollow-ring "boolean true" "$(prop PieHollow)"
+    center=$(prop PieCenter); info "drop ring at $center; dropped at $dx,$dy; dragged from $sx,$sy"
+    cx=${center%,*}; cy=${center#*,}
+    if [ -n "$center" ] && [ "$cx" -ge $((qx + tx)) ] && [ "$cx" -le $((qx + tx + tw)) ] && [ "$cy" -ge $((qy + ty)) ] && [ "$cy" -le $((qy + ty + th)) ]; then
+        check drop-ring-around-the-target ok ok
+    else
+        check drop-ring-around-the-target "inside ($((qx + tx)),$((qy + ty)) ${tw}x${th})" "$center"
+    fi
+    ask Snapshot "string:$h/drop-ring.png" >/dev/null
+    before=$(grep -c chose "$h/drop.log")
+    ask Dismiss >/dev/null
+    i=0; while [ "$i" -lt 30 ] && [ "$(grep -c chose "$h/drop.log")" = "$before" ]; do sleep 0.1; i=$((i + 1)); done
+    check drop-dismissed-returns-none "chose none" "$(grep chose "$h/drop.log" | tail -n 1)"
+    waitprop PieOpen "boolean false" 30
+    sleep 0.5
+    # Dropped on the view's empty space: no item to go around, so the pie
+    # opens whole where the drop was (the pointer).
+    ex=$((qx + 560 + 280)); ey=$((qy + 340 + 170))
+    "$TT_FAKE" move "$sx" "$sy" sleep 300 down left sleep 200 \
+        move $((sx + 10)) $((sy + 10)) sleep 100 move $((sx + 40)) $((sy + 30)) sleep 100 \
+        move $(((sx + ex) / 2)) $(((sy + ey) / 2)) sleep 150 move $((ex - 10)) $((ey - 5)) sleep 150 \
+        move "$ex" "$ey" sleep 300 up left sleep 1500
+    check dropped-on-empty-space "dropped on " "$(grep '^dropped on' "$h/drop.log" | tail -n 1)"
+    waitprop PieOpen "boolean true" 30
+    check empty-drop-opens "boolean true" "$(prop PieOpen)"
+    check empty-drop-not-a-ring "boolean false" "$(prop PieHollow)"
+    check empty-drop-at-the-drop "$ex,$ey" "$(prop PieCenter)"
+    before=$(grep -c chose "$h/drop.log")
+    ask Dismiss >/dev/null
+    i=0; while [ "$i" -lt 30 ] && [ "$(grep -c chose "$h/drop.log")" = "$before" ]; do sleep 0.1; i=$((i + 1)); done
+    waitprop PieOpen "boolean false" 30
+    sleep 0.5
+    # A right-click after a drop is its own menu again, around a.txt, the
+    # selected item it is for, not where the last drop went.
+    "$TT_FAKE" move "$sx" "$sy" sleep 200 click right sleep 1500
+    check right-click-after-drop-opens "boolean true" "$(prop PieOpen)"
+    checkmatch right-click-after-drop-is-the-windows "*Open*" "$(prop Slices)"
+    check right-click-after-drop-hollow-ring "boolean true" "$(prop PieHollow)"
+    center=$(prop PieCenter); cx=${center%,*}; cy=${center#*,}
+    if [ -n "$center" ] && [ "$cx" -ge $((qx + 20)) ] && [ "$cx" -le $((qx + 140)) ] && [ "$cy" -ge $((qy + 20)) ] && [ "$cy" -le $((qy + 120)) ]; then
+        check right-click-after-drop-around-the-file ok ok
+    else
+        check right-click-after-drop-around-the-file "inside ($((qx + 20)),$((qy + 20)) 120x100)" "$center"
+    fi
+    ask Dismiss >/dev/null
+    kill "$dropPid" 2>/dev/null
+    sleep 0.5
+    # Dolphin: z.txt, last of 31 files, dragged onto the folder Target, first
+    # in the view and far from it. KIO's drop menu opens around Target.
+    if command -v dolphin >/dev/null; then
+        mkdir -p "$h/dropfiles/Target"
+        i=10; while [ "$i" -lt 40 ]; do echo "$i" >"$h/dropfiles/m$i.txt"; i=$((i + 1)); done
+        echo z >"$h/dropfiles/z.txt"
+        QT_QPA_PLATFORMTHEME=ticktock TICKTOCK_QPA_BASE_THEME=kde QT_PLUGIN_PATH="$TT_QTPLUGINS" QT_LOGGING_RULES="ticktock.qtbridge.info=true" \
+            dolphin --new-window "$h/dropfiles" >>"$h/app.log" 2>&1 &
+        dolphinPid=$!
+        printf 'for (const w of workspace.windowList()) { if ((w.resourceClass === "dolphin" || w.resourceClass === "org.kde.dolphin") && w.normalWindow && !w.transient) { workspace.activeWindow = w; w.setMaximize(true, true); } }\n' >"$h/maxdolphin.js"
+        i=0; while [ "$i" -lt 20 ]; do
+            sleep 0.5; i=$((i + 1))
+            id=$(dbus-send --session --print-reply=literal --dest=org.kde.KWin /Scripting org.kde.kwin.Scripting.loadScript "string:$h/maxdolphin.js" "string:tt-maxdolphin-$i" 2>/dev/null | awk '{print $2}')
+            dbus-send --session --print-reply --dest=org.kde.KWin "/Scripting/Script$id" org.kde.kwin.Script.run >/dev/null 2>&1
+        done
+        sleep 4
+        # Where Target and z.txt are: the Menu key's pie opens at the selected
+        # item (rule 2.18). Home selects the first item, Target (folders come
+        # first); typing z selects z.txt.
+        "$TT_FAKE" key 102 sleep 400 key 127 sleep 2000
+        folder=$(prop PieCenter); ask Dismiss >/dev/null; sleep 1
+        "$TT_FAKE" key 44 sleep 600 key 127 sleep 2000
+        file=$(prop PieCenter); ask Dismiss >/dev/null; sleep 1
+        info "dolphin: Target at $folder, z.txt at $file"
+        fx=${folder%,*}; fy=${folder#*,}; zx=${file%,*}; zy=${file#*,}
+        if [ -n "$folder" ] && [ -n "$file" ] && [ "$folder" != "$file" ]; then
+            "$TT_FAKE" move "$zx" "$zy" sleep 300 down left sleep 200 \
+                move $((zx + 10)) $((zy + 10)) sleep 100 move $((zx + 40)) $((zy + 30)) sleep 100 \
+                move $(((zx + fx) / 2)) $(((zy + fy) / 2)) sleep 150 move $((fx + 10)) $((fy + 5)) sleep 150 \
+                move "$fx" "$fy" sleep 300 up left sleep 2500
+            check dolphin-drop-menu-opens "boolean true" "$(prop PieOpen)"
+            info "dolphin drop pie: $(prop Hub) / $(prop Slices) / hollow $(prop PieHollow) at $(prop PieCenter)"
+            check dolphin-drop-hollow-ring "boolean true" "$(prop PieHollow)"
+            center=$(prop PieCenter); cx=${center%,*}; cy=${center#*,}
+            # Around Target: within 40 px of its middle, and nowhere near z.txt.
+            if [ -n "$center" ] && [ $(((cx - fx) * (cx - fx) + (cy - fy) * (cy - fy))) -le 1600 ]; then
+                check dolphin-drop-ring-around-the-target ok ok
+            else
+                check dolphin-drop-ring-around-the-target "near $folder" "$center"
+            fi
+            ask Snapshot "string:$h/dolphin-drop-ring.png" >/dev/null
+            command -v spectacle >/dev/null && timeout 10 spectacle -b -n -f -o "$h/dolphin-drop-screen.png" >/dev/null 2>&1
+            ask Dismiss >/dev/null
+            sleep 1
+            check dolphin-nothing-moved "yes" "$([ -f "$h/dropfiles/z.txt" ] && echo yes)"
+        else
+            check dolphin-items-found "two places" "$folder / $file"
+        fi
+        kill "$dolphinPid" 2>/dev/null
+    else
+        info "no dolphin here: the Dolphin check is left out"
+    fi
+    ;;
 titlebarscript)
     start_host
     "$TT_TRAYAPP" "$h/window.log" window >>"$h/app.log" 2>&1 &

@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <QApplication>
 #include <QCursor>
 #include <QDBusConnection>
@@ -20,6 +21,7 @@
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
 #include <QContextMenuEvent>
+#include <QDropEvent>
 #include <QElapsedTimer>
 #include <QMouseEvent>
 #include <QInputMethodQueryEvent>
@@ -218,11 +220,92 @@ QString linkOf(QWidget *widget)
     return {};
 }
 
+/// The last drop in this app (a drag and drop of files), until the next
+/// press, key or context menu event: a menu that follows it (KIO's Move Here,
+/// Copy Here, Link Here) is about where the files were dropped, not about the
+/// dragged items still selected where they came from.
+struct LastDrop {
+    QElapsedTimer when; ///< Invalid: no drop waiting for its menu.
+    QRect item; ///< The item dropped on, in its window's coordinates; null over empty space.
+};
+LastDrop lastDrop;
+/// How long after a drop its menu may come (KIO first asks what the target is).
+constexpr int dropMenuWithinMs = 10000;
+
+/// The item of a view at `global` (Qt's global coordinates) in `root`'s
+/// window, from the accessibility tree: the deepest view (an interface with
+/// a selection, as Dolphin's and Qt's item views have) under the point and
+/// its child there, such as the folder the files were dropped on. In the
+/// window's coordinates; null over a view's empty space or anything else.
+QRect viewItemAt(QObject *root, QWindow *window, const QPoint &global)
+{
+    QAccessibleInterface *iface = QAccessible::queryAccessibleInterface(root);
+    for (int depth = 0; iface && depth < 12; ++depth) {
+        QAccessibleInterface *child = iface->childAt(global.x(), global.y());
+        if (iface->selectionInterface()) {
+            if (child && child != iface && child->rect().isValid() && child->rect().contains(global)) {
+                const QRect r = child->rect(); // global, as Qt knows it
+                return QRect(window->mapFromGlobal(r.topLeft()), r.size());
+            }
+            return {};
+        }
+        if (!child || child == iface) {
+            break;
+        }
+        iface = child;
+    }
+    return {};
+}
+
+/// Notes a drop: on a widget (the drop target the window passed it to) or on
+/// a Qt Quick window. The widget's window gets the event first; the widget's
+/// own copy comes after it and wins.
+void noteDrop(QObject *watched, const QDropEvent *drop)
+{
+    QWindow *window = nullptr;
+    QObject *root = nullptr;
+    QPoint global;
+    if (auto *w = qobject_cast<QWidget *>(watched)) {
+        window = w->window()->windowHandle();
+        root = w->window();
+        global = w->mapToGlobal(drop->position().toPoint());
+    } else if (auto *win = qobject_cast<QWindow *>(watched); win && !win->inherits("QWidgetWindow")) {
+        window = win;
+        root = win;
+        global = win->mapToGlobal(drop->position().toPoint());
+    }
+    if (!window) {
+        return;
+    }
+    lastDrop.item = viewItemAt(root, window, global);
+    lastDrop.when.start();
+}
+
+/// The drop a menu opening now follows (once), if any.
+std::optional<QRect> takeDrop()
+{
+    const bool waiting = lastDrop.when.isValid() && !lastDrop.when.hasExpired(dropMenuWithinMs);
+    lastDrop.when.invalidate();
+    if (!waiting) {
+        return std::nullopt;
+    }
+    return lastDrop.item;
+}
+
 Selection menuSelection()
 {
     auto selection = selectionOf(QApplication::focusWidget());
     if (selection.count == 0) {
         selection = selectionOf(QApplication::widgetAt(QCursor::pos()));
+    }
+    // A menu after a drop (rule 2.32): its hollow ring goes around the item
+    // the files were dropped on, not around the dragged ones, which stay
+    // selected where they came from. Dropped on a view's empty space, there
+    // is no item: the pie opens whole at the pointer, where the drop was.
+    if (const std::optional<QRect> drop = takeDrop()) {
+        selection.item = *drop;
+        qCInfo(lcBridge, "tick-tock Qt bridge: a menu after a drop: %s", drop->isNull() ? "on empty space" : "around the item dropped on");
+        return selection;
     }
     // A text selection is what the menu is for too: the pie opens as a
     // hollow ring around it (rule 2.32, "over selections").
@@ -294,8 +377,19 @@ bool hostPresent()
 QElapsedTimer shiftRightPress;
 constexpr int shiftPressLastsMs = 2000;
 
+bool isModifierKey(int key)
+{
+    return key == Qt::Key_Shift || key == Qt::Key_Control || key == Qt::Key_Alt || key == Qt::Key_AltGr || key == Qt::Key_Meta;
+}
+
 void noteInput(const QEvent *event)
 {
+    // A new press, key or context menu: whatever menu comes next is not the
+    // last drop's.
+    if (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseButtonDblClick || event->type() == QEvent::ContextMenu
+        || (event->type() == QEvent::KeyPress && !isModifierKey(static_cast<const QKeyEvent *>(event)->key()))) {
+        lastDrop.when.invalidate();
+    }
     if (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseButtonDblClick) {
         const auto *e = static_cast<const QMouseEvent *>(event);
         if (e->button() == Qt::RightButton && (e->modifiers() & Qt::ShiftModifier)) {
@@ -765,6 +859,9 @@ void MenuBridge::exportQuickMenu(QObject *menu)
 bool MenuBridge::eventFilter(QObject *watched, QEvent *event)
 {
     noteInput(event);
+    if (event->type() == QEvent::Drop) {
+        noteDrop(watched, static_cast<const QDropEvent *>(event));
+    }
     // A right-press, or the Menu key, in a Qt Quick window or a QQuickWidget
     // may open a menu drawn in the scene: once the event is handled, it
     // opens as a pie.
