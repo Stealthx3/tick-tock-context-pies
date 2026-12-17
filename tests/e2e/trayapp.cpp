@@ -39,7 +39,10 @@
 // Logs "ready", "chose <objectName>" and "wrap on|off". On Wayland, Qt
 // exports the menu bar over the appmenu protocol when a global menu
 // registrar is on the bus (Plasma's kded appmenu module; no stand-in, audit
-// LW-03).
+// LW-03). Logs "bar shown" and "bar hidden" as its menu bar shows and hides.
+// "menubar showaction" adds View > Show Menubar (options_show_menubar,
+// checkable, checked), which shows and hides the bar and logs
+// "show-menubar action on|off".
 //
 // contextpies-test-trayapp <log file> table: a stand-in for tick-tock-table's
 // org.ticktock.Table on org.kde.plasmashell (/org/ticktock/Table):
@@ -162,6 +165,32 @@ private:
 
 // An image an app shows, with a browser's image menu: Open Image in New Tab,
 // Save Image As…, Copy Image. Logs "chose <objectName>" or "chose none".
+/// Logs "bar shown" and "bar hidden" as the watched widget shows and hides
+/// (the menubar mode's QMenuBar).
+class VisibilityLog : public QObject
+{
+public:
+    VisibilityLog(std::function<void(const QByteArray &)> log, QObject *parent)
+        : QObject(parent)
+        , m_log(std::move(log))
+    {
+    }
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        if (event->type() == QEvent::ShowToParent) {
+            m_log("bar shown");
+        } else if (event->type() == QEvent::HideToParent) {
+            m_log("bar hidden");
+        }
+        return QObject::eventFilter(watched, event);
+    }
+
+private:
+    std::function<void(const QByteArray &)> m_log;
+};
+
 class ImageLabel : public QLabel
 {
 public:
@@ -823,6 +852,21 @@ Rectangle {
         QObject::connect(wrap, &QAction::toggled, [log](bool on) {
             log(on ? "wrap on" : "wrap off");
         });
+        // "menubar showaction": the app's own Show Menubar toggle, as
+        // KStandardAction::ShowMenubar names it, which the Qt bridge uses so
+        // the app remembers the choice.
+        if (argc > 3 && qstrcmp(argv[3], "showaction") == 0) {
+            QAction *show = view->addAction(QStringLiteral("Show &Menubar"));
+            show->setObjectName(QStringLiteral("options_show_menubar"));
+            show->setCheckable(true);
+            show->setChecked(true);
+            QMenuBar *bar = window.menuBar();
+            QObject::connect(show, &QAction::toggled, [log, bar](bool on) {
+                log(on ? "show-menubar action on" : "show-menubar action off");
+                bar->setVisible(on);
+            });
+        }
+        window.menuBar()->installEventFilter(new VisibilityLog(log, &window));
         window.resize(600, 400);
         window.show();
         log(window.menuBar()->isNativeMenuBar() ? "ready native" : "ready");

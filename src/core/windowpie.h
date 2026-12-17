@@ -55,6 +55,11 @@ inline constexpr const char *ForceClose = "window.force-close"; ///< Pulled past
 inline constexpr const char *Shade = "window.shade"; ///< Unused: kept for when KWin brings shading back (docs/decisions.md 6).
 inline constexpr const char *Shortcut = "window.shortcut"; ///< Sets the window's activation shortcut.
 inline constexpr const char *Rules = "window.rules"; ///< Opens the window rules for it.
+/// A flip slice in Maximize: shows or hides the menu bar in the window (the
+/// maintainer's decision of 2026-12-17). Only for a window whose app can do
+/// it (WindowState::hasMenuBar); the host that offers it runs it, not the
+/// window manager.
+inline constexpr const char *MenuBar = "window.menu-bar";
 }
 
 struct WindowDesktop {
@@ -95,6 +100,12 @@ struct WindowState {
     std::vector<std::string> otherScreens;
     bool grouped = false; ///< In a group of the overview (tick-tock-windows).
     bool canGroup = true;
+    /// The window has a menu bar of its own that its host can show and hide
+    /// (today: a Qt app through the Qt bridge). Without it there is no Menu
+    /// bar item at all: an item that could do nothing is not offered (the
+    /// maintainer's decision of 2026-12-17).
+    bool hasMenuBar = false;
+    bool menuBarShown = true; ///< The Menu bar item's check.
 };
 
 /// The window pie for this window. The root is the hub.

@@ -30,7 +30,7 @@ Clockwise from the top, **each slice is a category** (maintainer decision 2026-1
 
 | Slot | Category id | Default (id, action) | Also inside (id, action) | Dimmed when |
 |---|---|---|---|---|
-| 12 | `maximize` (label Maximize, or Restore when maximized) | `maximize`, `window.maximize` | `fullscreen` (flip slice, `window.fullscreen`), `no-border` (flip slice, `window.no-border`) | `!canMaximize`, `!canFullscreen`, `!canNoBorder` |
+| 12 | `maximize` (label Maximize, or Restore when maximized) | `maximize`, `window.maximize` | `fullscreen` (flip slice, `window.fullscreen`), `no-border` (flip slice, `window.no-border`), and only where the app can do it, `menu-bar` (flip slice, `window.menu-bar`; below) | `!canMaximize`, `!canFullscreen`, `!canNoBorder` |
 | 1:30 | `keep-on-top` | `keep-on-top`, flip slice (`checked` = `keepOnTop`), `window.keep-on-top` | `keep-below` (flip slice, `window.keep-below`) | `!canKeepOnTop` |
 | 3 | `tile-right` | `tile-right`, `window.tile` with `side: right` | `tile-top-right`, `tile-bottom-right` (`window.tile`, `side: top-right` and `bottom-right`) | `!canTile` |
 | 4:30 | `move-to` | (no default: rule 2.40 fixes its eight items, below) | | |
@@ -40,7 +40,7 @@ Clockwise from the top, **each slice is a category** (maintainer decision 2026-1
 | 10:30 | `new-window` | `new-window`, `window.new-window` with `app` (when `appId` is set) | `shortcut` (`window.shortcut`), `rules` (`window.rules`) | `!canOpenNewWindow` |
 
 Sub-ring order, clockwise from the top: each category's default goes in its slot nearest the category's own direction, and the rest fill in order:
-- `maximize`: [`maximize`, `fullscreen`, `no-border`]
+- `maximize`: [`maximize`, `fullscreen`, `no-border`], or [`maximize`, `fullscreen`, `no-border`, `menu-bar`] with the Menu bar item
 - `keep-on-top`: [`keep-on-top`, `keep-below`]
 - `tile-right`: [`tile-top-right`, `tile-right`, `tile-bottom-right`]
 - `close`: [`force-close`, `close`]
@@ -61,6 +61,18 @@ A category with nothing it can do dims as a whole, in its place. A chosen item's
 | 7:30 | `group-with` | Group with… | leaf | `window.group-with` | | `!canGroup` |
 | 9 | `previous-desktop` | Previous desktop | leaf | `window.to-desktop` | `desktop`: the previous desktop's id | first desktop, or as Next |
 | 10:30 | `choose-desktop` | Choose desktop… | submenu: `desktop:<id>` per desktop, in the window manager's order (a reel past eight); the current one dimmed | `window.to-desktop` | `desktop` | no desktops |
+
+**Menu bar** (the maintainer's decision of 2026-12-17): a flip slice in Maximize, checked while the window shows its menu bar, that hides or shows it in the window. It is there only when `WindowState::hasMenuBar` is true (`menuBarShown` is its check): an item that could do nothing is not offered, so this is the one slice that is not always in its place. Who offers it runs it: `window.menu-bar` does not go to tick-tock-windows. In the title bar's pie this host asks the window's Qt bridge (`MenuBarState`, then `SetMenuBarShown`, `docs/dbus-api.md`). PLACEHOLDERS: the label "Menu bar", no icon (the artbook has no glyph for it), its place in Maximize.
+
+What each toolkit allows, checked 2026-12-17:
+
+| Toolkit | Menu bar item | Hidden, the Alt menu-bar pie |
+|---|---|---|
+| Qt Widgets with the bridge | yes: the app's own Show Menubar action where it has one (KXmlGui apps; it remembers), else the `QMenuBar` | opens it (the bridge exports the bar either way) |
+| Qt without the bridge (Qt 5, another platform theme, a Qt the bridge was not built for) | no: nothing to ask | exports to the global-menu registrar as before (and Qt then takes the bar out of the window) |
+| GTK 3 | no: nothing in GTK shows or hides a widget of another process. appmenu-gtk-module moves the bars of every GTK 3 app out of their windows while a global-menu registrar runs, all at once, which is what the session now keeps from happening (tick-tock-shell) | no menu-bar pie: GTK 3 exports its bar only through appmenu-gtk-module, which on Wayland hands it to gtk-shell, which KWin does not read. Alt stays the app's own. Reading the bar over AT-SPI would work (see the status entry of 2026-12-17) |
+| GTK 4 | no: no modules, nothing from outside | no: nothing is exported on KWin |
+| Electron | no: only the app itself (`autoHideMenuBar`, `setMenuBarVisibility`) | not checked |
 
 Rules the model keeps:
 
@@ -107,6 +119,7 @@ With no owner of `org.ticktock.WindowPie`, KWin's own window menu opens as alway
 |---|---|
 | 2026-11-30 | First version (milestone M5). |
 | 2026-11-30 | Each slice is a category (maintainer decision): new state `fullscreen`, `canFullscreen`, `noBorder`, `canNoBorder`, `keepBelow`, `shaded`, `canShade`; new actions `window.fullscreen`, `window.no-border`, `window.keep-below`, `window.force-close`, `window.shortcut`, `window.rules` (and `window.shade`, unused); `window.tile` gains `top-right`, `bottom-right`, `top-left`, `bottom-left`. Paths of chosen items gain the category: `["close", "close"]`. |
+| 2026-12-17 | The Menu bar item in Maximize (`window.menu-bar`, `WindowState::hasMenuBar` and `menuBarShown`), only where the app can show and hide its bar. |
 
 ## Arranging it in System Settings
 

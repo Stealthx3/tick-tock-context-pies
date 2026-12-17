@@ -92,6 +92,26 @@ int main()
     CHECK(choose.items.size() == 3 && !choose.items[1].enabled && choose.items[0].enabled);
     CHECK(engineAccepts(windowPieDocument(editor())));
 
+    // The menu bar (the maintainer's decision of 2026-12-17): only for a
+    // window whose app can show and hide it, a flip slice in Maximize with
+    // no icon (the artbook has no glyph for it); elsewhere no item at all.
+    for (const auto &s : pie.items[0].items) {
+        CHECK(s.id != "menu-bar");
+    }
+    {
+        WindowState withBar = editor();
+        withBar.hasMenuBar = true;
+        withBar.menuBarShown = false;
+        const Slice p = windowPie(withBar);
+        CHECK((ids(p.items[0]) == std::vector<std::string>{"maximize", "fullscreen", "no-border", "menu-bar"}));
+        const Slice &bar = p.items[0].items[3];
+        CHECK(bar.control == "flip" && !bar.checked && bar.enabled && bar.icon.empty() && bar.label == "Menu bar");
+        CHECK(bar.actionType == windowactions::MenuBar && bar.actionArgs.at("window") == "{9f3c}");
+        withBar.menuBarShown = true;
+        CHECK(windowPie(withBar).items[0].items[3].checked);
+        CHECK(engineAccepts(windowPieDocument(withBar)));
+    }
+
     // A window that can do little keeps every slot, dimmed (rules 2.28, 2.30).
     WindowState fixed;
     fixed.window = "w";

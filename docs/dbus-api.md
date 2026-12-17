@@ -25,6 +25,11 @@ How the pie behaves:
 - **Destructive items** (Quit, Delete, Move to Trash) run only when pulled past the rim (rule 2.14).
 - **The pie** is the renderer's `ContextPie` (`org.ticktock.contextpies`): the pie engine's pie behind tick-tock-controls' `ControlHost` and tick-tock-input's `PieInputArea`. It opens in the mouse row's node chain, as if clicked (PLACEHOLDER).
 
+**The Qt bridge's own service** (`org.ticktock.QtBridge.pid<pid>`, object `/QtBridge`, interface `org.ticktock.QtBridge`, in every Qt app with the ticktock platform theme; `src/qtbridge/contextservice.h`). The host calls it; nothing else should:
+- `ShowContextMenu(s caption, i x, i y, s input) → b`: the Context slice (`ShowContextAt`).
+- `ExportMenuBar(s caption) → s path`: the menu-bar pie for a Qt app that keeps its bar in its window (LW-72). It works with the bar hidden too.
+- `MenuBarState(s caption) → i` and `SetMenuBarShown(s caption, b shown) → b`: the window pie's Menu bar item (the maintainer's decision of 2026-12-17; `docs/window-pie.md`). The state is 1 shown, 0 hidden, -1 no menu bar. Setting it triggers the app's own "Show Menubar" action (KStandardAction's `options_show_menubar`) when the window has one, so the app remembers the choice; otherwise it shows or hides the `QMenuBar` itself, for that run only. It runs just after the reply, since an app may ask something first.
+
 **Remembered zoom:** each pie keeps its own size, an accessibility setting of tick-tock-pie-engine (its `docs/zoom.md`, `ticktockrc [Pie][Zoom]`). The host passes a key on every opening: `file`, `folder` or `image` for the file pie (an image when its MIME type is `image/*`, or when Dolphin's menu offers Set as Wallpaper), `context` for the dynamic pie and tray menus, `window` for the window pie. Root ids are never used as keys. Needs tick-tock-pie-engine with `zoomKey` (#10).
 
 **Slot memory:** `$XDG_STATE_HOME/tick-tock/context-pie-slots` (format in `docs/translation.md`). PLACEHOLDER location until the settings storage is decided.

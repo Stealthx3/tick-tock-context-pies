@@ -3,6 +3,7 @@
 
 #include "contextservice.h"
 #include "menubridge.h"
+#include <QPointer>
 #include <QTimer>
 #include <QMenu>
 #include <QMenuBar>
@@ -88,39 +89,88 @@ bool ContextService::ShowContextMenu(const QString &caption, int x, int y, const
     return true;
 }
 
-QString ContextService::ExportMenuBar(const QString &caption)
+namespace
 {
-    auto *app = qobject_cast<QApplication *>(QCoreApplication::instance());
-    if (!app) {
-        return {};
+/// The menu bar in this app's window titled `caption`, else in its active
+/// window, else in its first visible main window; null when there is none
+/// or it has no menus. `window` gets the window it is in.
+QMenuBar *menuBarOf(const QString &caption, QWidget **window = nullptr)
+{
+    if (!qobject_cast<QApplication *>(QCoreApplication::instance())) {
+        return nullptr;
     }
-    QWidget *window = nullptr;
+    QWidget *top = nullptr;
     const QWidgetList tops = QApplication::topLevelWidgets();
     for (QWidget *w : tops) {
         if (w->isVisible() && !caption.isEmpty() && w->windowTitle() == caption) {
-            window = w;
+            top = w;
             break;
         }
     }
-    if (!window) {
-        window = QApplication::activeWindow();
+    if (!top) {
+        top = QApplication::activeWindow();
     }
-    if (!window) {
+    if (!top) {
         for (QWidget *w : tops) {
             if (w->isVisible() && qobject_cast<QMainWindow *>(w)) {
-                window = w;
+                top = w;
                 break;
             }
         }
     }
     QMenuBar *bar = nullptr;
-    if (auto *main = qobject_cast<QMainWindow *>(window)) {
+    if (auto *main = qobject_cast<QMainWindow *>(top)) {
         bar = main->menuWidget() ? qobject_cast<QMenuBar *>(main->menuWidget()) : nullptr;
     }
-    if (!bar && window) {
-        bar = window->findChild<QMenuBar *>();
+    if (!bar && top) {
+        bar = top->findChild<QMenuBar *>();
     }
     if (!bar || bar->actions().isEmpty()) {
+        return nullptr;
+    }
+    if (window) {
+        *window = top;
+    }
+    return bar;
+}
+} // namespace
+
+int ContextService::MenuBarState(const QString &caption)
+{
+    QMenuBar *bar = menuBarOf(caption);
+    return bar ? (bar->isHidden() ? 0 : 1) : -1;
+}
+
+bool ContextService::SetMenuBarShown(const QString &caption, bool shown)
+{
+    QWidget *window = nullptr;
+    QPointer<QMenuBar> bar = menuBarOf(caption, &window);
+    if (!bar) {
+        return false;
+    }
+    // The app's own toggle, as Ctrl+M would run it (KXmlGui apps save the
+    // bar's state with their window settings).
+    QPointer<QAction> toggle;
+    for (QAction *a : window->findChildren<QAction *>(u"options_show_menubar"_s)) {
+        if (a->isCheckable()) {
+            toggle = a;
+            break;
+        }
+    }
+    QTimer::singleShot(0, bar, [bar, toggle, shown] {
+        if (toggle && toggle->isChecked() != shown) {
+            toggle->trigger();
+        } else if (bar) {
+            bar->setVisible(shown); // no toggle, or one out of step with the bar
+        }
+    });
+    return true;
+}
+
+QString ContextService::ExportMenuBar(const QString &caption)
+{
+    QMenuBar *bar = menuBarOf(caption);
+    if (!bar) {
         return {};
     }
     // The bar's menus in one menu (the same QActions), exported as the

@@ -2,7 +2,7 @@
 
 Per-PR entries are in docs/status/, newest first by file name.
 
-Newest: `docs/status/2026-12-17-drop-cancel-close.md` (round 33 follow-up: the drop menu's Cancel wears Close's X), then `docs/status/2026-12-17-ring-artbook-icons.md`.
+Newest: `docs/status/2026-12-17-menubar-in-window.md` (round 33: the window pie's Menu bar item, through the Qt bridge; what each toolkit allows), then `docs/status/2026-12-17-drop-cancel-close.md`.
 
 ## e2e qtbridge Menu key: in review (branch `fix-keyboard-race`)
 
