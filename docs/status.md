@@ -2,6 +2,8 @@
 
 Per-PR entries are in docs/status/, newest first by file name.
 
+Newest: `docs/status/2026-12-17-ring-artbook-icons.md` (round 33: the hollow rings wear the artbook's glyphs; Move Here no longer reads as Copy Here).
+
 ## e2e qtbridge Menu key: in review (branch `fix-keyboard-race`)
 
 - Pins round 22 (shell#96, run 48763597095) failed `qtbridge`'s `keyboard-opens` and `keyboard-at-the-focused-item` once, on Ubuntu 26.04 (Plasma 6.6 LTS); Arch and Ubuntu 26.10 passed in the same run. The same pins passed 6.6 LTS in the run before, and in rounds 20 and 21. The Shift+F10 checks right after it passed. On the Dell it passed 8 of 8 runs, and 5 of 5 on two loaded cores. So it is a race, not a Qt version gap.

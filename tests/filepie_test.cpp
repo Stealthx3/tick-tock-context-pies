@@ -322,8 +322,9 @@ int main()
     }
 
     {
-        // The host's own file pie: Copy to… and the Edit category each have
-        // an icon of their own, not Copy's (audit F-13).
+        // The host's own file pie: Copy to… has an icon of its own, not
+        // Copy's (audit F-13). The Edit category wears its default verb's,
+        // the copy icon (rule 2.22, artbook edition 5.17; atlas p. 70).
         FileTarget own;
         own.title = "a.txt";
         own.urls = "file:///tmp/a.txt";
@@ -331,7 +332,7 @@ int main()
         const Slice *copy = find(p.items[6], "copy");
         const Slice *copyTo = find(p.items[2], "copy-to");
         CHECK(copy && copyTo && copy->icon != copyTo->icon);
-        CHECK(p.items[6].icon != copy->icon);
+        CHECK(p.items[6].icon == "tt-copy" && copy->icon == "tt-copy");
     }
 
     {

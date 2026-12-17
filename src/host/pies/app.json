@@ -28,12 +28,12 @@
     {
       "id": "edit",
       "label": "Edit",
-      "icon": "document-edit"
+      "icon": "tt-copy"
     },
     {
       "id": "more",
       "label": "More",
-      "icon": "view-more-symbolic"
+      "icon": "tt-more"
     }
   ],
   "layout": [

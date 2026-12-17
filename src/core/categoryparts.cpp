@@ -60,7 +60,7 @@ Slice appSlice(const SourceItem &item, const std::string &key, const std::string
     Slice s;
     s.id = "action:" + slug(key);
     s.label = item.label.empty() ? key : item.label;
-    s.icon = item.icon;
+    s.icon = artbookIcon(item); // the artbook's glyph for a verb it draws
     s.appId = item.app;
     s.enabled = item.enabled && item.visible;
     if (!item.children.empty()) {

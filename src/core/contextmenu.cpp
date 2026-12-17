@@ -121,7 +121,7 @@ Slice leafFor(const SourceItem &item, const std::string &id, const std::string &
     s.id = id;
     // The engine needs a label: the item's, else its key, else a PLACEHOLDER.
     s.label = !item.label.empty() ? item.label : !key.empty() ? key : std::string("\xe2\x80\xa6");
-    s.icon = item.icon;
+    s.icon = artbookIcon(item);
     s.appId = item.app;
     s.description = item.description;
     s.shortcut = item.shortcut;
@@ -602,6 +602,67 @@ std::string verbIcon(Role role, const SourceItem &item)
     default:
         return {};
     }
+}
+
+std::string artbookIcon(const SourceItem &item)
+{
+    if (!item.app.empty()) {
+        return item.icon; // an app: its own icon (appId)
+    }
+    const std::string n = lower(item.name);
+    const std::string &i = item.icon;
+    const std::string v = verb(item.label);
+    const auto startsWith = [](const std::string &s, const char *head) {
+        return s.rfind(head, 0) == 0;
+    };
+    // Copy To has no glyph in the artbook (round 33's list): it keeps the
+    // app's icon, even where that is Copy's (Gwenview's edit-copy).
+    if (n == "copyto_submenu" || n == "file_copy_to" || startsWith(v, "copy to")) {
+        return i;
+    }
+    // Move to… (artbook p. 18): KIO's drop menu (edit-move, or go-jump in a
+    // theme without it), KIO's Move To menu (no icon) and Gwenview's.
+    if (n == "moveto_submenu" || n == "file_move_to" || i == "edit-move" || (i == "go-jump" && startsWith(v, "move"))) {
+        return "tt-moveto";
+    }
+    if (n == "edit_copy" || i == "edit-copy") {
+        return "tt-copy";
+    }
+    if (n == "renamefile" || n == "file_rename" || i == "edit-rename") {
+        return "tt-rename";
+    }
+    // Move to trash, and Delete: rule 2.22's delete icon.
+    if (n == "movetotrash" || n == "deletefile" || n == "file_trash" || i == "user-trash" || i == "edit-delete") {
+        return "tt-delete";
+    }
+    if (n == "open_in_new_window" || n == "file_open_in_new_window" || i == "window-new") {
+        return "tt-newwindow";
+    }
+    if (i == "document-open") {
+        return "tt-open";
+    }
+    // Open with… (KIO's submenu, its Other Application…, and a file
+    // dialog's Open With…); "Open with <app>" is an app and keeps its icon.
+    if (n == "openwith_submenu" || n == "openwith_browse" || (n == "openwith" && v == "open with")) {
+        return "tt-openwith";
+    }
+    // Save link as… (a tray with an arrow into it): Download Here and Save.
+    if (i == "download" || i == "document-save" || i == "document-save-as") {
+        return "tt-save";
+    }
+    if (i == "archive-insert") {
+        return "tt-archive";
+    }
+    if (i == "archive-extract") {
+        return "tt-extract";
+    }
+    if (v.find("wallpaper") != std::string::npos || i == "preferences-desktop-wallpaper") {
+        return "tt-picture"; // the Table pie's Wallpaper glyph
+    }
+    if (i == "view-more-symbolic" || i == "overflow-menu") {
+        return "tt-more";
+    }
+    return i;
 }
 
 std::vector<Slice> defaultToward(Slice first, std::vector<Slice> rest, double direction)

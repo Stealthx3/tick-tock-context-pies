@@ -28,7 +28,7 @@ constexpr std::array<CategoryInfo, categoryCount> categories{{
     {"open", "Open", "tt-open"},
     {"share", "Share", "tt-share"},
     {"save", "Save", "tt-save"},
-    {"more", "More", "view-more-symbolic"},
+    {"more", "More", "tt-more"},
     {"copy", "Copy", "tt-copy"},
 }};
 

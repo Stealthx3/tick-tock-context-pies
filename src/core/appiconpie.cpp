@@ -26,8 +26,8 @@ constexpr std::array<CategoryInfo, categoryCount> categories{{
     {"pin", "Pin", "tt-pin"},
     {"info", "Info", "tt-info"},
     {"remove", "Remove", "tt-delete"},
-    {"edit", "Edit", "document-edit"},
-    {"more", "More", "view-more-symbolic"},
+    {"edit", "Edit", "tt-copy"},
+    {"more", "More", "tt-more"},
 }};
 
 Slice leaf(const std::string &id, const std::string &label, const std::string &icon, const char *type, const AppTarget &t)
@@ -85,7 +85,7 @@ Slice appIconPie(const AppTarget &t)
         items[4].push_back(leaf("edit", "Edit application\xe2\x80\xa6", "document-edit", appactions::Edit, t));
     }
     if (t.canCopyLauncher) {
-        items[4].push_back(leaf("copy-launcher", "Copy launcher", "edit-copy", appactions::CopyLauncher, t));
+        items[4].push_back(leaf("copy-launcher", "Copy launcher", "tt-copy", appactions::CopyLauncher, t));
     }
     // More: a Table launcher's widget pie (the maintainer's choice, relayed
     // by tick-tock-table: its right-click opens this pie, not the widget's).
