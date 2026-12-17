@@ -45,6 +45,7 @@
 #include <QDBusPendingCall>
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
+#include <QDBusReply>
 #include <QDBusServiceWatcher>
 #include <QDBusVariant>
 #include <QDateTime>
@@ -130,6 +131,19 @@ QString arrangedDocument(Slice pie, const char *id)
     const std::vector<Slice> catalog = pie.items;
     arrangeSlices(pie.items, catalog, layoutEntries(id));
     return withFormLayouts(QString::fromStdString(toMenuDocument(pie)), id);
+}
+
+/// Whether this process's pie is still the session's open pie: it owns
+/// org.ticktock.ActivePie, which a newer pie takes before its surface shows
+/// (tick-tock-pie-engine docs/one-pie.md). Without a session bus, it is.
+bool ownsActivePie()
+{
+    const QDBusConnection bus = QDBusConnection::sessionBus();
+    if (!bus.isConnected() || !bus.interface()) {
+        return true;
+    }
+    const QDBusReply<QString> owner = bus.interface()->serviceOwner(u"org.ticktock.ActivePie"_s);
+    return owner.isValid() && owner.value() == bus.baseService();
 }
 } // namespace
 
@@ -1633,6 +1647,18 @@ public:
             qWarning().noquote() << m_component.errorString();
             return false;
         }
+        // An open pie keeps the keyboard (rule 1.11). Its surface is a
+        // "utility" window (the scope below), which KWin leaves out of its
+        // focus chain: when KWin picks a window to focus anew (the activity
+        // or the virtual desktop changed under the open pie), it leaves none
+        // focused, and keys would reach nothing. The pie asks for the focus
+        // back, unless a newer pie took over.
+        connect(m_window, &QWindow::activeChanged, this, [this, w = QPointer<QQuickWindow>(m_window)] {
+            if (w && w == m_window && !w->isActive() && w->isVisible() && !m_folding && pieOpen() && ownsActivePie()) {
+                qInfo("tick-tock-context-pies: the open pie lost the keyboard; asking for it back");
+                w->requestActivate();
+            }
+        });
         // On the screen the point is on (the primary one for a point on
         // none), with the point and the ring in that screen's coordinates:
         // callers give points on the whole desktop (audit F-06).

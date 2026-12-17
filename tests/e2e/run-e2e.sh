@@ -79,6 +79,8 @@ if [ -n "${TICKTOCK_KWIN_PLUGINS:-}" ]; then
     export QT_PLUGIN_PATH="$TICKTOCK_KWIN_PLUGINS${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}"
 fi
 
+# Two virtual desktops for the menu case: one changes under an open pie.
+[ "$CASE" = menu ] && printf '\n[Desktops]\nNumber=2\nRows=1\n' >>"$home/config/kwinrc"
 # Two screens for the screens case, 1920x1080 each, which session.sh lays
 # out as the workstation's (one at scale 1.25).
 outputs=""

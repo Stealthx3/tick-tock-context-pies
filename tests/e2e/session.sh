@@ -281,6 +281,16 @@ menu)
     sleep 1
     ask Dismiss >/dev/null
     sleep 0.5
+    # The virtual desktop changes under the open pie: KWin then focuses anew,
+    # from its focus chain, which holds no utility window. The pie asks for
+    # the keyboard back, so Esc still closes it.
+    check desktop-pie-opens "true" "$(ask ShowMenu "string:$tray" "string:$menu" string:ticktock-test-tray "string:Test element" string:element "int32:$X" "int32:$Y")"
+    sleep 1
+    dbus-send --session --print-reply --dest=org.kde.KWin /KWin org.kde.KWin.setCurrentDesktop int32:2 >/dev/null 2>&1
+    sleep 0.5
+    check desktop-changed 2 "$(dbus-send --session --print-reply=literal --dest=org.kde.KWin /KWin org.kde.KWin.currentDesktop 2>/dev/null | awk '{print $NF}')"
+    "$TT_FAKE" key 1 sleep 800
+    check desktop-esc-reached-the-pie "boolean false" "$(prop PieOpen)"
     hostPid=$(dbus-send --session --print-reply=literal --dest=org.freedesktop.DBus / org.freedesktop.DBus.GetConnectionUnixProcessID \
         string:org.ticktock.ContextPies 2>/dev/null | awk '{print $NF}')
     kinds=$(grep "tick-tock-kwin-kinds: pid=$hostPid " "$TT_KWINLOG")
