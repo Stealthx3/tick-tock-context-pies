@@ -68,12 +68,19 @@ if [ "$CASE" = bridgesession ] && [ -n "${TICKTOCK_QT_PLUGINS:-}" ]; then
     export QT_QPA_PLATFORMTHEME=ticktock QT_LOGGING_RULES="ticktock.qtbridge.info=true"
     export QT_PLUGIN_PATH="$TICKTOCK_QT_PLUGINS${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}"
 fi
+# KWin's test script, which logs the kind of each window it opens and
+# whether its "Scale" effect animates it (the menu case checks the pies').
+mkdir -p "$home/data/kwin/scripts"
+cp -r "$E2E/kwin-kinds" "$home/data/kwin/scripts/tick-tock-kwin-kinds"
+printf '[Plugins]\ntick-tock-kwin-kindsEnabled=true\n' >"$home/config/kwinrc"
 # The title bar hook: KWin loads it from QT_PLUGIN_PATH when kwinrc enables it.
 if [ -n "${TICKTOCK_KWIN_PLUGINS:-}" ]; then
-    printf '[Plugins]\nticktock-titlebarEnabled=true\n' >"$home/config/kwinrc"
+    printf 'ticktock-titlebarEnabled=true\n' >>"$home/config/kwinrc"
     export QT_PLUGIN_PATH="$TICKTOCK_KWIN_PLUGINS${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}"
 fi
 
+# Two virtual desktops for the menu case: one changes under an open pie.
+[ "$CASE" = menu ] && printf '\n[Desktops]\nNumber=2\nRows=1\n' >>"$home/config/kwinrc"
 # Two screens for the screens case, 1920x1080 each, which session.sh lays
 # out as the workstation's (one at scale 1.25).
 outputs=""
@@ -83,7 +90,7 @@ width=${TICKTOCK_TEST_WIDTH:-1366}; height=${TICKTOCK_TEST_HEIGHT:-768}
 limit=150
 [ "$CASE" = realapps ] && limit=360
 
-TICKTOCK_TEST_HOOKS=1 TT_NOCORE="$NOCORE" TT_KWINSCRIPT="${TICKTOCK_KWIN_SCRIPT:-}" TT_QTPLUGINS="${TICKTOCK_QT_PLUGINS:-}" TT_GDB="${TICKTOCK_TEST_GDB:-0}" TT_HOME="$home" TT_CASE="$CASE" TT_APP="$APP" TT_QMLPATH="$QMLPATH" TT_FAKE="$FAKE" TT_TRAYAPP="$TRAYAPP" \
+TICKTOCK_TEST_HOOKS=1 TT_NOCORE="$NOCORE" TT_KWINSCRIPT="${TICKTOCK_KWIN_SCRIPT:-}" TT_QTPLUGINS="${TICKTOCK_QT_PLUGINS:-}" TT_GDB="${TICKTOCK_TEST_GDB:-0}" TT_HOME="$home" TT_KWINLOG="$home/kwin.log" TT_CASE="$CASE" TT_APP="$APP" TT_QMLPATH="$QMLPATH" TT_FAKE="$FAKE" TT_TRAYAPP="$TRAYAPP" \
 XDG_CONFIG_HOME="$home/config" XDG_DATA_HOME="$home/data" XDG_STATE_HOME="$home/state" XDG_RUNTIME_DIR="$runtime" \
 XDG_MENU_PREFIX=plasma- KWIN_WAYLAND_NO_PERMISSION_CHECKS=1 LIBGL_ALWAYS_SOFTWARE=1 QT_FORCE_STDERR_LOGGING=1 \
     timeout "$limit" dbus-run-session -- "${TICKTOCK_KWIN_BINARY:-kwin_wayland}" --virtual --width "$width" --height "$height" $outputs --no-lockscreen \

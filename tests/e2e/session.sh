@@ -272,6 +272,31 @@ menu)
         sleep 0.5
     done
     rm -f "$XDG_CONFIG_HOME/ticktockrc"
+    # KWin's "Scale" effect leaves every pie alone (maintainer decision,
+    # 2026-12-17): it grew a pie's whole-screen surface about the middle, so
+    # one near a corner slid in from there. Each pie's surface is a "utility"
+    # window, here one at a corner too, as KWin's test script (kwin-kinds)
+    # logs for every window KWin opens.
+    check corner-opens "true" "$(ask ShowMenu "string:$tray" "string:$menu" string:ticktock-test-tray "string:Test element" string:element int32:40 int32:720)"
+    sleep 1
+    ask Dismiss >/dev/null
+    sleep 0.5
+    # The virtual desktop changes under the open pie: KWin then focuses anew,
+    # from its focus chain, which holds no utility window. The pie asks for
+    # the keyboard back, so Esc still closes it.
+    check desktop-pie-opens "true" "$(ask ShowMenu "string:$tray" "string:$menu" string:ticktock-test-tray "string:Test element" string:element "int32:$X" "int32:$Y")"
+    sleep 1
+    dbus-send --session --print-reply --dest=org.kde.KWin /KWin org.kde.KWin.setCurrentDesktop int32:2 >/dev/null 2>&1
+    sleep 0.5
+    check desktop-changed 2 "$(dbus-send --session --print-reply=literal --dest=org.kde.KWin /KWin org.kde.KWin.currentDesktop 2>/dev/null | awk '{print $NF}')"
+    "$TT_FAKE" key 1 sleep 800
+    check desktop-esc-reached-the-pie "boolean false" "$(prop PieOpen)"
+    hostPid=$(dbus-send --session --print-reply=literal --dest=org.freedesktop.DBus / org.freedesktop.DBus.GetConnectionUnixProcessID \
+        string:org.ticktock.ContextPies 2>/dev/null | awk '{print $NF}')
+    kinds=$(grep "tick-tock-kwin-kinds: pid=$hostPid " "$TT_KWINLOG")
+    info "KWin's pie windows: $(printf '%s\n' "$kinds" | sed 's/.*pid=[0-9]* //' | sort | uniq -c | tr -s ' ' | tr '\n' ';')"
+    check kwin-saw-the-pies yes "$([ -n "$kinds" ] && echo yes || echo no)"
+    check kwin-effect-leaves-every-pie 0 "$(printf '%s\n' "$kinds" | grep -vc 'normal=false dialog=false utility=true decorated=false scaled=false')"
     ;;
 quickbridge)
     # Qt Quick's native menus (Popup.Native) through the Qt bridge: the
