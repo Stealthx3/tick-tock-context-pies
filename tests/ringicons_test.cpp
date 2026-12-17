@@ -84,9 +84,9 @@ int main()
         CHECK(iconOf(pie, "Move Here") == "tt-moveto");
         CHECK(iconOf(pie, "Copy Here") == "tt-copy");
         CHECK(iconOf(pie, "Move Here") != iconOf(pie, "Copy Here"));
-        // No glyph in the artbook: the app's icons stay.
+        CHECK(iconOf(pie, "Cancel") == "tt-close"); // Close's X (the maintainer, 2026-12-17)
+        // No glyph in the artbook: the app's icon stays.
         CHECK(iconOf(pie, "Link Here") == "edit-link");
-        CHECK(iconOf(pie, "Cancel") == "process-stop");
         // An icon theme without edit-move: KIO falls back to go-jump.
         drop.items[0].icon = "go-jump";
         // Web URLs: Download Here, the artbook's Save link as… glyph.
@@ -94,6 +94,8 @@ int main()
         const Slice web = translate(drop, {});
         CHECK(iconOf(web, "Move Here") == "tt-moveto");
         CHECK(iconOf(web, "Download Here") == "tt-save");
+        // process-stop on anything but a Cancel keeps the app's icon.
+        CHECK(artbookIcon(app("Stop", {}, "process-stop")) == "process-stop");
         // go-jump on anything but a move is not a move.
         CHECK(artbookIcon(app("Go to Line", {}, "go-jump")) == "go-jump");
         // An app keeps its own icon.

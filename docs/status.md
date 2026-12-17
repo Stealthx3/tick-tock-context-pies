@@ -2,7 +2,7 @@
 
 Per-PR entries are in docs/status/, newest first by file name.
 
-Newest: `docs/status/2026-12-17-ring-artbook-icons.md` (round 33: the hollow rings wear the artbook's glyphs; Move Here no longer reads as Copy Here).
+Newest: `docs/status/2026-12-17-drop-cancel-close.md` (round 33 follow-up: the drop menu's Cancel wears Close's X), then `docs/status/2026-12-17-ring-artbook-icons.md`.
 
 ## e2e qtbridge Menu key: in review (branch `fix-keyboard-race`)
 
