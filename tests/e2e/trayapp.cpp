@@ -300,6 +300,18 @@ protected:
         QAction *chosen = menu.exec(event->globalPos());
         log("chose " + (chosen ? chosen->objectName().toUtf8() : QByteArray("none")));
     }
+    // As KDE's main windows do (KMainWindow::keyPressEvent): a Menu key press
+    // that nothing took gives the focused widget a context menu event.
+    void keyPressEvent(QKeyEvent *event) override
+    {
+        QWidget *focus = QApplication::focusWidget();
+        if (event->key() == Qt::Key_Menu && focus) {
+            const QPoint at = focus->rect().center();
+            QCoreApplication::postEvent(focus, new QContextMenuEvent(QContextMenuEvent::Keyboard, at, focus->mapToGlobal(at)));
+            return;
+        }
+        QWidget::keyPressEvent(event);
+    }
 
 private:
     QString m_log;

@@ -873,6 +873,14 @@ void MenuBridge::exportQuickMenu(QObject *menu)
 
 bool MenuBridge::eventFilter(QObject *watched, QEvent *event)
 {
+    // Qt on Wayland makes two events of one Menu key press: the context menu
+    // event, then the key press, which a popup menu would get. A menu open as
+    // a pie is no popup of this app, so the press went on to the window, and
+    // KDE's main windows (KMainWindow::keyPressEvent) answer it with a context
+    // menu event of their own: the pie opened twice (Dolphin).
+    if (m_openMenu && event->type() == QEvent::KeyPress && static_cast<QKeyEvent *>(event)->key() == Qt::Key_Menu) {
+        return true;
+    }
     noteInput(event);
     if (event->type() == QEvent::Drop) {
         noteDrop(watched, static_cast<const QDropEvent *>(event));
@@ -982,7 +990,11 @@ void MenuBridge::catchShownMenu()
     const QString path = u"/org/ticktock/qtbridge/menu%1"_s.arg(++m_count);
     QDBusConnection bus = QDBusConnection::sessionBus();
     bus.registerObject(path, exported, QDBusConnection::ExportAllSlots | QDBusConnection::ExportScriptableSignals);
-    const auto finish = [exported, path] {
+    m_openMenu = exported;
+    const auto finish = [this, exported, path] {
+        if (m_openMenu == exported) {
+            m_openMenu.clear();
+        }
         QDBusConnection::sessionBus().unregisterObject(path);
         exported->deleteLater();
     };
@@ -1050,7 +1062,11 @@ void MenuBridge::aboutToShow(QMenu *menu)
     const QString path = u"/org/ticktock/qtbridge/menu%1"_s.arg(++m_count);
     QDBusConnection bus = QDBusConnection::sessionBus();
     bus.registerObject(path, exported, QDBusConnection::ExportAllSlots | QDBusConnection::ExportAllProperties | QDBusConnection::ExportScriptableSignals);
-    const auto finish = [exported, path] {
+    m_openMenu = exported;
+    const auto finish = [this, exported, path] {
+        if (m_openMenu == exported) {
+            m_openMenu.clear();
+        }
         QDBusConnection::sessionBus().unregisterObject(path);
         exported->deleteLater();
     };
