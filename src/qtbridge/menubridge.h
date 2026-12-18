@@ -172,6 +172,9 @@ private:
     /// went to last; cleared by a mouse one and once a menu shows.
     QPointer<QWidget> m_keyboardTarget;
 
+    /// The QMenu context menu open as a pie now; null when there is none.
+    QPointer<MenuExport> m_openMenu;
+
     int m_count = 0;
 };
 

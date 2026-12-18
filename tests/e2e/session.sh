@@ -893,8 +893,11 @@ bridgesession)
         # A file: select it (Ctrl+A; a.txt is the folder's only file) and open
         # its menu with the Menu key. Dolphin's item menu opens as the file
         # pie (maintainer decision 2026-11-30), its eight categories in place.
+        # One press opens one pie: KMainWindow asked for a second one.
+        before=$(grep -c 'context menu opened as a pie' "$h/app.log")
         "$TT_FAKE" keydown 29 key 30 keyup 29 sleep 400 key 127 sleep 2000
         check dolphin-file-pie "boolean true" "$(prop PieOpen)"
+        check dolphin-menu-key-opens-once 1 "$(($(grep -c 'context menu opened as a pie' "$h/app.log") - before))"
         # The hub names the selection (from the view's accessibility); read
         # from the menu, since the pointer may aim a slice and the hub show it.
         checkmatch dolphin-file-hub '*"id":"file","label":"a.txt"*' "$(prop MenuDocument)"
