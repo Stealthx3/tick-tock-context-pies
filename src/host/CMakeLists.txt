@@ -41,7 +41,7 @@ qt_add_resources(tick-tock-context-pies contextpieshost_qml
     PREFIX "/qt/qml/org/ticktock/contextpieshost"
     FILES ContextPieSurface.qml ContextPieSearch.qml)
 target_link_libraries(tick-tock-context-pies PRIVATE
-    TickTock::ContextPiesHost Qt6::Quick Qt6::Qml LayerShellQt::Interface KF6::KIOWidgets KF6::KIOCore KF6::KIOGui KF6::ConfigGui)
+    TickTock::ContextPiesHost Qt6::Quick Qt6::Qml LayerShellQt::Interface KF6::KIOWidgets KF6::KIOCore KF6::KIOGui KF6::ConfigGui KF6::WindowSystem)
 # Restart after a crash (KCrash's AutoRestart), as tick-tock-home does.
 # Only with the pie engine's shared crash-loop guard (TickTock::CrashGuard,
 # audit SH-C2): an AutoRestart without it could restart a crash loop forever.

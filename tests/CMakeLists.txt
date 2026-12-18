@@ -112,7 +112,7 @@ if(TICKTOCK_BUILD_HOST AND KWIN_WAYLAND_EXECUTABLE AND TARGET KF6::StatusNotifie
         set(_kwin_plugins "$<TARGET_FILE_DIR:ticktock-titlebar>/../..")
     endif()
     if(TARGET ticktock-platformtheme)
-        list(APPEND _cases qtbridge quickbridge bridgesession context dialog drop)
+        list(APPEND _cases qtbridge quickbridge bridgesession context dialog drop newwindow)
         if(TARGET PW::LibTaskManager)
             list(APPEND _cases menubartoggle) # the window pie's Menu bar item, through the bridge
         endif()

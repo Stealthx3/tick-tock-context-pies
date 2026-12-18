@@ -44,6 +44,10 @@
 #   screens  two screens laid out as the workstation's (one at scale 1.25): a
 #          pie opens on the screen its point is on, bound to it at its scale, and
 #          its slices take input there (audit F-06).
+#   newwindow  a window that opens while a pie is up (from the Menu key in a
+#          Qt app with the bridge): the pie takes the keyboard back, Esc closes
+#          it, and the new window is active again after; the Menu key opened
+#          one pie, once.
 #   titlebar  the title bar's context trigger (KWin plugin ticktock-titlebar):
 #          a right-click on a window's title bar, and Alt+F3, open the window
 #          pie naming the window, in place of KWin's window menu.

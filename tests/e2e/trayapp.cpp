@@ -66,6 +66,11 @@
 // contextpies-test-trayapp <log file> windows: a stand-in for
 // tick-tock-windows' org.ticktock.Windows (FakeWindows below). Logs "ready".
 //
+// contextpies-test-trayapp <log file> newwindow: an ordinary window titled
+// "TT New window", for a window that opens while a pie is up. Logs "active"
+// and "inactive" as it gains and loses the activation, and "key <name>" for
+// each key it gets.
+//
 // contextpies-test-trayapp <log file> first|second: a tray app made the way
 // real KDE apps make one (KStatusNotifierItem, whose menu goes out over
 // DBusMenu), for the end-to-end test. Its first run has Open, a checkable Mute
@@ -79,6 +84,8 @@
 #include <QContextMenuEvent>
 #include <QCursor>
 #include <QIcon>
+#include <QKeyEvent>
+#include <QKeySequence>
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
 #include <QDBusMessage>
@@ -297,6 +304,41 @@ protected:
 private:
     QString m_log;
     bool m_wrap = false;
+};
+
+// An ordinary window that logs its activation and its keys.
+class NewWindow : public QWidget
+{
+public:
+    explicit NewWindow(QString logPath)
+        : m_log(std::move(logPath))
+    {
+        setWindowTitle(QStringLiteral("TT New window"));
+        resize(500, 300);
+    }
+
+protected:
+    void changeEvent(QEvent *event) override
+    {
+        if (event->type() == QEvent::ActivationChange) {
+            log(isActiveWindow() ? "active" : "inactive");
+        }
+        QWidget::changeEvent(event);
+    }
+    void keyPressEvent(QKeyEvent *event) override
+    {
+        log("key " + QKeySequence(event->key()).toString(QKeySequence::PortableText).toUtf8());
+    }
+
+private:
+    void log(const QByteArray &line) const
+    {
+        QFile f(m_log);
+        if (f.open(QIODevice::Append)) {
+            f.write(line + '\n');
+        }
+    }
+    QString m_log;
 };
 
 // A folder view that takes drops anywhere, on its folder or beside it, and
@@ -870,6 +912,11 @@ Rectangle {
         window.resize(600, 400);
         window.show();
         log(window.menuBar()->isNativeMenuBar() ? "ready native" : "ready");
+        return app.exec();
+    }
+    if (qstrcmp(argv[2], "newwindow") == 0) {
+        NewWindow window(logPath);
+        window.show();
         return app.exec();
     }
     if (qstrcmp(argv[2], "window") == 0) {
