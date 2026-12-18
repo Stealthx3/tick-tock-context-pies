@@ -373,9 +373,9 @@ Slice filePie(const FileTarget &t)
     // Edit: Copy (default, on the left as rule 2.31 anchors it), Cut, Paste
     // (folders), Rename, Duplicate, then the app's editing actions.
     defaults[6] = builtin("copy", "Copy", "tt-copy", fileactions::Copy, true);
-    add(items[6], builtin("cut", "Cut", "edit-cut", fileactions::Cut, w));
+    add(items[6], builtin("cut", "Cut", "tt-cut", fileactions::Cut, w));
     if (t.folder || own.count("paste")) {
-        add(items[6], builtin("paste", "Paste into", "edit-paste", fileactions::Paste, w && t.canPaste));
+        add(items[6], builtin("paste", "Paste into", "tt-paste", fileactions::Paste, w && t.canPaste));
     }
     add(items[6], builtin("rename", "Rename", "tt-rename", fileactions::Rename, w));
     add(items[6], builtin("duplicate", "Duplicate", "edit-duplicate", fileactions::Duplicate, w));

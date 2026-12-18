@@ -98,12 +98,12 @@
     {
       "id": "all-desktops",
       "label": "All desktops",
-      "icon": "window-pin"
+      "icon": "tt-alldesktops"
     },
     {
       "id": "other-screen",
       "label": "Other screen",
-      "icon": "video-display"
+      "icon": "tt-otherscreen"
     },
     {
       "id": "next-desktop",
@@ -113,7 +113,7 @@
     {
       "id": "new-desktop",
       "label": "New desktop",
-      "icon": "list-add"
+      "icon": "tt-newdesktop"
     },
     {
       "id": "ungroup",
@@ -123,7 +123,7 @@
     {
       "id": "group-with",
       "label": "Group with…",
-      "icon": "object-group"
+      "icon": "tt-groupwith"
     },
     {
       "id": "previous-desktop",
@@ -133,7 +133,7 @@
     {
       "id": "choose-desktop",
       "label": "Choose desktop…",
-      "icon": "virtual-desktops"
+      "icon": "tt-choosedesktop"
     }
   ],
   "layout": [

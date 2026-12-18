@@ -85,6 +85,11 @@ int main()
 
     const Slice &moveTo = pie.items[3];
     CHECK((ids(moveTo) == std::vector<std::string>{"all-desktops", "other-screen", "next-desktop", "new-desktop", "ungroup", "group-with", "previous-desktop", "choose-desktop"}));
+    // Every slice of Move to… draws the icon set's glyph (edition 5.17, p. 18,
+    // "Windows and desktops").
+    for (const Slice &s : moveTo.items) {
+        CHECK(s.icon.rfind("tt-", 0) == 0);
+    }
     CHECK(moveTo.items[1].actionArgs.at("screen") == "HDMI-1" && moveTo.items[1].enabled);
     CHECK(moveTo.items[2].actionArgs.at("desktop") == "d3" && moveTo.items[6].actionArgs.at("desktop") == "d1");
     CHECK(!moveTo.items[4].enabled); // not grouped: Ungroup dimmed

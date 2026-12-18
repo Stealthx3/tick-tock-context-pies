@@ -138,9 +138,10 @@ int main()
         CHECK(category(pie, "organize").icon == "tt-picture");
         CHECK(category(pie, "edit").icon == "tt-copy");
         CHECK(category(pie, "more").icon == "tt-more");
-        // No glyph in the artbook: Copy To, Cut, Properties keep Dolphin's.
+        // No glyph in the artbook: Copy To and Properties keep Dolphin's. Cut
+        // has one since edition 5.17 (p. 18).
         CHECK(iconOf(pie, "Copy To").empty());
-        CHECK(iconOf(pie, "Cut") == "edit-cut");
+        CHECK(iconOf(pie, "Cut") == "tt-cut");
         CHECK(iconOf(pie, "Properties") == "document-properties");
     }
 
@@ -218,6 +219,10 @@ int main()
         CHECK(category(pie, "copy").icon == "tt-copy");
         CHECK(category(pie, "more").icon == "tt-more");
         CHECK(category(pie, "copy").items.size() == 1 && category(pie, "copy").items[0].icon == "tt-copy");
+        // Cut, Paste and Select all are the icon set's (edition 5.17, p. 18).
+        CHECK(category(pie, "cut").icon == "tt-cut");
+        CHECK(category(pie, "paste").icon == "tt-paste");
+        CHECK(category(pie, "select").icon == "tt-selectall");
     }
 
     // The link pie (atlas p. 73) and the game-tile pie (p. 76): More.

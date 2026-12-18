@@ -57,15 +57,16 @@ Slice appIconPie(const AppTarget &t)
         s.actionArgs["action"] = a.name;
         items[0].push_back(std::move(s));
     }
-    // Pin: Add to Favorites (a flip slice), Add to Table.
+    // Pin: Add to Favorites (a flip slice), Add to Table; their glyphs and
+    // Widget actions' are the icon set's (artbook edition 5.17, p. 18).
     if (t.canFavorite) {
-        Slice fav = leaf("favorite", "Add to Favorites", "starred-symbolic", appactions::Favorite, t);
+        Slice fav = leaf("favorite", "Add to Favorites", "tt-addfavorite", appactions::Favorite, t);
         fav.control = "flip";
         fav.checked = t.favorite;
         items[1].push_back(std::move(fav));
     }
     if (t.canAddToTable) {
-        items[1].push_back(leaf("add-to-table", "Add to Table", "list-add", appactions::AddToTable, t));
+        items[1].push_back(leaf("add-to-table", "Add to Table", "tt-addtable", appactions::AddToTable, t));
     }
     // Info: Info, Version and source.
     if (t.canInfo) {
@@ -90,7 +91,7 @@ Slice appIconPie(const AppTarget &t)
     // More: a Table launcher's widget pie (the maintainer's choice, relayed
     // by tick-tock-table: its right-click opens this pie, not the widget's).
     if (!t.launcher.empty()) {
-        Slice w = leaf("widget-actions", "Widget actions", "configure", appactions::WidgetActions, t); // PLACEHOLDER label
+        Slice w = leaf("widget-actions", "Widget actions", "tt-widgetactions", appactions::WidgetActions, t); // PLACEHOLDER label
         w.actionArgs["app"] = t.launcher;
         items[5].push_back(std::move(w));
     }
