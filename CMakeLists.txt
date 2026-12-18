@@ -60,7 +60,7 @@ configure_file(src/host/org.ticktock.contextpies.desktop.in "${TICKTOCK_CONTEXTP
 
 if(TICKTOCK_BUILD_HOST)
     find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Core DBus Widgets Qml Quick)
-    find_package(KF6 ${KF_MIN_VERSION} REQUIRED COMPONENTS KIO Config)
+    find_package(KF6 ${KF_MIN_VERSION} REQUIRED COMPONENTS KIO Config WindowSystem)
     find_package(LayerShellQt REQUIRED)
     find_package(LibTaskManager QUIET) # plasma-workspace: the menu-bar pie
     add_subdirectory(src/host)

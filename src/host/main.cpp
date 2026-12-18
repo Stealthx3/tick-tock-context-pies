@@ -77,6 +77,7 @@
 #include <KConfigGroup>
 #include <KService>
 #include <KSharedConfig>
+#include <KWindowSystem>
 #ifdef TICKTOCK_HAVE_KCRASH
 #include <KCrash>
 #include <crashguard.h>
@@ -144,6 +145,19 @@ bool ownsActivePie()
     }
     const QDBusReply<QString> owner = bus.interface()->serviceOwner(u"org.ticktock.ActivePie"_s);
     return owner.isValid() && owner.value() == bus.baseService();
+}
+
+/// Activates the pie's surface again. QWindow::requestActivate() goes through
+/// layer-shell-qt, which asks KWin for an activation token only once the app
+/// has had a press or a key of its own: a pie opened over D-Bus or by another
+/// app's key (the Menu key) has had none, and nothing was asked.
+/// KWindowSystem activates the surface with no token, which KWin grants a
+/// full-screen overlay surface from Plasma 6.6 on. Both are asked: the token
+/// still counts with an older KWin.
+void takeKeyboardBack(QWindow *window)
+{
+    window->requestActivate();
+    KWindowSystem::activateWindow(window);
 }
 } // namespace
 
@@ -1721,12 +1735,14 @@ public:
         // "utility" window (the scope below), which KWin leaves out of its
         // focus chain: when KWin picks a window to focus anew (the activity
         // or the virtual desktop changed under the open pie), it leaves none
-        // focused, and keys would reach nothing. The pie asks for the focus
-        // back, unless a newer pie took over.
+        // focused, and keys would reach nothing. A window that opens while
+        // the pie is up is activated by KWin, keyboard and all. The pie asks
+        // for the focus back, unless a newer pie took over; once it closes,
+        // KWin activates that window again.
         connect(m_window, &QWindow::activeChanged, this, [this, w = QPointer<QQuickWindow>(m_window)] {
             if (w && w == m_window && !w->isActive() && w->isVisible() && !m_folding && pieOpen() && ownsActivePie()) {
                 qInfo("tick-tock-context-pies: the open pie lost the keyboard; asking for it back");
-                w->requestActivate();
+                takeKeyboardBack(w);
             }
         });
         // On the screen the point is on (the primary one for a point on

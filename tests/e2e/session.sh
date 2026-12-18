@@ -1971,5 +1971,54 @@ JS
     check bridged-bar-chose-reached-the-app "chose file_open" "$(grep chose "$h/menubar2.log" | tail -n 1)"
     kill "$kded" 2>/dev/null
     ;;
+newwindow)
+    # A window that opens while a pie is up: KWin activates it, keyboard and
+    # all (round 34). The pie takes the keyboard back, Esc still reaches it,
+    # and once it closes, the new window is active again. The pie opens from
+    # the Menu key in a Qt app (rule 2.18), so the host has had no press or
+    # key of its own: QWindow::requestActivate() then asked KWin for nothing,
+    # and the keys went to the new window. The Menu key opens one pie, once.
+    start_host
+    : >"$h/qt.log"; : >"$h/new.log"
+    QT_QPA_PLATFORMTHEME=ticktock QT_PLUGIN_PATH="$TT_QTPLUGINS" "$TT_TRAYAPP" "$h/qt.log" qmenu >>"$h/app.log" 2>&1 &
+    waitfor "$h/qt.log" ready
+    sleep 1
+    printf 'for (const w of workspace.windowList()) { if (w.caption === "TT Qt app") { workspace.activeWindow = w; } }\n' >"$h/find.js"
+    id=$(dbus-send --session --print-reply=literal --dest=org.kde.KWin /Scripting org.kde.kwin.Scripting.loadScript "string:$h/find.js" string:tt-find 2>/dev/null | awk '{print $2}')
+    dbus-send --session --print-reply --dest=org.kde.KWin "/Scripting/Script$id" org.kde.kwin.Script.run >/dev/null 2>&1
+    sleep 0.5
+    "$TT_FAKE" key 127
+    waitprop PieOpen "boolean true" 40
+    check menu-key-opens "boolean true" "$(prop PieOpen)"
+    waitprop KeyboardReady "boolean true" 30
+    check keyboard-ready "boolean true" "$(prop KeyboardReady)"
+    sleep 1
+    check menu-key-opens-once 1 "$(grep -cx menu "$h/qt.log")"
+    "$TT_TRAYAPP" "$h/new.log" newwindow >>"$h/app.log" 2>&1 &
+    waitfor "$h/new.log" active 150
+    check new-window-activated active "$(head -n 1 "$h/new.log")"
+    # KWin activates a full-screen overlay surface without a token from
+    # Plasma 6.6 on (Workspace::mayActivate); before, the pie cannot take
+    # the keyboard back from a window that opens.
+    kwin=$(kwin_wayland --version 2>/dev/null | awk '{print $2}')
+    if [ "$(printf '%s\n6.6\n' "$kwin" | sort -V | head -n 1)" != 6.6 ]; then
+        info "KWin $kwin is older than 6.6: the keyboard checks after the new window are skipped"
+        echo "check keyboard-back skipped (KWin $kwin)" >>"$r"
+        ask Dismiss >/dev/null
+    else
+        # The pie takes the keyboard back: the window is inactive again.
+        waitfor "$h/new.log" inactive 150
+        waitprop KeyboardReady "boolean true" 50
+        check keyboard-back "boolean true" "$(prop KeyboardReady)"
+        "$TT_FAKE" key 1
+        waitprop PieOpen "boolean false" 50
+        check esc-closes "boolean false" "$(prop PieOpen)"
+        waitfor "$h/qt.log" "chose none"
+        check esc-dismissed "chose none" "$(grep chose "$h/qt.log" | tail -n 1)"
+        check no-key-in-the-new-window "" "$(grep '^key' "$h/new.log" | tr '\n' ' ')"
+        i=0; while [ "$i" -lt 150 ] && [ "$(tail -n 1 "$h/new.log")" != active ]; do sleep 0.1; i=$((i + 1)); done
+        check new-window-active-after "active" "$(tail -n 1 "$h/new.log")"
+    fi
+    ;;
 esac
 echo done >>"$r"
