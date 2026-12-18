@@ -38,7 +38,7 @@
     {
       "id": "manage",
       "label": "Manage",
-      "icon": "folder"
+      "icon": "tt-manage"
     },
     {
       "id": "more",

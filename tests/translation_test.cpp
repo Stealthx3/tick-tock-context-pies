@@ -126,7 +126,7 @@ void anchoredVerbs()
     // top, destructive at the bottom, Copy and Paste on the slot nearest 9
     // and 3 o'clock (rule 2.31); Rename and Info fill the rest in order.
     CHECK((ids(root) == std::vector<std::string>{"action:open", "action:edit-paste", "action:rename", "action:move-to-trash", "action:copy", "action:info"}));
-    CHECK(root.items[1].icon == "edit-paste" && root.items[4].icon == "tt-copy");
+    CHECK(root.items[1].icon == "tt-paste" && root.items[4].icon == "tt-copy");
     CHECK(root.items[3].control == "pull");
 
     // Eight slices: exactly 3 and 9 o'clock.

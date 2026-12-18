@@ -31,7 +31,7 @@ constexpr std::array<CategoryInfo, categoryCount> categories{{
     {"controls", "Controls", "tt-controls"},
     {"remove", "Remove", "tt-delete"},
     {"share", "Share", "tt-share"},
-    {"manage", "Manage", "folder"},
+    {"manage", "Manage", "tt-manage"},
     {"more", "More", "tt-more"},
 }};
 

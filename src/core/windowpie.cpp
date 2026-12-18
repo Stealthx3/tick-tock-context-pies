@@ -66,16 +66,16 @@ Slice windowPie(const WindowState &w)
     if (w.otherScreens.size() > 1) {
         otherScreen.id = "other-screen";
         otherScreen.label = "Other screen";
-        otherScreen.icon = "video-display";
+        otherScreen.icon = "tt-otherscreen";
         for (const auto &name : w.otherScreens) {
-            otherScreen.items.push_back(leaf("screen:" + name, name, "video-display", windowactions::ToScreen, with(w, {{"screen", name}}), true));
+            otherScreen.items.push_back(leaf("screen:" + name, name, "tt-desktop", windowactions::ToScreen, with(w, {{"screen", name}}), true));
         }
     } else {
         Args args = with(w);
         if (!w.otherScreens.empty()) {
             args["screen"] = w.otherScreens.front();
         }
-        otherScreen = leaf("other-screen", "Other screen", "video-display", windowactions::ToScreen, args, !w.otherScreens.empty());
+        otherScreen = leaf("other-screen", "Other screen", "tt-otherscreen", windowactions::ToScreen, args, !w.otherScreens.empty());
     }
 
     // Choose desktop… opens every desktop; past eight the engine makes it a
@@ -83,7 +83,7 @@ Slice windowPie(const WindowState &w)
     Slice choose;
     choose.id = "choose-desktop";
     choose.label = "Choose desktop\xe2\x80\xa6";
-    choose.icon = "virtual-desktops";
+    choose.icon = "tt-choosedesktop";
     for (const auto &d : w.desktops) {
         choose.items.push_back(leaf("desktop:" + d.id, d.name, {}, windowactions::ToDesktop, with(w, {{"desktop", d.id}}), canMove && d.id != w.currentDesktop));
     }
@@ -98,12 +98,12 @@ Slice windowPie(const WindowState &w)
     moveTo.label = "Move to\xe2\x80\xa6";
     moveTo.icon = "tt-moveto";
     moveTo.items = {
-        flip(leaf("all-desktops", "All desktops", "window-pin", windowactions::AllDesktops, with(w), w.canChangeDesktop), w.onAllDesktops),
+        flip(leaf("all-desktops", "All desktops", "tt-alldesktops", windowactions::AllDesktops, with(w), w.canChangeDesktop), w.onAllDesktops),
         otherScreen,
         leaf("next-desktop", "Next desktop", "tt-nextdesk", windowactions::ToDesktop, with(w, {{"desktop", next ? next->id : std::string()}}), canMove && next),
-        leaf("new-desktop", "New desktop", "list-add", windowactions::ToNewDesktop, with(w), canMove && w.canCreateDesktop),
+        leaf("new-desktop", "New desktop", "tt-newdesktop", windowactions::ToNewDesktop, with(w), canMove && w.canCreateDesktop),
         leaf("ungroup", "Ungroup", "tt-ungroup", windowactions::Ungroup, with(w), w.grouped),
-        leaf("group-with", "Group with\xe2\x80\xa6", "object-group", windowactions::GroupWith, with(w), w.canGroup),
+        leaf("group-with", "Group with\xe2\x80\xa6", "tt-groupwith", windowactions::GroupWith, with(w), w.canGroup),
         leaf("previous-desktop", "Previous desktop", "tt-prevdesk", windowactions::ToDesktop, with(w, {{"desktop", previous ? previous->id : std::string()}}), canMove && previous),
         choose,
     };

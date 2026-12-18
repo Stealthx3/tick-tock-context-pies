@@ -641,9 +641,9 @@ std::string verbIcon(Role role, const SourceItem &item)
     case Role::Copy:
         return "tt-copy";
     case Role::Cut:
-        return "edit-cut";
+        return "tt-cut";
     case Role::Paste:
-        return "edit-paste";
+        return "tt-paste";
     case Role::Destructive:
         return isQuit(item) ? "tt-quit" : "tt-delete";
     default:
@@ -714,6 +714,26 @@ std::string artbookIcon(const SourceItem &item)
     }
     if (i == "view-more-symbolic" || i == "overflow-menu") {
         return "tt-more";
+    }
+    // The icon set's edit and browser glyphs (artbook edition 5.17, p. 18,
+    // "Files, text and links").
+    if (i == "edit-cut") {
+        return "tt-cut";
+    }
+    if (i == "edit-paste") {
+        return "tt-paste";
+    }
+    if (n == "edit_select_all" || i == "edit-select-all") {
+        return "tt-selectall";
+    }
+    if (i == "tab-new" || i == "tab-new-background") {
+        return "tt-newtab";
+    }
+    if (i == "view-private" || i == "view-private-symbolic") {
+        return "tt-privatewindow";
+    }
+    if (i == "bookmark-new" || i == "bookmarks" || i == "bookmark-add") {
+        return "tt-bookmark";
     }
     return i;
 }

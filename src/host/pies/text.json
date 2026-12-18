@@ -18,7 +18,7 @@
     {
       "id": "paste",
       "label": "Paste",
-      "icon": "edit-paste"
+      "icon": "tt-paste"
     },
     {
       "id": "format",
@@ -28,12 +28,12 @@
     {
       "id": "cut",
       "label": "Cut",
-      "icon": "edit-cut"
+      "icon": "tt-cut"
     },
     {
       "id": "select",
       "label": "Select",
-      "icon": "edit-select-all"
+      "icon": "tt-selectall"
     },
     {
       "id": "copy",
