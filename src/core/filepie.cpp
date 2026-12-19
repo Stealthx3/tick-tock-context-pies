@@ -165,7 +165,7 @@ std::string builtinFor(const SourceItem &item)
     }
     // Unnamed: Dolphin's remove action (Move to trash or Delete, as the
     // Shift key decides) and its Paste into folder.
-    if (item.icon == "user-trash") {
+    if (item.icon == "user-trash" || item.icon == "trash-empty") { // Dolphin 26
         return "trash";
     }
     if (item.icon == "edit-delete") {

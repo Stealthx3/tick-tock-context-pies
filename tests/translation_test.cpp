@@ -418,6 +418,33 @@ void slicesKeepTheirPlaces()
     CHECK(!reloaded.levels().empty()); // a refused load keeps what it had
 }
 
+/// KDE's hamburger menu, hidden while the window shows its button, is no item
+/// of a context menu, and a slot an older version gave it is free again.
+void noHiddenWindowMenu()
+{
+    SourceMenu m;
+    m.actionType = "test";
+    SourceItem window = item("Menu");
+    window.icon = "application-menu";
+    window.visible = false;
+    m.items = {window, item("Create New"), item("Properties")};
+    SlotMemory memory;
+    TranslateOptions o;
+    o.app = "files";
+    o.targetKind = "qmenu";
+    o.memory = &memory;
+    SourceMenu before = m;
+    before.items[0].icon.clear(); // as it was remembered: a hidden item keeps its slot
+    CHECK(translate(before, o).items.size() == 3);
+    const Slice pie = translate(m, o);
+    CHECK(pie.items.size() == 2 && pie.items[0].id == "action:create-new" && pie.items[1].id == "action:properties");
+    CHECK(translate(m, o).items.size() == 2);
+    // Shown, with what is in it, it stays.
+    m.items[0].visible = true;
+    m.items[0].children = {item("File")};
+    CHECK(translate(m, {}).items.size() == 3);
+}
+
 void unlabelledItems()
 {
     // Real menus carry items a pie cannot show: Dolphin's context menu has an
@@ -671,6 +698,7 @@ int main()
     quitPlaces();
     quitInOldMemory();
     slicesKeepTheirPlaces();
+    noHiddenWindowMenu();
     unlabelledItems();
     namesTheTarget();
     menuBar();

@@ -500,6 +500,27 @@ std::vector<Slice> place(std::vector<Entry> entries, const TranslateOptions &o, 
 
 std::vector<Slice> translateLevel(const std::vector<SourceItem> &items, const SourceMenu &menu, const TranslateOptions &o, const std::string &path, bool anchor)
 {
+    if (std::any_of(items.begin(), items.end(), hiddenWindowMenu)) {
+        std::vector<SourceItem> kept;
+        for (const SourceItem &i : items) {
+            if (!hiddenWindowMenu(i)) {
+                kept.push_back(i);
+            } else if (o.memory) {
+                // Remembered by a version that gave it a slot: free it.
+                const std::string key = levelKey(o, path);
+                std::vector<RememberedSlice> known = o.memory->level(key);
+                const std::string id = "action:" + slug(i.label);
+                const auto gone = std::remove_if(known.begin(), known.end(), [&](const RememberedSlice &r) {
+                    return r.id == id;
+                });
+                if (gone != known.end()) {
+                    known.erase(gone, known.end());
+                    o.memory->setLevel(key, known);
+                }
+            }
+        }
+        return translateLevel(kept, menu, o, path, anchor);
+    }
     if (o.appOrder) {
         // The classic list: what the app shows, as it orders it.
         std::vector<SourceItem> shown;
@@ -625,6 +646,11 @@ void appendSlice(std::string &out, const Slice &s)
 }
 } // namespace
 
+bool hiddenWindowMenu(const SourceItem &item)
+{
+    return !item.visible && item.name.empty() && item.children.empty() && item.icon == "application-menu";
+}
+
 std::string stripMnemonic(const std::string &label, char marker)
 {
     std::string out;
@@ -740,7 +766,7 @@ std::string artbookIcon(const SourceItem &item)
         return "tt-rename";
     }
     // Move to trash, and Delete: rule 2.22's delete icon.
-    if (n == "movetotrash" || n == "deletefile" || n == "file_trash" || i == "user-trash" || i == "edit-delete") {
+    if (n == "movetotrash" || n == "deletefile" || n == "file_trash" || i == "user-trash" || i == "trash-empty" || i == "edit-delete") {
         return "tt-delete";
     }
     if (n == "open_in_new_window" || n == "file_open_in_new_window" || i == "window-new") {
