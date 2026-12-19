@@ -27,7 +27,7 @@ add_test(NAME tick-tock-context-pies.host.desktopfile
 if(NOT TARGET TickTock::PieEngineCore)
     find_package(TickTockPieEngine 0.1 QUIET)
 endif()
-foreach(_t translation windowpie filepie viewpie classiclist textpie linkpie appiconpie gamepie imagepie layout ringicons)
+foreach(_t translation commonfirst windowpie filepie viewpie classiclist textpie linkpie appiconpie gamepie imagepie layout ringicons)
     add_executable(contextpies_${_t}_test ${_t}_test.cpp)
     target_link_libraries(contextpies_${_t}_test PRIVATE TickTock::ContextPiesCore)
     if(TARGET TickTock::PieEngineCore)
@@ -119,7 +119,7 @@ if(TICKTOCK_BUILD_HOST AND KWIN_WAYLAND_EXECUTABLE AND TARGET KF6::StatusNotifie
         set(_kwin_plugins "$<TARGET_FILE_DIR:ticktock-titlebar>/../..")
     endif()
     if(TARGET ticktock-platformtheme)
-        list(APPEND _cases qtbridge quickbridge bridgesession context dialog drop newwindow)
+        list(APPEND _cases longmenu qtbridge quickbridge bridgesession context dialog drop newwindow)
         if(TARGET PW::LibTaskManager)
             list(APPEND _cases menubartoggle) # the window pie's Menu bar item, through the bridge
         endif()
