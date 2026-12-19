@@ -6,7 +6,7 @@
 
 # The readers. Not installed yet: in the integration build other components
 # (The Timepiece's tray app pie) can link TickTock::ContextPiesHost directly.
-add_library(tick_tock_contextpies_host STATIC menureaders.cpp menureaders.h appofaction.h formlayouts.cpp formlayouts.h)
+add_library(tick_tock_contextpies_host STATIC menureaders.cpp menureaders.h appofaction.h quitwords.cpp quitwords.h formlayouts.cpp formlayouts.h)
 add_library(TickTock::ContextPiesHost ALIAS tick_tock_contextpies_host)
 set_target_properties(tick_tock_contextpies_host PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(tick_tock_contextpies_host PUBLIC "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>")

@@ -2,12 +2,14 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "contextmenu.h"
+#include "quitentry.h"
 #include "slotmemory.h"
 
 #include <algorithm>
 #include <array>
 #include <cctype>
 #include <cmath>
+#include <numeric>
 #include <set>
 
 namespace ticktock::contextpies
@@ -40,13 +42,6 @@ std::string verb(const std::string &label)
     return s;
 }
 
-bool isQuit(const SourceItem &item)
-{
-    const std::string n = lower(item.name);
-    const std::string v = verb(item.label);
-    return n == "file_quit" || n == "quit" || item.icon == "application-exit" || v == "quit" || v == "exit";
-}
-
 struct Unit {
     const SourceItem *item = nullptr; ///< A plain item, or null for a radio group.
     std::vector<const SourceItem *> radios; ///< The options of a radio group.
@@ -58,6 +53,7 @@ struct Entry {
     Slice slice;
     Role role = Role::Standard;
     Priority priority = Priority::Normal;
+    bool quit = false; ///< The app's Quit (quitentry.h).
 };
 
 std::vector<Unit> unitsOf(const std::vector<SourceItem> &items)
@@ -115,6 +111,15 @@ std::string levelKey(const TranslateOptions &o, const std::string &path)
     return o.app + '|' + o.targetKind + '|' + path;
 }
 
+/// What tells the app's Quit at a level of the menu.
+QuitContext quitContext(const SourceMenu &menu, const TranslateOptions &o, const std::string &path)
+{
+    QuitContext c{menu.quitWords, menu.appNames, o.targetKind == "tray" && path.empty()};
+    c.apps.push_back(menu.title);
+    c.apps.push_back(o.app);
+    return c;
+}
+
 Slice leafFor(const SourceItem &item, const std::string &id, const std::string &key, const SourceMenu &menu)
 {
     Slice s;
@@ -154,6 +159,7 @@ std::vector<Entry> entriesOf(const std::vector<SourceItem> &items, const SourceM
         }
     }
     const std::vector<std::string> keys = actionKeys(names);
+    const QuitContext quits = quitContext(menu, o, path);
 
     std::vector<Entry> entries;
     std::set<std::string> usedIds;
@@ -170,6 +176,12 @@ std::vector<Entry> entriesOf(const std::vector<SourceItem> &items, const SourceM
         if (u.item) {
             const SourceItem &item = *u.item;
             e.role = item.role != Role::Standard ? item.role : guessRole(item);
+            if (e.role == Role::Standard || e.role == Role::Destructive) {
+                e.quit = isQuitEntry(item, quits);
+                if (e.quit) {
+                    e.role = Role::Destructive; // rule 2.29
+                }
+            }
             e.priority = item.priority;
             if (!item.children.empty()) {
                 Slice s = leafFor(item, id, keys[i], menu);
@@ -203,7 +215,9 @@ std::vector<Entry> entriesOf(const std::vector<SourceItem> &items, const SourceM
                     e.slice.control = "pull"; // rules 2.14, 2.29
                 }
             }
-            if (e.slice.icon.empty()) {
+            if (e.quit) {
+                e.slice.icon = "tt-quit";
+            } else if (e.slice.icon.empty()) {
                 e.slice.icon = verbIcon(e.role, item);
             }
         } else if (o.appOrder) {
@@ -276,13 +290,46 @@ std::vector<Entry> entriesOf(const std::vector<SourceItem> &items, const SourceM
 
 /// Rule 2.30: lay the level out from every slice the app has shown for this
 /// kind of target, with the missing ones dimmed in their slots.
-std::vector<Entry> withMemory(std::vector<Entry> current, const TranslateOptions &o, const std::string &path)
+std::vector<Entry> withMemory(std::vector<Entry> current, const SourceMenu &menu, const TranslateOptions &o, const std::string &path)
 {
     if (!o.memory) {
         return current;
     }
     const std::string key = levelKey(o, path);
     std::vector<RememberedSlice> known = o.memory->level(key);
+    // Files from before an app's wording counted as Quit hold it as an
+    // ordinary slice: gone from the menu now, it is still a Quit.
+    const QuitContext quits = quitContext(menu, o, path);
+    const auto isQuit = [&quits](const RememberedSlice &r) {
+        if (Role(r.role) != Role::Standard && Role(r.role) != Role::Destructive) {
+            return false;
+        }
+        SourceItem item;
+        item.label = r.label;
+        item.icon = r.icon;
+        return isQuitEntry(item, quits);
+    };
+    const bool quitNow = std::any_of(current.begin(), current.end(), [](const Entry &e) {
+        return e.quit;
+    });
+    std::vector<RememberedSlice> kept;
+    for (RememberedSlice &r : known) {
+        const bool present = std::any_of(current.begin(), current.end(), [&r](const Entry &e) {
+            return e.slice.id == r.id;
+        });
+        if (!present && isQuit(r)) {
+            // Its wording changed (a version in it, another language): the
+            // menu's Quit is this one, and a dimmed twin would take its place
+            // at the bottom or the fan's far end.
+            if (quitNow) {
+                continue;
+            }
+            r.role = int(Role::Destructive);
+            r.icon = "tt-quit";
+        }
+        kept.push_back(std::move(r));
+    }
+    known = std::move(kept);
     std::set<std::string> knownIds;
     for (const auto &r : known) {
         knownIds.insert(r.id);
@@ -346,6 +393,7 @@ std::vector<Entry> withMemory(std::vector<Entry> current, const TranslateOptions
             e.slice.enabled = false; // rule 2.28: not on this target, or not now
             e.role = Role(r.role);
             e.priority = Priority(r.priority);
+            e.quit = isQuit(r);
             out.push_back(std::move(e));
         }
     }
@@ -380,6 +428,9 @@ std::vector<Slice> place(std::vector<Entry> entries, const TranslateOptions &o, 
             (e.role == Role::Default && first.empty() ? first : e.role == Role::Destructive ? last : middle).push_back(std::move(e));
         }
         std::stable_sort(middle.begin(), middle.end(), byPriority);
+        std::stable_partition(last.begin(), last.end(), [](const Entry &e) {
+            return !e.quit; // Quit is the farthest of them
+        });
         for (auto *group : {&first, &middle, &last}) {
             for (auto &e : *group) {
                 out.push_back(std::move(e.slice));
@@ -393,8 +444,16 @@ std::vector<Slice> place(std::vector<Entry> entries, const TranslateOptions &o, 
     std::vector<int> slotOf(n, -1);
     std::vector<bool> taken(n, false);
     const std::array<std::pair<Role, double>, 4> anchors{{{Role::Default, 0.0}, {Role::Destructive, 180.0}, {Role::Copy, 270.0}, {Role::Paste, 90.0}}};
+    // A tray menu's Quit has the bottom before another destructive item.
+    std::vector<std::size_t> order(n);
+    std::iota(order.begin(), order.end(), std::size_t(0));
+    if (o.targetKind == "tray") {
+        std::stable_partition(order.begin(), order.end(), [&entries](std::size_t i) {
+            return entries[i].quit;
+        });
+    }
     for (const auto &[role, direction] : anchors) {
-        for (std::size_t i = 0; i < n; ++i) {
+        for (const std::size_t i : order) {
             if (entries[i].role != role || slotOf[i] >= 0) {
                 continue;
             }
@@ -451,7 +510,7 @@ std::vector<Slice> translateLevel(const std::vector<SourceItem> &items, const So
         }
         return list;
     }
-    return place(withMemory(entriesOf(items, menu, o, path), o, path), o, anchor);
+    return place(withMemory(entriesOf(items, menu, o, path), menu, o, path), o, anchor);
 }
 
 void appendJsonString(std::string &out, const std::string &s)
@@ -628,7 +687,7 @@ Role guessRole(const SourceItem &item)
         return Role::Paste;
     }
     // Rule 2.29: delete, move to trash, and Quit in a tray menu.
-    if (isQuit(item) || n == "deletefile" || n == "movetotrash" || n == "edit_delete" || i == "edit-delete" || i == "trash-empty" || i == "edit-delete-shred"
+    if (isPlainQuit(item) || n == "deletefile" || n == "movetotrash" || n == "edit_delete" || i == "edit-delete" || i == "trash-empty" || i == "edit-delete-shred"
         || v == "delete" || v == "move to trash" || v == "delete permanently") {
         return Role::Destructive;
     }
@@ -645,7 +704,7 @@ std::string verbIcon(Role role, const SourceItem &item)
     case Role::Paste:
         return "tt-paste";
     case Role::Destructive:
-        return isQuit(item) ? "tt-quit" : "tt-delete";
+        return isPlainQuit(item) ? "tt-quit" : "tt-delete";
     default:
         return {};
     }

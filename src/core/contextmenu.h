@@ -82,6 +82,9 @@ struct SourceItem {
     /// id. It may change between runs; ids never come from it.
     std::string ref;
     std::vector<SourceItem> children;
+    /// The source says it is a submenu, also when its items never came
+    /// (`children` is empty then).
+    bool submenu = false;
 };
 
 /// A whole menu as read from its source.
@@ -99,6 +102,14 @@ struct SourceMenu {
     /// from a text view under the pointer or at its cursor; DBusMenu's root
     /// property x-ticktock-link): the link pie's hub names it.
     std::string link;
+    /// How the person's language says Quit, where the host knows (it takes
+    /// them from KDE's, Qt's and GTK's own translations, quitwords.h): a word
+    /// ("Beenden"), or a phrase with "%1" for the app's name ("%1 beenden").
+    /// "Quit" and "Exit" are always known.
+    std::vector<std::string> quitWords;
+    /// Other names of the app, beside `title` and TranslateOptions::app, such
+    /// as its program's: for telling "Exit <the app>" from "Exit <a thing>".
+    std::vector<std::string> appNames;
     std::string actionType; ///< Every leaf's action type, e.g. "dbusmenu.event".
     std::map<std::string, std::string> actionArgs; ///< Given to every leaf, with "action" (the key) and "ref" added.
     std::vector<SourceItem> items;
@@ -191,6 +202,7 @@ std::string slug(const std::string &key);
 
 /// The role a standard verb has, from a KStandardAction name ("edit_copy"),
 /// a freedesktop icon ("edit-copy") or, last, an English label ("Copy").
+/// translate() knows more of Quit's wordings, from the menu (quitentry.h).
 Role guessRole(const SourceItem &item);
 
 /// The shell's icon for a standard verb, used when the app gives none (rule 2.33).
