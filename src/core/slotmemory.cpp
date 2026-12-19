@@ -57,6 +57,21 @@ bool number(const std::string &s, int &out)
     return error == std::errc() && end == s.data() + s.size();
 }
 
+/// "<level>|ring" of "<level>|ring|<n>" (or fan), else empty. A level's own
+/// key ends with its path, which has no '|' (slug()).
+std::string layoutKeyOf(const std::string &key)
+{
+    const std::size_t end = key.rfind('|');
+    if (end == std::string::npos || end + 1 == key.size() || key.find_first_not_of("0123456789", end + 1) != std::string::npos) {
+        return {};
+    }
+    const std::string head = key.substr(0, end);
+    const auto endsWith = [&](const std::string &tail) {
+        return head.size() > tail.size() && head.compare(head.size() - tail.size(), tail.size(), tail) == 0;
+    };
+    return endsWith("|ring") || endsWith("|fan") ? head : std::string();
+}
+
 std::vector<std::string> splitTabs(const std::string &line)
 {
     std::vector<std::string> fields(1);
@@ -83,6 +98,22 @@ void SlotMemory::setLevel(const std::string &key, std::vector<RememberedSlice> s
     m_levels[key] = std::move(slices);
 }
 
+const std::vector<PlacedLayout> &SlotMemory::layouts(const std::string &key) const
+{
+    static const std::vector<PlacedLayout> none;
+    const auto it = m_layouts.find(key);
+    return it == m_layouts.end() ? none : it->second;
+}
+
+void SlotMemory::setLayouts(const std::string &key, std::vector<PlacedLayout> layouts)
+{
+    if (layouts.empty()) {
+        m_layouts.erase(key);
+    } else {
+        m_layouts[key] = std::move(layouts);
+    }
+}
+
 std::string SlotMemory::save() const
 {
     std::string out = header;
@@ -92,6 +123,17 @@ std::string SlotMemory::save() const
         for (const auto &s : slices) {
             out += escape(s.id) + '\t' + escape(s.label) + '\t' + escape(s.icon) + '\t' + std::to_string(s.role) + '\t' + std::to_string(s.priority) + '\t'
                 + std::to_string(s.missed) + '\t' + std::to_string(s.lastSeenDay) + '\n';
+        }
+    }
+    // The same seven fields, with the slot and the rank last: a version from
+    // before layouts reads these as levels it never asks for, and keeps them.
+    for (const auto &[key, layouts] : m_layouts) {
+        for (std::size_t l = 0; l < layouts.size(); ++l) {
+            out += '[' + escape(key) + '|' + std::to_string(l + 1) + "]\n";
+            for (const auto &s : layouts[l]) {
+                out += escape(s.id) + '\t' + escape(s.label) + '\t' + escape(s.icon) + '\t' + std::to_string(s.role) + '\t' + std::to_string(s.priority) + '\t'
+                    + std::to_string(s.slot) + '\t' + std::to_string(s.rank) + '\n';
+            }
         }
     }
     return out;
@@ -137,6 +179,23 @@ bool SlotMemory::load(const std::string &text)
             }
         }
         levels[key].push_back(std::move(s));
+    }
+    m_layouts.clear();
+    for (auto it = levels.begin(); it != levels.end();) {
+        const std::string layoutKey = layoutKeyOf(it->first);
+        if (layoutKey.empty()) {
+            ++it;
+            continue;
+        }
+        // In the order saved: numbers below ten (commonfirst.cpp keeps eight).
+        PlacedLayout layout;
+        for (const RememberedSlice &s : it->second) {
+            if (s.missed >= 0 && s.missed < 8) {
+                layout.push_back({s.id, s.label, s.icon, s.role, s.priority, s.missed, int(s.lastSeenDay)});
+            }
+        }
+        m_layouts[layoutKey].push_back(std::move(layout));
+        it = levels.erase(it);
     }
     m_levels = std::move(levels);
     return true;
