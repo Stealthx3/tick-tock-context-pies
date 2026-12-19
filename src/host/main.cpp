@@ -1274,6 +1274,9 @@ private:
         m_swapInNext = m_context && p.pid != 0 && p.pid == m_context->pid;
         const bool ok = openMenu(p.menu, p.options, p.service, p.path, at.x(), at.y());
         m_swapInNext = false;
+        if (ok && p.anchor && m_window) {
+            QMetaObject::invokeMethod(m_window->property("contextPie").value<QObject *>(), "openedByKey");
+        }
         m_content.reset();
         m_listForm = false;
         m_listHeld = false;

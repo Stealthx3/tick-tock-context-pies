@@ -54,6 +54,14 @@ Item {
 
     /// A key the search takes (isSearchKey) was typed into the open pie.
     signal typed(string text)
+    /// The pie just opened from the keyboard, at the focused item: the mouse,
+    /// left alone somewhere, aims nothing until it moves (tick-tock-input's
+    /// PieInputArea.openedByKey, when it has it).
+    function openedByKey() {
+        if (input.openedByKey !== undefined) {
+            input.openedByKey()
+        }
+    }
     /// Gives the keyboard back to the pie (after the search overlay had it).
     function focusInput() {
         input.forceActiveFocus()
