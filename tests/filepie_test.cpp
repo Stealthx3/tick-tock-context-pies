@@ -181,10 +181,35 @@ int main()
         const Slice dp = filePie(*dt);
         CHECK(dp.items[4].enabled && dp.items[4].items[0].id == "trash" && dp.items[4].items[0].control == "pull");
         CHECK(engineAccepts(filePieDocument(*dt)));
+        // All it offers is to ask for an app, and it says so.
+        CHECK(dp.items[0].items[0].label == "Open With\xe2\x80\xa6");
         // Open With alone (no Rename, Trash or Delete) is not a file menu.
         SourceMenu openOnly;
         openOnly.items = {app("Open With\xe2\x80\xa6", "openwith")};
         CHECK(!fileItemMenu(openOnly));
+    }
+    // Several files of different kinds, as Dolphin shows them: "Open with
+    // <app>" or a plain "Open" without a name, then "Open With…" under the
+    // name one file's app has. Open opens them; it does not ask for an app.
+    for (const bool oneApp : {true, false}) {
+        SourceMenu several;
+        several.actionType = "dbusmenu.event";
+        several.selectionCount = 3;
+        SourceItem open = oneApp ? app("Open with Kate", {}, "kate") : app("Open");
+        open.app = oneApp ? "org.example.Kate" : "";
+        several.items = {open, app("Open With\xe2\x80\xa6", "openwith", "system-run"), app("Copy", "edit_copy", "edit-copy"),
+                         app("Rename\xe2\x80\xa6", "renamefile", "edit-rename")};
+        auto st = fileItemMenu(several);
+        CHECK(st && st->title == "3 items");
+        for (const bool appOnly : {true, false}) {
+            st->appOnly = appOnly; // Dolphin's menu, and the desktop's (ShowFileActions)
+            const Slice sp = filePie(*st);
+            const Slice &o = sp.items[0];
+            CHECK(o.items.size() == 2 && o.items[0].id == "open" && o.items[0].label == "Open");
+            CHECK(o.items[0].actionArgs.at("ref") == open.label);
+            CHECK(o.items[1].label == "Open With\xe2\x80\xa6" && o.items[1].id != "open");
+            CHECK(engineAccepts(filePieDocument(*st)));
+        }
     }
     {
         SourceMenu notFiles; // Dolphin's menu on the view's background
