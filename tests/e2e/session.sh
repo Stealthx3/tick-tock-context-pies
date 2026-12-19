@@ -1166,7 +1166,10 @@ files)
     # title to its accessible object (audit F-19).
     check surface-title "note.txt – context pie" "$(prop SurfaceTitle)"
     # Eight categories in fixed places (maintainer decision; PLACEHOLDER layout).
-    check categories "Open|Share|Organize|Mark|Remove|Info|Edit|More" "$(prop Slices)"
+    # By id: a category with one thing in it has that thing's name.
+    check categories "open|share|organize|mark|remove|info|edit|more" "$(prop SliceIds)"
+    checkmatch info-is-properties '*"id":"info","label":"Properties"*"type":"file.properties"*' "$(prop MenuDocument)"
+    checkmatch remove-is-the-trash '*"id":"remove","label":"Move to trash"*"control":{"type":"pull"}*' "$(prop MenuDocument)"
     # A slice found by its id as well as by its label (audit F-20).
     check slice-point-by-id "$(ask SlicePoint string:Organize)" "$(ask SlicePoint string:id:organize)"
     # Edit wears the copy glyph, as rule 2.22 and the atlas pages of artbook
@@ -1205,8 +1208,12 @@ files)
         print first, (mv <= bd ? "move-to-nearest-90" : "move-to-not-nearest") }')"
     check no-back-slice "" "$(prop BackSlice)"
     ask Snapshot "string:$h/organize.png" >/dev/null
-    click Compress
-    # The test's own archive action is among the targets (the machine's own, such as Ark's, may join it).
+    # The test's own archive action: the only one, it is the slice itself; with
+    # the machine's own, such as Ark's, they are in Compress.
+    case "$(prop Slices)" in
+        *"Compress with TT"*) ;;
+        *) click Compress ;;
+    esac
     checkmatch compress-opens-its-targets "*Compress with TT*" "$(prop Slices)"
     info "compress at $(ask SlicePoint "string:Compress with TT"), center $(prop PieCenter)"
     click "Compress with TT"
@@ -1679,7 +1686,7 @@ dialog)
     i=0; while [ "$i" -lt 30 ] && [ "$(prop PieOpen)" != "boolean true" ]; do sleep 0.1; i=$((i + 1)); done
     check dialog-menu-opens "boolean true" "$(prop PieOpen)"
     info "dialog slices: $(prop SliceIds)"
-    check dialog-file-pie "Open|Share|Organize|Mark|Remove|Info|Edit|More" "$(prop Slices)"
+    check dialog-file-pie "open|share|organize|mark|remove|info|edit|more" "$(prop SliceIds)"
     # The hub names the file (one row selected, not one per column).
     checkmatch dialog-hub-names-the-file '*"id":"file","label":"a.txt"*' "$(prop MenuDocument)"
     ask Dismiss >/dev/null
