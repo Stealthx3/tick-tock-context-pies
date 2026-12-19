@@ -6,6 +6,7 @@
 // menu, each default in line, Remove pulled, what is not offered dimmed.
 
 #include "check.h"
+#include "morecheck.h"
 
 #include <gamepie.h>
 
@@ -67,8 +68,8 @@ int main()
     CHECK((ids(pie.items[5]) == std::vector<std::string>{"action:screenshots", "action:share-clip"}));
     // Manage at 270: Files nearest 270 (0, 180: tie, the first).
     CHECK(pie.items[6].items.size() == 2 && pie.items[6].items[0].id == "action:browse-files");
-    // More: the rest.
-    CHECK((ids(pie.items[7]) == std::vector<std::string>{"action:desktop-shortcut"}));
+    // More: every entry.
+    CHECK(moreHoldsEverything(pie, {"action:desktop-shortcut"}));
     CHECK(engineAccepts(gamePieDocument(gameTarget(library()))));
 
     // A library that offers only Play: the rest dimmed in their slots; an
@@ -77,9 +78,10 @@ int main()
     few.items = {app("Play")};
     const Slice f = gamePie(gameTarget(few));
     CHECK(f.label == "Game" && f.items[0].enabled);
-    for (std::size_t c = 1; c < f.items.size(); ++c) {
+    for (std::size_t c = 1; c < 7; ++c) {
         CHECK(!f.items[c].enabled);
     }
+    CHECK(f.items[7].enabled && moreHoldsEverything(f, {})); // Play, here too
     CHECK(engineAccepts(gamePieDocument(gameTarget(few))));
 
     if (failures) {
