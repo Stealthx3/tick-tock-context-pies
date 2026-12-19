@@ -146,7 +146,8 @@ int main()
     const Slice *paste = find(f.items[6], "paste");
     CHECK(paste && !paste->enabled);
     CHECK(f.items[7].enabled && f.items[7].items.size() == 11); // More has them all, the dimmed ones dimmed
-    CHECK(find(f.items[7], "paste") && !find(f.items[7], "paste")->enabled && find(f.items[7], "trash")->control == "pull");
+    CHECK(find(f.items[7], "paste") && !find(f.items[7], "paste")->enabled && find(f.items[7], "trash")->items.size() == 1
+          && find(f.items[7], "trash")->items[0].control == "pull"); // in a reel: a pie to pull it from
     CHECK(engineAccepts(filePieDocument(folder)));
 
     // A category with one thing in it is that thing (the maintainer,

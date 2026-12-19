@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "categoryparts.h"
+#include "commonfirst.h"
 
 #include <algorithm>
 #include <cctype>
@@ -194,6 +195,10 @@ void fillMore(Slice &root)
         for (int n = 2; before(); ++n) {
             every[i].id = id + '-' + std::to_string(n);
         }
+    }
+    if (every.size() > 8) {
+        // A reel: what has to be pulled opens a pie of its own there.
+        std::transform(every.begin(), every.end(), every.begin(), forReel);
     }
     more->items = std::move(every);
     more->enabled = std::any_of(more->items.begin(), more->items.end(), [](const Slice &s) {
