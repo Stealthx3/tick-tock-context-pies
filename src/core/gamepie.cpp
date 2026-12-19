@@ -174,6 +174,7 @@ Slice gamePie(const GameTarget &t)
         });
         root.items.push_back(std::move(cat));
     }
+    fillMore(root);
     return root;
 }
 
