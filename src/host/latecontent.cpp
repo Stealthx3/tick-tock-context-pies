@@ -5,6 +5,8 @@
 
 #include <QHash>
 #include <QJsonArray>
+#include <QJsonDocument>
+#include <QSet>
 
 #include <algorithm>
 
@@ -117,6 +119,62 @@ void asOpened(std::vector<SourceItem> &now, const std::vector<SourceItem> &opene
     }
     now = std::move(kept);
 }
+
+QJsonObject rootOf(const QString &document)
+{
+    return QJsonDocument::fromJson(document.toUtf8()).object().value(u"menu"_s).toObject();
+}
+
+void setRoot(QString &document, const QJsonObject &root)
+{
+    QJsonObject whole = QJsonDocument::fromJson(document.toUtf8()).object();
+    whole[u"menu"_s] = root;
+    document = QString::fromUtf8(QJsonDocument(whole).toJson(QJsonDocument::Compact));
+}
+
+/// The paths of the flip slices in `menu` that run the action `args`.
+void flipsOf(const QJsonObject &args, const QJsonObject &menu, const QStringList &path, QList<QStringList> &out)
+{
+    const QJsonArray items = menu.value(u"items"_s).toArray();
+    for (const QJsonValue &v : items) {
+        const QStringList at = path + QStringList{idOf(v)};
+        if (v[u"control"_s][u"type"_s].toString() == u"flip"_s && v[u"action"_s][u"args"_s].toObject() == args) {
+            out << at;
+        }
+        flipsOf(args, v.toObject(), at, out);
+    }
+}
+
+/// The item of `menu` at `path` (ids from the root down).
+QJsonObject itemAt(QJsonObject menu, const QStringList &path)
+{
+    for (const QString &id : path) {
+        const QJsonArray items = menu.value(u"items"_s).toArray();
+        const auto it = std::find_if(items.begin(), items.end(), [&id](const QJsonValue &v) {
+            return idOf(v) == id;
+        });
+        menu = it == items.end() ? QJsonObject() : it->toObject();
+    }
+    return menu;
+}
+
+/// The switch at `path` in `menu`, flipped.
+void setCheckedAt(QJsonObject &menu, const QStringList &path, bool checked)
+{
+    if (path.isEmpty()) {
+        menu[u"checked"_s] = checked;
+        return;
+    }
+    QJsonArray items = menu.value(u"items"_s).toArray();
+    for (QJsonValueRef v : items) {
+        if (idOf(v) == path.first()) {
+            QJsonObject item = v.toObject();
+            setCheckedAt(item, path.mid(1), checked);
+            v = item;
+        }
+    }
+    menu[u"items"_s] = items;
+}
 } // namespace
 
 SourceMenu asOpened(SourceMenu now, const SourceMenu &opened, bool newWait)
@@ -144,6 +202,64 @@ QList<LateChange> lateChanges(QJsonObject &menu, const QJsonObject &now)
         compare(menu, now, {}, out);
     }
     return out;
+}
+
+QList<LateChange> followMenu(QString &document, const SourceMenu &now, const SourceMenu &opened,
+                             const std::function<QString(const SourceMenu &menu)> &documentOf)
+{
+    if (now.items.empty()) {
+        return {};
+    }
+    QJsonObject root = rootOf(document);
+    const QStringList slices = idsOf(root);
+    const bool more = slices.contains(QLatin1String(moreId)) || slices.contains(u"more"_s);
+    const QString next = documentOf(asOpened(now, opened, idOf(root) == u"context"_s && !more));
+    const QJsonObject nextRoot = rootOf(next);
+    const auto changes = lateChanges(root, nextRoot);
+    if (changes.isEmpty()) {
+        return changes;
+    }
+    if (root == nextRoot) {
+        document = next; // as it would have opened
+    } else {
+        setRoot(document, root);
+    }
+    return changes;
+}
+
+QList<LateChange> around(const QString &document, const QList<QStringList> &paths)
+{
+    QList<LateChange> out;
+    const QJsonObject root = rootOf(document);
+    QSet<QStringList> done;
+    for (QStringList path : paths) {
+        while (path.size() > 1) {
+            path.removeLast();
+            if (!done.contains(path)) {
+                done << path;
+                out << LateChange{path, itemAt(root, path)};
+            }
+        }
+    }
+    return out;
+}
+
+QList<QStringList> switchesOf(const QString &document, const QVariantMap &args)
+{
+    QList<QStringList> paths;
+    flipsOf(QJsonObject::fromVariantMap(args), rootOf(document), {}, paths);
+    return paths;
+}
+
+QList<QStringList> setSwitches(QString &document, const QVariantMap &args, bool checked)
+{
+    const QList<QStringList> paths = switchesOf(document, args);
+    QJsonObject root = rootOf(document);
+    for (const QStringList &path : paths) {
+        setCheckedAt(root, path, checked);
+    }
+    setRoot(document, root);
+    return paths;
 }
 
 } // namespace ticktock::contextpies

@@ -8,6 +8,9 @@
 #include <QJsonObject>
 #include <QList>
 #include <QStringList>
+#include <QVariantMap>
+
+#include <functional>
 
 // What an app put into its menu after the pie opened (rule 2.23: Dolphin's
 // Activities, read while its menu says "Loading…"), as changes to the open
@@ -49,5 +52,28 @@ struct LateChange {
 /// in More at once). Nothing when `now` is another kind of pie, or shares no
 /// entry with `menu`.
 QList<LateChange> lateChanges(QJsonObject &menu, const QJsonObject &now);
+
+// The open pie's whole menu document (docs/translation.md), kept as the pie
+// shows it. Every host that opens an app's menu follows it with these four.
+
+/// The app's menu is `now`: the slices to replace, in this order. After them
+/// the host places what is around() them. `document` becomes what the pie then
+/// shows. `opened` is the menu it opened with; `documentOf` translates one as
+/// that was translated, into the same places, and writes no slot memory.
+QList<LateChange> followMenu(QString &document, const SourceMenu &now, const SourceMenu &opened,
+                             const std::function<QString(const SourceMenu &menu)> &documentOf);
+
+/// The submenus that hold `paths`, whole, the innermost first: the engine
+/// keeps one that is open as it is until it is left, and may have an older one
+/// waiting.
+QList<LateChange> around(const QString &document, const QList<QStringList> &paths);
+
+/// Every place of the switch that runs the action `args`: an entry of a long
+/// menu is on the pie and in More (rule 2.21).
+QList<QStringList> switchesOf(const QString &document, const QVariantMap &args);
+
+/// The person flipped that switch, and the pie shows it already: so does
+/// `document`, in every place, which it gives.
+QList<QStringList> setSwitches(QString &document, const QVariantMap &args, bool checked);
 
 } // namespace ticktock::contextpies
