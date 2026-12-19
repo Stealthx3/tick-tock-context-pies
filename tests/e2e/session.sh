@@ -601,6 +601,9 @@ qtbridge)
     check ids-from-object-names "action:file-open@0|action:view-wrap@72|action:file-quit@144|action:file-open-recent@216|action:edit-copy@288" "$first"
     checkmatch quit-is-pulled '*"id":"action:file-quit"*"control":{"type":"pull"}*' "$(prop MenuDocument)"
     checkmatch late-submenu '*"id":"action:recent-notes"*' "$(prop MenuDocument)"
+    # Filled in later still, with the pie open: it gets there.
+    checkmatch late-entry-reaches-the-open-pie '*"id":"action:recent-later"*' "$(prop MenuDocument)"
+    check late-entry-placed 1 "$(grep -c 'the app changed action:file-open-recent' "$h/app.log")"
     ask Snapshot "string:$h/qtbridge.png" >/dev/null
     check pie-at-the-pointer "$px,$py" "$(prop PieCenter)"
     # A flip slice flips the app's check item and the pie stays open (rule 2.26).

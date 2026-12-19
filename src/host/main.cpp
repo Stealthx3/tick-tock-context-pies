@@ -22,6 +22,7 @@
 #include "contextmenusettings.h"
 #include "pieinvoke.h"
 #include "formlayouts.h"
+#include "latecontent.h"
 
 #include <classiclist.h>
 #include <slotmemory.h>
@@ -613,6 +614,9 @@ public:
             m_last.reset();
         }
         m_goingHome = false;
+        if (m_watched && m_watched->open && m_watched->path == m_menuPath) {
+            unwatchMenu();
+        }
         m_menuService.clear();
     }
 
@@ -696,6 +700,7 @@ public Q_SLOTS:
 
     Q_SCRIPTABLE bool ShowMenu(const QString &service, const QString &path, const QString &app, const QString &title, const QString &targetKind, int x, int y)
     {
+        watchMenu(service, path);
         const auto node = fetchDBusMenu(service, path);
         if (!node) {
             return false;
@@ -1165,8 +1170,90 @@ private:
         if (ok) {
             m_menuService = service;
             m_menuPath = path;
+            if (m_watched && m_watched->service == service && m_watched->path == path) {
+                m_watched->options = options;
+                m_watched->title = menu.title;
+                m_watched->open = true;
+                if (m_watched->changed) {
+                    QTimer::singleShot(0, this, &ContextPieHost::readAgain); // it filled in while the pie opened
+                }
+            }
         }
         return ok;
+    }
+
+    /// Hears what `service` changes in its menu from now on: from before it is
+    /// read until the pie closes (rule 2.23).
+    void watchMenu(const QString &service, const QString &path)
+    {
+        unwatchMenu();
+        m_watched = Watched{service, path, {}, {}, false, false, false, ++m_watchSerial};
+        QDBusConnection::sessionBus().connect(service, path, u"com.canonical.dbusmenu"_s, u"LayoutUpdated"_s, this, SLOT(menuChanged()));
+    }
+    void unwatchMenu()
+    {
+        if (m_watched) {
+            QDBusConnection::sessionBus().disconnect(m_watched->service, m_watched->path, u"com.canonical.dbusmenu"_s, u"LayoutUpdated"_s, this,
+                                                     SLOT(menuChanged()));
+            m_watched.reset();
+        }
+    }
+
+private Q_SLOTS:
+    void menuChanged()
+    {
+        if (m_watched) {
+            m_watched->changed = true;
+            readAgain();
+        }
+    }
+
+private:
+    /// Reads the open pie's menu again and gives the pie what changed.
+    void readAgain()
+    {
+        if (!m_watched || !m_watched->open || !m_watched->changed || m_watched->asking || m_menuPath != m_watched->path || !pieOpen()) {
+            return;
+        }
+        m_watched->changed = false;
+        m_watched->asking = true;
+        QDBusMessage m = QDBusMessage::createMethodCall(m_watched->service, m_watched->path, u"com.canonical.dbusmenu"_s, u"GetLayout"_s);
+        m << 0 << -1 << QStringList();
+        auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(m, 1000), this);
+        connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, serial = m_watched->serial](QDBusPendingCallWatcher *call) {
+            call->deleteLater();
+            if (!m_watched || m_watched->serial != serial) {
+                return;
+            }
+            m_watched->asking = false;
+            const QDBusMessage reply = call->reply();
+            QObject *pie = pieController();
+            if (reply.type() != QDBusMessage::ReplyMessage || reply.arguments().size() < 2 || !pie || !pieOpen()) {
+                return;
+            }
+            SourceMenu menu = dbusMenuSource(readDBusMenuLayout(reply.arguments().at(1).value<QDBusArgument>()), m_watched->service, m_watched->path);
+            menu.title = m_watched->title;
+            if (!menu.items.empty()) {
+                const Opening now = openingFor(menu, m_watched->options, m_list, false);
+                QJsonObject document = QJsonDocument::fromJson(m_document.toUtf8()).object();
+                QJsonObject root = document.value(u"menu"_s).toObject();
+                const QJsonObject nowRoot = QJsonDocument::fromJson(now.document.toUtf8()).object().value(u"menu"_s).toObject();
+                const auto changes = ticktock::contextpies::lateChanges(root, nowRoot);
+                for (const auto &change : changes) {
+                    bool placed = false;
+                    QMetaObject::invokeMethod(pie, "setItem", Q_RETURN_ARG(bool, placed), Q_ARG(QStringList, change.path),
+                                              Q_ARG(QString, QString::fromUtf8(QJsonDocument(change.item).toJson(QJsonDocument::Compact))));
+                    qInfo().noquote() << "tick-tock-context-pies: the app changed" << change.path.join(u'/') << (placed ? "" : "(not placed)");
+                }
+                if (root == nowRoot) {
+                    m_document = now.document; // as it would have opened
+                } else if (!changes.isEmpty()) {
+                    document[u"menu"_s] = root;
+                    m_document = QString::fromUtf8(QJsonDocument(document).toJson(QJsonDocument::Compact));
+                }
+            }
+            readAgain(); // it changed once more meanwhile
+        });
     }
 
     /// The window pie's actions (`window.*`, src/core/windowpie.h) are
@@ -1760,19 +1847,41 @@ private:
     }
 
 
-    bool open(const SourceMenu &menu, TranslateOptions options, int x, int y)
+    /// What a menu opens as.
+    struct Opening {
+        QString document;
+        QString zoomKey;
+        std::optional<QRect> ring;
+        bool list = false;
+        std::string what; ///< For the log: which pie, when not the dynamic one.
+    };
+    bool open(const SourceMenu &menu, const TranslateOptions &options, int x, int y)
     {
         if (menu.items.empty()) {
             return false;
+        }
+        const Opening o = openingFor(menu, options, m_listForm, true);
+        if (!o.what.empty()) {
+            qInfo("tick-tock-context-pies: %s", o.what.c_str());
+        }
+        return openDocument(o.document, x, y, o.zoomKey, o.ring, o.list, o.list && m_listHeld);
+    }
+
+    /// The pie for a menu. `remember`: its places go into the slot memory
+    /// (rule 2.30), once for each opening.
+    Opening openingFor(const SourceMenu &menu, TranslateOptions options, bool list, bool remember)
+    {
+        std::optional<QRect> ring;
+        if (m_content && m_content->width() <= maxRingContent && m_content->height() <= maxRingContent) {
+            ring = m_content;
         }
         // The themed classic list (rule 2.41): the app's own menu, its items
         // in its own order, never the file pie's categories (maintainer
         // decision 2026-12-01, docs/decisions.md 16); nothing anchored or
         // remembered, so the slot memory is not touched.
-        if (m_listForm || classicListSettings().systemWide) {
+        if (list || classicListSettings().systemWide) {
             options.appOrder = true;
-            return openDocument(QString::fromStdString(toMenuDocument(translate(menu, options))), x, y, QLatin1String(zoomkeys::Context), std::nullopt,
-                                true, m_listHeld);
+            return {QString::fromStdString(toMenuDocument(translate(menu, options))), QLatin1String(zoomkeys::Context), std::nullopt, true, {}};
         }
         // A file manager's item menu (Dolphin's, over the Qt bridge) opens as
         // the file pie, filled with the app's own actions (maintainer
@@ -1790,62 +1899,42 @@ private:
                     files->image = imageViewerApp(types);
                 }
             }
-            qInfo("tick-tock-context-pies: a file menu: the %s pie", files->folder ? "folder" : "file");
             // Over the file's icon, a hollow ring around it (rule 2.32) when
             // it is small enough; else the full pie.
-            std::optional<QRect> ring;
-            if (m_content && m_content->width() <= maxRingContent && m_content->height() <= maxRingContent) {
-                ring = m_content;
-            }
-            return openDocument(arrangedDocument(filePie(*files), zoomKeyFor(*files)), x, y, QLatin1String(zoomKeyFor(*files)), ring);
+            return {arrangedDocument(filePie(*files), zoomKeyFor(*files)), QLatin1String(zoomKeyFor(*files)), ring, false,
+                    files->folder ? "a file menu: the folder pie" : "a file menu: the file pie"};
         }
         // Dolphin's menu on empty space: eight fixed places (the maintainer,
         // 2026-12-18). The size is the folder pie's: it is about a folder.
         if (isFolderViewMenu(menu)) {
-            qInfo("tick-tock-context-pies: a folder's empty space: the folder view pie");
-            return openDocument(arrangedDocument(folderViewPie(menu), "folder-view"), x, y, QLatin1String(zoomkeys::Folder));
+            return {arrangedDocument(folderViewPie(menu), "folder-view"), QLatin1String(zoomkeys::Folder), std::nullopt, false,
+                    "a folder's empty space: the folder view pie"};
         }
         // A game library's tile menu (ShowMenu's target kind "game") opens as
         // the game-tile pie (atlas p. 71, approved 2026-12-02), a hollow ring
         // around the tile when the library says where it is (rule 2.32).
         if (options.targetKind == "game") {
-            qInfo("tick-tock-context-pies: a game tile: the game-tile pie");
-            std::optional<QRect> ring;
-            if (m_content && m_content->width() <= maxRingContent && m_content->height() <= maxRingContent) {
-                ring = m_content;
-            }
-            return openDocument(arrangedDocument(gamePie(gameTarget(menu)), zoomkeys::Game), x, y, QLatin1String(zoomkeys::Game), ring);
+            return {arrangedDocument(gamePie(gameTarget(menu)), zoomkeys::Game), QLatin1String(zoomkeys::Game), ring, false, "a game tile: the game-tile pie"};
         }
         // A menu for a link opens as the link pie (atlas p. 68, approved
         // 2026-12-01): its own kind of target, five categories. It comes
         // before the text pie, since a text view's menu on a link has the
         // text actions too.
         if (const auto link = linkItemMenu(menu)) {
-            qInfo("tick-tock-context-pies: a link menu: the link pie");
-            return openDocument(arrangedDocument(linkPie(*link), zoomkeys::Link), x, y, QLatin1String(zoomkeys::Link));
+            return {arrangedDocument(linkPie(*link), zoomkeys::Link), QLatin1String(zoomkeys::Link), std::nullopt, false, "a link menu: the link pie"};
         }
         // An app's menu for an image it shows (a gallery, a chat, a web page)
         // opens as the image pie (atlas p. 69, approved 2026-12-02): the file
         // pie's eight categories. After the link pie: an image that is a link
         // opens as the link pie.
         if (const auto image = imageItemMenu(menu)) {
-            qInfo("tick-tock-context-pies: an image menu: the image pie");
-            std::optional<QRect> ring;
-            if (m_content && m_content->width() <= maxRingContent && m_content->height() <= maxRingContent) {
-                ring = m_content;
-            }
-            return openDocument(arrangedDocument(imagePie(*image), zoomkeys::Image), x, y, QLatin1String(zoomkeys::Image), ring);
+            return {arrangedDocument(imagePie(*image), zoomkeys::Image), QLatin1String(zoomkeys::Image), ring, false, "an image menu: the image pie"};
         }
         // A text widget's menu opens as the text-selection pie (atlas p. 67,
         // approved 2026-12-01), filled with the app's own actions; around
         // the selection as a hollow ring when there is one (rule 2.32).
         if (const auto text = textItemMenu(menu)) {
-            qInfo("tick-tock-context-pies: a text menu: the text-selection pie");
-            std::optional<QRect> ring;
-            if (m_content && m_content->width() <= maxRingContent && m_content->height() <= maxRingContent) {
-                ring = m_content;
-            }
-            return openDocument(arrangedDocument(textPie(*text), zoomkeys::Text), x, y, QLatin1String(zoomkeys::Text), ring);
+            return {arrangedDocument(textPie(*text), zoomkeys::Text), QLatin1String(zoomkeys::Text), ring, false, "a text menu: the text-selection pie"};
         }
         // Forgetting slices gone for long, only when the settings ask (audit F-09).
         {
@@ -1861,11 +1950,19 @@ private:
         }
         // Slot memory (rule 2.30), shared with other processes under a lock.
         QString document;
-        const bool remembered = updateSlotMemory(memoryPath(), [&](SlotMemory &memory) {
-            options.memory = &memory;
+        SlotMemory read;
+        if (!remember) {
+            // The same places again, and nothing written.
+            if (QFile in(memoryPath()); in.open(QIODevice::ReadOnly)) {
+                read.load(in.readAll().toStdString());
+            }
+            options.memory = &read;
+            options.forgetting = {};
             document = QString::fromStdString(toMenuDocument(translate(menu, options)));
-        });
-        if (!remembered) {
+        } else if (!updateSlotMemory(memoryPath(), [&](SlotMemory &memory) {
+                       options.memory = &memory;
+                       document = QString::fromStdString(toMenuDocument(translate(menu, options)));
+                   })) {
             qWarning("tick-tock-context-pies: the slot memory is locked; this pie is laid out without it");
             options.memory = nullptr;
             document = QString::fromStdString(toMenuDocument(translate(menu, options)));
@@ -1873,11 +1970,7 @@ private:
         // Over a selection the menu is for (a text selection, a selected
         // item), a hollow ring around it when it is small enough (rule 2.32;
         // decision 35's 200 px); else the full pie.
-        std::optional<QRect> ring;
-        if (m_content && m_content->width() <= maxRingContent && m_content->height() <= maxRingContent) {
-            ring = m_content;
-        }
-        return openDocument(document, x, y, QLatin1String(zoomkeys::Context), ring);
+        return {document, QLatin1String(zoomkeys::Context), ring, false, {}};
     }
 
 public:
@@ -2209,6 +2302,18 @@ private:
     QString m_lastAction;
     bool m_chose = false;
     QString m_menuService, m_menuPath; ///< The DBusMenu the open pie came from.
+    /// The app's menu whose changes the open pie follows.
+    struct Watched {
+        QString service, path;
+        TranslateOptions options;
+        std::string title;
+        bool open = false; ///< Its pie is open; before, changes wait.
+        bool changed = false;
+        bool asking = false; ///< It is being read.
+        quint64 serial = 0;
+    };
+    std::optional<Watched> m_watched;
+    quint64 m_watchSerial = 0;
 };
 
 /// org.ticktock.WindowPie at /WindowPie: what the KWin plugin ticktock-titlebar

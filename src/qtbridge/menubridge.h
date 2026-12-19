@@ -37,6 +37,7 @@
 #include <QWindow>
 #include <QRect>
 #include <QWidget>
+#include <QTimer>
 #include <QVariantMap>
 
 #include <QAction>
@@ -139,6 +140,10 @@ public:
     std::function<void(QAction *action)> onChosen;
     std::function<void()> onDismissed;
 
+protected:
+    /// The app changed the menu or one inside it while the pie is open.
+    bool eventFilter(QObject *watched, QEvent *event) override;
+
 private:
     LayoutItem layoutOf(QMenu *menu, int id, int depth);
     QVariantMap propertiesOf(QAction *action) const;
@@ -156,6 +161,7 @@ private:
     QHash<QAction *, int> m_ids;
     int m_nextId = 1;
     uint m_revision = 1;
+    QTimer m_changed; ///< Several changes at once are one LayoutUpdated.
 };
 
 /// Watches the app's QMenus and hands context menus to the pie host.

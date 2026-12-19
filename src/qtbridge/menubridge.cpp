@@ -450,6 +450,30 @@ MenuExport::MenuExport(QMenu *menu, QObject *parent)
     : QObject(parent)
     , m_menu(menu)
 {
+    // What an app fills in or changes late (rule 2.23: Dolphin's Activities,
+    // "Loading…" until they are read) reaches the host, which has the pie open.
+    m_changed.setSingleShot(true);
+    m_changed.setInterval(30);
+    m_changed.callOnTimeout(this, [this] {
+        ++m_revision;
+        Q_EMIT LayoutUpdated(m_revision, 0);
+    });
+}
+
+bool MenuExport::eventFilter(QObject *watched, QEvent *event)
+{
+    switch (event->type()) {
+    case QEvent::ActionAdded:
+    case QEvent::ActionRemoved:
+    case QEvent::ActionChanged:
+        if (!m_changed.isActive()) {
+            m_changed.start();
+        }
+        break;
+    default:
+        break;
+    }
+    return QObject::eventFilter(watched, event);
 }
 
 QString MenuExport::textDirection() const
@@ -554,6 +578,7 @@ LayoutItem MenuExport::layoutOf(QMenu *menu, int id, int depth)
     if (!menu || depth == 0) {
         return item;
     }
+    menu->installEventFilter(this); // once: again only moves it
     for (QAction *a : menu->actions()) {
         const int childId = idFor(a);
         item.children << layoutOf(a->menu(), childId, depth < 0 ? -1 : depth - 1);
@@ -628,6 +653,19 @@ void MenuExport::Event(int id, const QString &eventId, const QDBusVariant &, uin
 
 bool MenuExport::AboutToShow(int id)
 {
+    if (id == 0 && m_menu) {
+        // Some entries read what is in their menu once they are hovered, and
+        // say "Loading…" there meanwhile (the Activities in Dolphin's menu).
+        // A pie shows what is inside at once, so they start now; what they
+        // find comes as a change (eventFilter()).
+        const auto entries = m_menu->actions();
+        for (QAction *entry : entries) {
+            if (entry->menu() && entry->isEnabled() && entry->menu()->actions().size() == 1) {
+                entry->hover();
+            }
+        }
+        return false;
+    }
     QAction *a = m_actions.value(id);
     QMenu *sub = id == 0 ? nullptr : (a ? a->menu() : nullptr);
     if (!sub) {

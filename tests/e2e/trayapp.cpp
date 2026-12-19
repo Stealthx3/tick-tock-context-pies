@@ -306,6 +306,14 @@ protected:
                 QAction *notes = recent->addAction(QStringLiteral("notes.md"));
                 notes->setObjectName(QStringLiteral("recent_notes"));
                 notes->setShortcut(QKeySequence(Qt::Key_F2));
+                // One more a moment later, with the pie open, as Dolphin's
+                // Activities come; only in the first menu.
+                static bool late = true;
+                if (std::exchange(late, false)) {
+                    QTimer::singleShot(700, recent, [recent] {
+                        recent->addAction(QStringLiteral("later.md"))->setObjectName(QStringLiteral("recent_later"));
+                    });
+                }
             }
         });
         menu.addSeparator();
