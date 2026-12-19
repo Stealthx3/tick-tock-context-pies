@@ -30,7 +30,7 @@ An id must stay the same every time the same menu opens, including after the app
 | Radio options in a row, with no separator between | One slice. Its label is the section's name (PLACEHOLDER: an unnamed group shows the current choice); its description is the current choice; the options open from it as flip slices, the current one checked. INTERPRETATION: DBusMenu and QMenu do not name a group | 2.27 |
 | Radio options, in the classic list | Each option a row of its own, in the app's order: `radio` with `checked` on the current choice (a radio dot, rule 2.42); a lone radio option too. The group's separator or section goes on its first option | 2.42 |
 | A lone radio option | A flip slice | 2.26 |
-| Destructive leaf (delete, move to trash, Quit: see "Quit" below) | `control: pull`: pulled past the rim through tick-tock-controls' `ControlHost`, never run by a click. In a reel: a submenu with that one slice ("More than eight") | 2.14, 2.29 |
+| Destructive leaf (delete, move to trash, Quit: see "Quit" below; in a tray menu, "Entries that erase") | `control: pull`: pulled past the rim through tick-tock-controls' `ControlHost`, never run by a click. In a reel: a submenu with that one slice ("More than eight") | 2.14, 2.29 |
 | Separator, named section | In the classic list (`appOrder`): written as the menu format's `separator` and `section` on the item after it (tick-tock-pie-engine#130), a row of ticks with the name (rule 2.42). In a pie: not written, since its slices leave the app's order (rule 2.25's rim ticks are not drawn) | 2.25, 2.42 |
 
 **Roles** come from the source where it has them, and otherwise from `guessRole()`. It checks, in order: a KStandardAction name (`edit_copy`, `edit_paste`, `edit_cut`, `file_quit`, `deletefile`, `movetotrash`), then the icon (`edit-copy`, `edit-paste`, `edit-cut`, `edit-delete`, `trash-empty`, `application-exit`), then the English label (Copy, Paste, Cut, Delete, Move to Trash, Quit, Exit). The label check is a fallback only: translated apps rely on names and icons. Quit has more wordings, below.
@@ -54,6 +54,26 @@ Tray menus often write the app's Quit as "Quit <the app>", with no icon and no n
 - an app whose name ends in "Mode", with no icon.
 
 A Quit is a pull with the icon `tt-quit`. It sits at a fan's far end, after any other destructive item, and in a tray's ring it takes the bottom before another destructive item. In the classic list it keeps the app's place.
+
+### Entries that erase (rule 2.29)
+
+In a tray app's menu, on every level, an entry that erases something is pulled past the rim too (the maintainer, 2026-12-18: Reset, Clear and Delete; not Log out, Sign out, Shut down or Restart). `isEraseEntry()` (`src/core/eraseentry.h`) tells it:
+
+- **By icon:** `edit-clear-history`, `edit-delete`, `edit-delete-shred`, `trash-empty`, `user-trash` or `gtk-delete`, also `-symbolic`.
+- **By name:** an action name of Delete, with anything or alone, or of Clear or Reset with something an app keeps (`clear_history`, `actionResetSettings`).
+- **By label:** "Delete", alone or with anything after it; "Clear" or "Reset", alone or with something an app keeps: history, data, cache, log, messages, clipboard, list, settings, statistics, defaults, all and the like (the list is in the source).
+- **In the person's language:** KDE's and GTK's word for Delete, Clear and Reset, on its own (`eraseWords()` in `src/host/quitwords.h`: `kwidgetsaddons6_qt` and `gtk30`, where installed).
+
+**Left out**, so an ordinary slice. When it is not clear, it is ordinary:
+
+- Views and passing states, whatever the icon or name: zoom, selection, filter, search, view, layout, window, position, size, badge, status, timer, volume ("Reset zoom", "Clear selection", "Clear filter").
+- "Clear" or "Reset" with anything not in the list ("Reset password").
+- Other verbs: "Remove from favorites", "Forget", "Erase", "Empty".
+- The icons `edit-clear` and `edit-reset`, and the bare names `clear` and `reset`: they are on filters and views as well.
+- A translated word with more around it: "Auswahl löschen" clears a selection, "Profil löschen" erases a profile. Such an entry counts by its icon or name.
+- A submenu, a check or radio item, and every menu that is not a tray app's.
+
+It sits next to Quit, which keeps the far end or the bottom. Without an icon of its own it shows its label, since the trash would be wrong on a Reset.
 
 ## Where slices go (rules 2.22, 2.29, 2.31, 2.37)
 

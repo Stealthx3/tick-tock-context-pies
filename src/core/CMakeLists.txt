@@ -6,6 +6,7 @@ add_library(tick_tock_contextpies_core STATIC
     contextmenu.cpp contextmenu.h
     commonfirst.cpp commonfirst.h
     quitentry.cpp quitentry.h
+    eraseentry.cpp eraseentry.h
     slotmemory.cpp slotmemory.h
     windowpie.cpp windowpie.h
     categoryparts.cpp categoryparts.h
@@ -35,6 +36,7 @@ install(FILES
     ticktock_contextpies.h
     contextmenu.h
     quitentry.h
+    eraseentry.h
     slotmemory.h
     windowpie.h
     filepie.h
