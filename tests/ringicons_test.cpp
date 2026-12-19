@@ -145,6 +145,25 @@ int main()
         CHECK(iconOf(pie, "Properties") == "document-properties");
     }
 
+    // Purpose's upload plugins carry the Paste icon: in the share pie nothing
+    // pastes, so they draw Share's glyph; the other targets keep theirs.
+    {
+        SourceMenu dolphin;
+        dolphin.title = "notes.txt";
+        dolphin.actionType = "dbusmenu.event";
+        SourceItem share = app("Share", {}, "document-share");
+        share.children = {app("Send via Email...", {}, "mail-message"), app("Upload Publicly to Pastebin.com", {}, "edit-paste")};
+        dolphin.items = {app("Open with Kate", "openwith", "kate"), share, app("Cut", "edit_cut", "edit-cut"), app("Copy", "edit_copy", "edit-copy"),
+                         app("Paste", "edit_paste", "edit-paste"), app("Rename\xe2\x80\xa6", "renamefile", "edit-rename"), app("Move to Trash", {}, "user-trash"),
+                         app("Delete", "deletefile", "edit-delete"), app("Properties", "properties", "document-properties")};
+        const auto target = fileItemMenu(dolphin);
+        CHECK(target.has_value());
+        const Slice pie = filePie(*target);
+        CHECK(iconOf(pie, "Upload Publicly to Pastebin.com") == "tt-share");
+        CHECK(iconOf(pie, "Send via Email...") == "mail-message");
+        CHECK(iconOf(pie, "Paste") == "tt-paste"); // a real one is untouched
+    }
+
     // Gwenview: its Copy To… asks for edit-copy, Copy's own name; it keeps it
     // (Copy To is not in the artbook), and its Move To… is a move.
     {
