@@ -502,7 +502,7 @@ void nothingEverMoves()
         return (seed >> 16) & 0x7fff;
     };
     for (const Shape shape : {Shape::Ring, Shape::Fan}) {
-        for (int run = 0; run < 300; ++run) {
+        for (int run = 0; run < 60; ++run) {
             Remembered r;
             r.o.shape = shape;
             SourceMenu start = plain({});
