@@ -104,6 +104,15 @@ struct SourceMenu {
     std::vector<SourceItem> items;
 };
 
+/// What the hub, or the list's header, names (rules 2.19, 2.42): the selected
+/// item, "N items" for several (PLACEHOLDER wording), with the window the menu
+/// is from as the line below; the menu's own title when nothing is selected.
+struct TargetName {
+    std::string title;
+    std::string description;
+};
+TargetName targetName(const SourceMenu &menu);
+
 /// One slice of the translated pie, in the shape of the menu model's items.
 struct Slice {
     std::string id;

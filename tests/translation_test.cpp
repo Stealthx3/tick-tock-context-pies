@@ -256,6 +256,36 @@ void unlabelledItems()
     CHECK(engineAccepts(toMenuDocument(root)));
 }
 
+/// The hub and the list's header name what the menu is for (rules 2.19,
+/// 2.42), not the window: a file's list (Shift and right-click), a drop's ring.
+void namesTheTarget()
+{
+    SourceMenu m;
+    m.title = "Documents";
+    m.actionType = "test";
+    m.items = {item("Move Here"), item("Copy Here")};
+    TranslateOptions list;
+    list.appOrder = true;
+    for (const TranslateOptions &o : {TranslateOptions{}, list}) {
+        SourceMenu one = m;
+        one.selection = {"Letter.txt"};
+        one.selectionCount = 1;
+        Slice root = translate(one, o);
+        CHECK(root.label == "Letter.txt" && root.description == "Documents");
+        one.selectionCount = 3; // the app may give only the first names
+        root = translate(one, o);
+        CHECK(root.label == "3 items" && root.description == "Documents");
+        CHECK(engineAccepts(toMenuDocument(root)));
+        root = translate(m, o);
+        CHECK(root.label == "Documents" && root.description.empty());
+        // A selected text is one line, and cut.
+        one.selection = {"one line\nand another, longer than the forty characters a hub has"};
+        one.selectionCount = 1;
+        root = translate(one, o);
+        CHECK(root.label == "one line and another, longer than the fo\xe2\x80\xa6");
+    }
+}
+
 void menuBar()
 {
     SourceMenu bar;
@@ -456,6 +486,7 @@ int main()
     statesAndGroups();
     slicesKeepTheirPlaces();
     unlabelledItems();
+    namesTheTarget();
     menuBar();
     classicList();
     classicListSeparatorsAndRadios();
