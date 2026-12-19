@@ -40,4 +40,10 @@ Slice appSlice(const SourceItem &item, const std::string &key, const std::string
 /// child pie's default, in the slot nearest `direction` when given.
 std::optional<Slice> group(const char *id, const char *label, const char *icon, std::vector<Slice> targets, std::optional<double> direction);
 
+/// One thing in a category: the slice is that thing, in the category's place
+/// and with its id, so places and edited layouts stay. One of our own groups
+/// (Share…, Compress) or an app's submenu gives the slice its entries. With its
+/// own default the category keeps its glyph; another lone thing brings its own.
+void becomeOnly(Slice &category, bool ownDefault);
+
 } // namespace ticktock::contextpies::detail

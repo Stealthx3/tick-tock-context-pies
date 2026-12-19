@@ -26,6 +26,7 @@
 #include <classiclist.h>
 #include <slotmemory.h>
 #include <filepie.h>
+#include <viewpie.h>
 #include <appiconpie.h>
 #include <gamepie.h>
 #include <imagepie.h>
@@ -1620,6 +1621,12 @@ private:
                 ring = m_content;
             }
             return openDocument(arrangedDocument(filePie(*files), zoomKeyFor(*files)), x, y, QLatin1String(zoomKeyFor(*files)), ring);
+        }
+        // Dolphin's menu on empty space: eight fixed places (the maintainer,
+        // 2026-12-18). The size is the folder pie's: it is about a folder.
+        if (isFolderViewMenu(menu)) {
+            qInfo("tick-tock-context-pies: a folder's empty space: the folder view pie");
+            return openDocument(arrangedDocument(folderViewPie(menu), "folder-view"), x, y, QLatin1String(zoomkeys::Folder));
         }
         // A game library's tile menu (ShowMenu's target kind "game") opens as
         // the game-tile pie (atlas p. 71, approved 2026-12-02), a hollow ring
