@@ -163,6 +163,54 @@ void ninth()
     check(asOpened(now, opened, false).items.size() == 9, "in a pie with More it is in More");
 }
 
+/// A whole document, as a host keeps it: changed by the app, flipped by the person.
+void followed()
+{
+    const auto documentOf = [](const SourceMenu &menu) {
+        TranslateOptions o;
+        o.app = "sample";
+        o.targetKind = "tray";
+        return QString::fromStdString(toMenuDocument(translate(menu, o)));
+    };
+    const auto root = [](const QString &document) {
+        return QJsonDocument::fromJson(document.toUtf8()).object().value(QStringLiteral("menu")).toObject();
+    };
+    // Nine entries, most of them actions: a switch is on the pie and in More.
+    SourceMenu opened;
+    opened.actionType = "dbusmenu.event";
+    opened.items.push_back(item("1", "Mute"));
+    opened.items[0].toggle = Toggle::Check;
+    for (const char *n : {"2", "3", "4", "5", "6", "7", "8", "9"}) {
+        opened.items.push_back(item(n, (std::string("Entry ") + n + "…").c_str()));
+    }
+    const QString start = documentOf(opened);
+    QString document = start;
+    const auto args = slice(root(document), "action:mute").value(QStringLiteral("action")).toObject().value(QStringLiteral("args")).toObject().toVariantMap();
+    const QList<QStringList> both{{QStringLiteral("action:mute")}, {QLatin1String(moreId), QStringLiteral("action:mute")}};
+    const auto same = [&both](const QList<QStringList> &paths) {
+        return paths.size() == 2 && paths.contains(both[0]) && paths.contains(both[1]);
+    };
+    check(same(switchesOf(document, args)), "a switch is on the pie and in More");
+    check(same(setSwitches(document, args, true)), "flipped in both");
+    SourceMenu now = opened;
+    now.items[0].checked = true;
+    check(followMenu(document, now, opened, documentOf).isEmpty(), "the app agrees: nothing to show");
+    check(followMenu(document, SourceMenu{}, opened, documentOf).isEmpty() && switchesOf(document, args).size() == 2, "an empty menu changes nothing");
+
+    // The app turns it off again: both places, and More as a whole behind them.
+    const auto changes = followMenu(document, opened, opened, documentOf);
+    QList<QStringList> paths;
+    for (const LateChange &c : changes) {
+        paths << c.path;
+        check(!c.item.value(QStringLiteral("checked")).toBool(), "off");
+    }
+    check(same(paths), "both places follow");
+    check(root(document) == root(start), "as it opened");
+    const auto submenus = around(document, paths);
+    check(submenus.size() == 1 && submenus[0].path == QStringList{QLatin1String(moreId)} && submenus[0].item == slice(root(document), moreId),
+          "More, whole, once");
+}
+
 /// Waits, with events, for `ms`.
 void spin(int ms)
 {
@@ -259,6 +307,7 @@ int main(int argc, char **argv)
     renamed();
     builtAnew();
     ninth();
+    followed();
     pace();
 
     // Another pie altogether.

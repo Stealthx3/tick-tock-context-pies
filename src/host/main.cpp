@@ -201,50 +201,6 @@ QJsonObject withoutRepeats(QJsonObject menu)
     return menu;
 }
 
-/// The paths of the flip slices in `menu` that run the action `args`.
-void flipsOf(const QJsonObject &args, const QJsonObject &menu, const QStringList &path, QList<QStringList> &out)
-{
-    const QJsonArray items = menu.value(u"items"_s).toArray();
-    for (const QJsonValue &v : items) {
-        const QStringList at = path + QStringList{v[u"id"_s].toString()};
-        if (v[u"control"_s][u"type"_s].toString() == u"flip"_s && v[u"action"_s][u"args"_s].toObject() == args) {
-            out << at;
-        }
-        flipsOf(args, v.toObject(), at, out);
-    }
-}
-
-/// The item of `menu` at `path` (ids from the root down).
-QJsonObject itemAt(QJsonObject menu, const QStringList &path)
-{
-    for (const QString &id : path) {
-        const QJsonArray items = menu.value(u"items"_s).toArray();
-        const auto it = std::find_if(items.begin(), items.end(), [&id](const QJsonValue &v) {
-            return v[u"id"_s].toString() == id;
-        });
-        menu = it == items.end() ? QJsonObject() : it->toObject();
-    }
-    return menu;
-}
-
-/// The switch at `path` in `menu`, flipped.
-void setCheckedAt(QJsonObject &menu, const QStringList &path, bool checked)
-{
-    if (path.isEmpty()) {
-        menu[u"checked"_s] = checked;
-        return;
-    }
-    QJsonArray items = menu.value(u"items"_s).toArray();
-    for (QJsonValueRef v : items) {
-        if (v[u"id"_s].toString() == path.first()) {
-            QJsonObject item = v.toObject();
-            setCheckedAt(item, path.mid(1), checked);
-            v = item;
-        }
-    }
-    menu[u"items"_s] = items;
-}
-
 /// A category pie's document, its categories arranged as `id` says.
 QString arrangedDocument(Slice pie, const char *id)
 {
@@ -495,10 +451,9 @@ public:
     /// menu is on the pie and in More (rule 2.21), and both show one state.
     Q_INVOKABLE QVariantList sameSwitches(const QStringList &path, const QVariantMap &args) const
     {
-        QList<QStringList> paths;
-        flipsOf(QJsonObject::fromVariantMap(args), QJsonDocument::fromJson(m_document.toUtf8()).object().value(u"menu"_s).toObject(), {}, paths);
         QVariantList out;
-        for (const QStringList &p : std::as_const(paths)) {
+        const QList<QStringList> paths = switchesOf(m_document, args);
+        for (const QStringList &p : paths) {
             if (p != path) {
                 out << QVariant(p);
             }
@@ -1255,27 +1210,9 @@ private:
         if (!followsMenu()) {
             return;
         }
-        SourceMenu menu = dbusMenuSource(node, m_watched->service, m_watched->path);
-        if (menu.items.empty()) {
-            return;
-        }
-        QJsonObject root = openRoot();
-        const QJsonArray slices = root.value(u"items"_s).toArray();
-        const bool more = std::any_of(slices.begin(), slices.end(), [](const QJsonValue &v) {
-            return isMore(v.toObject());
+        const auto changes = followMenu(m_document, dbusMenuSource(node, m_watched->service, m_watched->path), m_watched->opened, [this](const SourceMenu &menu) {
+            return openingFor(menu, m_watched->options, m_list, false).document;
         });
-        menu = asOpened(std::move(menu), m_watched->opened, root.value(u"id"_s).toString() == u"context"_s && !more);
-        const Opening now = openingFor(menu, m_watched->options, m_list, false);
-        const QJsonObject nowRoot = QJsonDocument::fromJson(now.document.toUtf8()).object().value(u"menu"_s).toObject();
-        const auto changes = ticktock::contextpies::lateChanges(root, nowRoot);
-        if (changes.isEmpty()) {
-            return;
-        }
-        if (root == nowRoot) {
-            m_document = now.document; // as it would have opened
-        } else {
-            setOpenRoot(root);
-        }
         QList<QStringList> paths;
         for (const auto &change : changes) {
             const bool placed = placeItem(change.path, change.item);
@@ -1288,29 +1225,13 @@ private:
     /// already, and what the app says next is compared with that.
     void flipped(const QVariantMap &args, bool checked)
     {
-        QJsonObject root = openRoot();
-        QList<QStringList> paths;
-        flipsOf(QJsonObject::fromVariantMap(args), root, {}, paths);
-        for (const QStringList &path : std::as_const(paths)) {
-            setCheckedAt(root, path, checked);
-        }
-        setOpenRoot(root);
+        const QList<QStringList> paths = setSwitches(m_document, args, checked);
         m_watched->watch->chosen();
         QTimer::singleShot(0, this, [this, paths, document = m_document] {
             if (followsMenu() && m_document == document) {
                 placeAround(paths);
             }
         });
-    }
-    QJsonObject openRoot() const
-    {
-        return QJsonDocument::fromJson(m_document.toUtf8()).object().value(u"menu"_s).toObject();
-    }
-    void setOpenRoot(const QJsonObject &root)
-    {
-        QJsonObject document = QJsonDocument::fromJson(m_document.toUtf8()).object();
-        document[u"menu"_s] = root;
-        m_document = QString::fromUtf8(QJsonDocument(document).toJson(QJsonDocument::Compact));
     }
     bool placeItem(const QStringList &path, const QJsonObject &item)
     {
@@ -1319,20 +1240,11 @@ private:
                                   Q_ARG(QString, QString::fromUtf8(QJsonDocument(item).toJson(QJsonDocument::Compact))));
         return placed;
     }
-    /// The submenus that hold `paths`, whole: the engine keeps one that is
-    /// open as it is until it is left, and may have an older one waiting.
     void placeAround(const QList<QStringList> &paths)
     {
-        const QJsonObject root = openRoot();
-        QSet<QStringList> done;
-        for (QStringList path : paths) {
-            while (path.size() > 1) {
-                path.removeLast();
-                if (!done.contains(path)) {
-                    done << path;
-                    placeItem(path, itemAt(root, path));
-                }
-            }
+        const auto submenus = around(m_document, paths);
+        for (const auto &submenu : submenus) {
+            placeItem(submenu.path, submenu.item);
         }
     }
 
