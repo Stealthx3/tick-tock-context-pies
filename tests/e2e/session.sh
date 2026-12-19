@@ -186,10 +186,14 @@ tray)
         >>"$XDG_STATE_HOME/tick-tock/context-pie-slots"
     start_tray namedquit
     check named-quit-opens "true" "$(ask ShowTrayMenu "string:$tray" string:/StatusNotifierItem "int32:$X" int32:250)"
-    check named-quit-at-the-bottom "action:open@0|action:quit-sample-player@120|action:exit-nodes@240" "$(prop SliceAngles)"
+    # "Clear history" erases: beside Quit, and pulled too.
+    check named-quit-at-the-bottom "action:open@0|action:clear-history@90|action:quit-sample-player@180|action:exit-nodes@270" "$(prop SliceAngles)"
     checkmatch named-quit-is-pulled '*"id":"action:quit-sample-player"*"icon":"tt-quit"*"control":{"type":"pull"}*' "$(prop MenuDocument)"
-    check only-quit-is-pulled 1 "$(prop MenuDocument | grep -o '"type":"pull"' | wc -l)"
+    checkmatch clear-is-pulled '*"id":"action:clear-history"*"control":{"type":"pull"}*' "$(prop MenuDocument)"
+    check only-these-are-pulled 2 "$(prop MenuDocument | grep -o '"type":"pull"' | wc -l)"
     ask Snapshot "string:$h/tray-named-quit.png" >/dev/null
+    click "Clear history"
+    check click-does-not-clear "" "$(grep -x clear "$h/tray.log")"
     click "Quit Sample Player"
     check click-does-not-quit "" "$(grep -x quit "$h/tray.log")"
     check click-leaves-the-pie "boolean true" "$(prop PieOpen)"
