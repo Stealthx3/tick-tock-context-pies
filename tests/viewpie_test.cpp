@@ -103,7 +103,8 @@ int main()
         const Slice pie = folderViewPie(trash);
         bool pulled = false;
         for (const auto &s : pie.items[7].items) {
-            pulled = pulled || (s.label == "Delete permanently" && s.control == "pull");
+            // In a reel it opens a pie of its own, to be pulled there.
+            pulled = pulled || (s.label == "Delete permanently" && s.control.empty() && s.items.size() == 1 && s.items[0].control == "pull");
         }
         CHECK(pulled && engineAccepts(toMenuDocument(pie)));
     }

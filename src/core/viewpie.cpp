@@ -3,6 +3,7 @@
 
 #include "viewpie.h"
 #include "categoryparts.h"
+#include "commonfirst.h"
 #include "filepie.h"
 
 #include <algorithm>
@@ -138,6 +139,9 @@ Slice folderViewPie(const SourceMenu &menu)
         s.label = places[p].label;
         s.icon = places[p].icon;
         if (p == More) {
+            if (every.size() > 8) { // a reel, where nothing can be pulled
+                std::transform(every.begin(), every.end(), every.begin(), forReel);
+            }
             s.items = std::move(every);
         } else if (!in[p].empty()) {
             Slice first = std::move(in[p].front());

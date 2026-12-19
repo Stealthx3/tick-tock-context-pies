@@ -101,6 +101,7 @@
 #include <QMimeData>
 
 #include <QLineF>
+#include <QSet>
 
 #include <functional>
 #include <map>
@@ -125,6 +126,90 @@ std::vector<std::string> layoutEntries(const char *id)
         out.push_back(e.trimmed().toStdString());
     }
     return out;
+}
+
+/// What an entry does, to know it again in another place of the same menu: its
+/// action, or its id where it has none (a dimmed one).
+QByteArray deedOf(const QJsonObject &item)
+{
+    const QJsonObject action = item.value(u"action"_s).toObject();
+    return action.isEmpty() ? item.value(u"id"_s).toString().toUtf8() : QJsonDocument(action).toJson(QJsonDocument::Compact);
+}
+
+/// The More of a long menu, or of a built-in pie: it holds what its level has too.
+bool isMore(const QJsonObject &item)
+{
+    const QString id = item.value(u"id"_s).toString();
+    return id == QLatin1String(moreId) || id == u"more"_s;
+}
+
+void deedsOf(const QJsonObject &menu, QSet<QByteArray> &out)
+{
+    const QJsonArray items = menu.value(u"items"_s).toArray();
+    for (const QJsonValue &v : items) {
+        const QJsonObject item = v.toObject();
+        if (!isMore(item)) {
+            if (item.contains(u"items"_s)) {
+                deedsOf(item, out);
+            } else {
+                out << deedOf(item);
+            }
+        }
+    }
+}
+
+/// `item` without the entries whose deed is in `shown`; empty when that is all.
+QJsonObject without(QJsonObject item, const QSet<QByteArray> &shown)
+{
+    if (!item.contains(u"items"_s)) {
+        return shown.contains(deedOf(item)) ? QJsonObject() : item;
+    }
+    QJsonArray rest;
+    const QJsonArray items = item.value(u"items"_s).toArray();
+    for (const QJsonValue &v : items) {
+        if (const QJsonObject left = without(v.toObject(), shown); !left.isEmpty()) {
+            rest << left;
+        }
+    }
+    if (rest.isEmpty()) {
+        return {};
+    }
+    item[u"items"_s] = rest;
+    return item;
+}
+
+/// A menu without what More repeats (rule 2.21: it holds the pie's own entries
+/// too, and those inside its categories), so the search lists each once.
+QJsonObject withoutRepeats(QJsonObject menu)
+{
+    QSet<QByteArray> shown;
+    deedsOf(menu, shown);
+    QJsonArray out;
+    const QJsonArray items = menu.value(u"items"_s).toArray();
+    for (const QJsonValue &v : items) {
+        QJsonObject item = v.toObject();
+        if (isMore(item)) {
+            item = without(item, shown);
+        }
+        if (!item.isEmpty()) {
+            out << (item.contains(u"items"_s) ? withoutRepeats(item) : item);
+        }
+    }
+    menu[u"items"_s] = out;
+    return menu;
+}
+
+/// The paths of the flip slices in `menu` that run the action `args`.
+void flipsOf(const QJsonObject &args, const QJsonObject &menu, const QStringList &path, QList<QStringList> &out)
+{
+    const QJsonArray items = menu.value(u"items"_s).toArray();
+    for (const QJsonValue &v : items) {
+        const QStringList at = path + QStringList{v[u"id"_s].toString()};
+        if (v[u"control"_s][u"type"_s].toString() == u"flip"_s && v[u"action"_s][u"args"_s].toObject() == args) {
+            out << at;
+        }
+        flipsOf(args, v.toObject(), at, out);
+    }
 }
 
 /// A category pie's document, its categories arranged as `id` says.
@@ -171,6 +256,10 @@ class ContextPieHost : public QObject, protected QDBusContext
     Q_PROPERTY(QString Slices READ slices)
     Q_PROPERTY(QString SliceIds READ sliceIds)
     Q_PROPERTY(QString SliceAngles READ sliceAngles) ///< Without the Back slice, as Slices and SliceIds.
+    Q_PROPERTY(QString CheckedIds READ checkedIds) ///< The newest level's switches that are on (tests).
+    Q_PROPERTY(int LevelForm READ levelForm) ///< The newest level's PieController::Form: 0 a pie, 4 the A to Z reel (tests).
+    Q_PROPERTY(QString ReelNames READ reelNames) ///< The open A to Z reel's entries, as it shows them (tests).
+    Q_PROPERTY(QString ReelMarker READ reelMarker) ///< The entry at its marker (tests).
     Q_PROPERTY(QString BackSlice READ backSlice) ///< The newest child pie's Back slice, "<label>@<degrees>" (tests).
     Q_PROPERTY(QString LastAction READ lastAction)
     Q_PROPERTY(QString MenuDocument READ menuDocument)
@@ -355,9 +444,26 @@ public:
         return nouns.value(id);
     }
     /// The open pie's menu document, for the search to list its actions.
+    /// Each action once: an entry in More that is on the pie too is left out.
     Q_INVOKABLE QString menuDocumentText() const
     {
-        return m_document;
+        QJsonObject document = QJsonDocument::fromJson(m_document.toUtf8()).object();
+        document[u"menu"_s] = withoutRepeats(document.value(u"menu"_s).toObject());
+        return QString::fromUtf8(QJsonDocument(document).toJson(QJsonDocument::Compact));
+    }
+    /// Where else the open pie has the switch at `path`: an entry of a long
+    /// menu is on the pie and in More (rule 2.21), and both show one state.
+    Q_INVOKABLE QVariantList sameSwitches(const QStringList &path, const QVariantMap &args) const
+    {
+        QList<QStringList> paths;
+        flipsOf(QJsonObject::fromVariantMap(args), QJsonDocument::fromJson(m_document.toUtf8()).object().value(u"menu"_s).toObject(), {}, paths);
+        QVariantList out;
+        for (const QStringList &p : std::as_const(paths)) {
+            if (p != path) {
+                out << QVariant(p);
+            }
+        }
+        return out;
     }
     /// The files the pie is for (the file pie from ShowFileActions), else
     /// none: the search's "Open with" group.
@@ -1910,6 +2016,36 @@ private:
                        .arg(m.value(u"enabled"_s).toBool() ? QString() : u" dim"_s);
         }
         return out.join(u'|');
+    }
+    QString checkedIds() const
+    {
+        QStringList out;
+        for (const QVariant &v : newestLevel().value(u"slices"_s).toList()) {
+            if (v.toMap().value(u"checked"_s).toBool()) {
+                out << v.toMap().value(u"id"_s).toString();
+            }
+        }
+        return out.join(u'|');
+    }
+    QObject *openReel() const
+    {
+        QObject *pie = m_window ? m_window->property("contextPie").value<QObject *>() : nullptr;
+        QObject *controls = pie ? pie->property("controls").value<QObject *>() : nullptr;
+        return controls ? controls->property("reel").value<QObject *>() : nullptr;
+    }
+    QString reelNames() const
+    {
+        const QObject *reel = openReel();
+        return reel ? reel->property("sortedLabels").toStringList().join(u'|') : QString();
+    }
+    QString reelMarker() const
+    {
+        const QObject *reel = openReel();
+        return reel ? reel->property("markerLabel").toString() : QString();
+    }
+    int levelForm() const
+    {
+        return newestLevel().value(u"form"_s, -1).toInt();
     }
     bool pieHollow() const
     {
