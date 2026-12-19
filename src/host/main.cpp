@@ -945,6 +945,10 @@ private:
         t.canTrash = std::all_of(list.begin(), list.end(), [](const QUrl &u) {
             return u.isLocalFile();
         });
+        // Delete, for good: where KDE's setting asks for it (Dolphin's
+        // Settings, Context Menu, Delete), read anew as that can change.
+        const KConfig globals(u"kdeglobals"_s, KConfig::NoGlobals);
+        t.showDelete = KConfigGroup(&globals, u"KDE"_s).readEntry("ShowDeleteCommand", false);
         const QMimeData *clip = QGuiApplication::clipboard()->mimeData();
         t.canPaste = clip && clip->hasUrls();
         t.appActions = own.items;

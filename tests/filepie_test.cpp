@@ -88,11 +88,12 @@ int main()
     CHECK(open.items[0].appId == "org.example.Kate" && open.items[1].appId.empty());
     CHECK(filePieDocument(note()).find("\"appId\":\"org.example.Kate\"") != std::string::npos);
 
-    // Share at 45 degrees (decision 33): one slice, Share…, opening a child
-    // pie of what the service menus offer (here Bluetooth); no placeholder.
+    // Share at 45 degrees (decision 33): what the service menus offer. Here
+    // that is Bluetooth alone, so Share is that (the maintainer, 2026-12-18),
+    // in its place, with its id and glyph.
     const Slice &share = pie.items[1];
-    CHECK(share.items.size() == 1 && share.items[0].id == "share-targets" && share.items[0].actionType.empty());
-    CHECK((ids(share.items[0]) == std::vector<std::string>{"action:send-via-bluetooth"}));
+    CHECK(share.items.empty() && share.id == "share" && share.label == "Send via Bluetooth" && share.icon == "tt-share");
+    CHECK(share.enabled && share.actionType == "qmenu.trigger" && share.actionArgs.at("ref") == "Send via Bluetooth");
 
     // Organize at 90 degrees: Move to… (default) in the slot nearest 3
     // o'clock; Compress is one slice opening the app's Compress entries.
@@ -102,13 +103,14 @@ int main()
     CHECK(find(organize, "compress") && find(organize, "compress")->items.size() == 2 && !find(organize, "action:compress"));
 
     // Mark: nothing offers Favorite here, so there is none; Activities leads.
+    // Alone in Mark, they are Mark's slice: an app's submenu keeps its name.
     const Slice &mark = pie.items[3];
-    CHECK(!find(mark, "favorite") && mark.items.size() == 1 && mark.items[0].id == "action:activities");
+    CHECK(mark.id == "mark" && mark.label == "Activities" && mark.actionType.empty());
+    CHECK((ids(mark) == std::vector<std::string>{"action:link-to-default"}));
 
     // Remove at 180: Move to trash nearest the bottom; every leaf is pulled.
     const Slice &remove = pie.items[4];
-    CHECK(remove.items.size() == 3);
-    CHECK(remove.items[1].id == "trash"); // three slots: 0, 120, 240 -> 120 is nearest 180
+    CHECK(remove.items.size() == 2 && remove.items[1].id == "trash"); // and Shred; no Delete (below)
     for (const auto &s : remove.items) {
         CHECK(s.control == "pull");
     }
@@ -137,11 +139,51 @@ int main()
     CHECK(f.items[0].items[0].id == "open" && f.items[0].items[0].actionType == "file.open");
     CHECK(find(f.items[0], "open-new-window"));
     CHECK(!f.items[4].enabled); // nothing removable: the category dims, in place
-    CHECK(f.items[4].items.size() == 2);
+    CHECK(f.items[4].items.empty() && f.items[4].label == "Move to trash" && f.items[4].control == "pull");
     const Slice *paste = find(f.items[6], "paste");
     CHECK(paste && !paste->enabled);
     CHECK(!f.items[7].enabled && f.items[7].items.empty()); // More, empty: dimmed in its slot
     CHECK(engineAccepts(filePieDocument(folder)));
+
+    // A category with one thing in it is that thing (the maintainer,
+    // 2026-12-18): Properties on Info's slice, the Trash on Remove's, pulled
+    // past the rim from the first ring. Two things, and it opens again.
+    CHECK(f.items[5].id == "info" && f.items[5].label == "Properties" && f.items[5].icon == "tt-info" && f.items[5].actionType == "file.properties");
+    {
+        FileTarget plain;
+        plain.title = "a.txt";
+        plain.urls = "file:///home/user/a.txt";
+        plain.appActionType = "qmenu.trigger";
+        SourceItem share = app("Share");
+        share.children = {app("Send via Email"), app("Copy to Clipboard")};
+        SourceItem places = app("Add to Places", "add_to_places", "bookmark-new"), tags = app("Assign Tags");
+        tags.children = {app("Edit tags...")};
+        plain.appActions = {share, places, tags};
+        Slice p = filePie(plain);
+        CHECK(p.items[1].label == "Share" && p.items[1].items.size() == 2 && p.items[1].actionType.empty()); // its targets at once
+        CHECK(p.items[3].label == "Mark" && find(p.items[3], "favorite") && find(p.items[3], "favorite")->label == "Add to Places"
+              && find(p.items[3], "favorite")->items.empty());
+        CHECK(p.items[4].id == "remove" && p.items[4].label == "Move to trash" && p.items[4].control == "pull" && p.items[4].icon == "tt-delete");
+        CHECK(p.items[7].id == "more" && p.items[7].items.empty());
+        CHECK(engineAccepts(toMenuDocument(p)));
+        // Delete, for good, beside the Trash only where KDE's setting asks for
+        // it, or where there is no trash.
+        plain.showDelete = true;
+        p = filePie(plain);
+        CHECK(p.items[4].label == "Remove" && p.items[4].items.size() == 2 && p.items[4].items[1].id == "trash" && p.items[4].items[0].id == "delete");
+        plain.showDelete = false;
+        plain.canTrash = false;
+        p = filePie(plain);
+        CHECK(find(p.items[4], "delete") && find(p.items[4], "delete")->enabled && !find(p.items[4], "trash")->enabled);
+        // Compress alone in Dolphin's Organize brings its own name and glyph.
+        plain.appOnly = true;
+        SourceItem compress = app("Compress", {}, "archive-insert");
+        compress.children = {app("Compress to zip", {}, "archive-insert"), app("Compress to\xe2\x80\xa6", {}, "archive-insert")};
+        plain.appActions = {app("Copy", "edit_copy", "edit-copy"), compress};
+        p = filePie(plain);
+        CHECK(p.items[2].id == "organize" && p.items[2].label == "Compress" && p.items[2].icon == "tt-archive" && p.items[2].items.size() == 2);
+        CHECK(p.items[6].label == "Copy" && p.items[6].items.empty() && p.items[6].enabled);
+    }
 
     // Dolphin's own item menu on an image, as the Qt bridge exports it: the
     // file pie opens in its place, filled with Dolphin's actions.
@@ -179,10 +221,10 @@ int main()
         const auto dt = fileItemMenu(dialog);
         CHECK(dt && dt->appOnly && dt->title == "a.txt");
         const Slice dp = filePie(*dt);
-        CHECK(dp.items[4].enabled && dp.items[4].items[0].id == "trash" && dp.items[4].items[0].control == "pull");
+        CHECK(dp.items[4].enabled && dp.items[4].id == "remove" && dp.items[4].label == "Move to Trash" && dp.items[4].control == "pull");
         CHECK(engineAccepts(filePieDocument(*dt)));
         // All it offers is to ask for an app, and it says so.
-        CHECK(dp.items[0].items[0].label == "Open With\xe2\x80\xa6");
+        CHECK(dp.items[0].id == "open" && dp.items[0].label == "Open With\xe2\x80\xa6" && dp.items[0].items.empty());
         // Open With alone (no Rename, Trash or Delete) is not a file menu.
         SourceMenu openOnly;
         openOnly.items = {app("Open With\xe2\x80\xa6", "openwith")};
@@ -222,8 +264,7 @@ int main()
         now.items = {window, app("Copy", "edit_copy", "edit-copy"), app("Rename\xe2\x80\xa6", "renamefile", "edit-rename"),
                      app("Move to Trash", {}, "trash-empty")};
         const Slice np = filePie(*fileItemMenu(now));
-        CHECK(np.items[4].items.size() == 1 && np.items[4].items[0].id == "trash" && np.items[4].items[0].icon == "tt-delete");
-        CHECK(np.items[4].items[0].control == "pull");
+        CHECK(np.items[4].label == "Move to Trash" && np.items[4].items.empty() && np.items[4].icon == "tt-delete" && np.items[4].control == "pull");
         CHECK(np.items[7].id == "more" && np.items[7].items.empty() && !np.items[7].enabled);
     }
     {
@@ -254,8 +295,8 @@ int main()
     CHECK(org.items.size() == 3 && org.items[1].id == "action:set-as-wallpaper" && org.items[1].items.size() == 3);
     CHECK(find(org, "move-to") && find(org, "copy-to") && find(org, "move-to")->actionType.empty()); // KIO's submenus
     // Remove: Dolphin's Move to Trash, pulled; no Delete of ours.
-    CHECK(d.items[4].items.size() == 1 && d.items[4].items[0].id == "trash" && d.items[4].items[0].control == "pull");
-    CHECK(d.items[5].items.size() == 1 && d.items[5].items[0].id == "properties");
+    CHECK(d.items[4].items.empty() && d.items[4].label == "Move to Trash" && d.items[4].control == "pull");
+    CHECK(d.items[5].items.empty() && d.items[5].label == "Properties");
     // Edit: Copy in the slot nearest 9 o'clock (288 of five); Copy Location joins.
     const Slice &ed = d.items[6];
     CHECK(ed.items.size() == 5 && ed.items[4].id == "copy" && find(ed, "action:copy-location") && find(ed, "rename") && find(ed, "duplicate"));
@@ -295,18 +336,17 @@ int main()
         const auto ot = fileItemMenu(offered);
         CHECK(ot);
         const Slice o = filePie(*ot);
-        // Share: Share… alone, its child pie the targets of Purpose's submenu
-        // (not nested again) and KDE Connect's.
-        CHECK(o.items[1].enabled && o.items[1].items.size() == 1 && o.items[1].items[0].id == "share-targets");
-        const Slice &targets = o.items[1].items[0];
+        // Share opens the targets of Purpose's submenu (not nested again) and
+        // KDE Connect's.
+        CHECK(o.items[1].enabled && o.items[1].id == "share" && o.items[1].label == "Share");
+        const Slice &targets = o.items[1];
         CHECK(targets.items.size() == 3 && find(targets, "action:send-to-phone") && find(targets, "action:email") && find(targets, "action:imgur"));
         // Compress gathers Ark's Compress entries; Extract stays its own.
         const Slice *c = find(o.items[2], "compress");
         CHECK(c && c->items.size() == 2 && c->items[0].actionArgs.at("ref") == "Here (as ZIP)");
         CHECK(find(o.items[2], "action:extract"));
-        // Favorite is Mark's default, with Add to Places its own default.
-        CHECK(o.items[3].items.size() == 1 && o.items[3].items[0].id == "favorite");
-        CHECK(o.items[3].items[0].items.size() == 1 && o.items[3].items[0].items[0].actionArgs.at("ref") == "Add to Places");
+        // Mark's one thing here: Add to Places.
+        CHECK(o.items[3].id == "mark" && o.items[3].items.empty() && o.items[3].actionArgs.at("ref") == "Add to Places");
         CHECK(engineAccepts(filePieDocument(*ot)));
     }
 
@@ -352,7 +392,7 @@ int main()
         const auto bt = fileItemMenu(browse);
         CHECK(bt);
         const Slice bp = filePie(*bt);
-        CHECK(find(bp.items[6], "rename") && find(bp.items[4], "trash") && find(bp.items[5], "properties"));
+        CHECK(find(bp.items[6], "rename") && bp.items[4].control == "pull" && bp.items[4].items.empty() && bp.items[5].label == "Properties");
         // An image viewer (most of its MIME types are images) makes it the image variant.
         CHECK(imageViewerApp({"image/png", "image/jpeg", "image/gif", "video/mp4"}));
         CHECK(!imageViewerApp({"text/plain", "image/png", "application/pdf"}));

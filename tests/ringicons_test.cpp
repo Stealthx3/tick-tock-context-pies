@@ -138,11 +138,11 @@ int main()
         CHECK(category(pie, "organize").icon == "tt-picture");
         CHECK(category(pie, "edit").icon == "tt-copy");
         CHECK(category(pie, "more").icon == "tt-more");
-        // No glyph in the artbook: Copy To and Properties keep Dolphin's. Cut
-        // has one since edition 5.17 (p. 18).
+        // No glyph in the artbook: Copy To keeps Dolphin's. Cut has one since
+        // edition 5.17 (p. 18). Properties, alone in Info, wears Info's.
         CHECK(iconOf(pie, "Copy To").empty());
         CHECK(iconOf(pie, "Cut") == "tt-cut");
-        CHECK(iconOf(pie, "Properties") == "document-properties");
+        CHECK(iconOf(pie, "Properties") == "tt-info");
     }
 
     // Purpose's upload plugins carry the Paste icon: in the share pie nothing
