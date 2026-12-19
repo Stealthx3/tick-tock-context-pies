@@ -11,6 +11,7 @@ add_library(tick_tock_contextpies_core STATIC
     windowpie.cpp windowpie.h
     categoryparts.cpp categoryparts.h
     filepie.cpp filepie.h
+    viewpie.cpp viewpie.h
     textpie.cpp textpie.h
     linkpie.cpp linkpie.h
     appiconpie.cpp appiconpie.h

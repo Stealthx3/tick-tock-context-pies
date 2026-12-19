@@ -1,0 +1,59 @@
+{
+  "format": "org.ticktock.pie-descriptor",
+  "version": 1,
+  "id": "folder-view",
+  "name": "Folder background",
+  "maxSlices": 8,
+  "items": [
+    {
+      "id": "new",
+      "label": "New",
+      "icon": "tt-new"
+    },
+    {
+      "id": "open",
+      "label": "Open",
+      "icon": "tt-open"
+    },
+    {
+      "id": "paste",
+      "label": "Paste",
+      "icon": "tt-paste"
+    },
+    {
+      "id": "mark",
+      "label": "Mark",
+      "icon": "tt-favorite"
+    },
+    {
+      "id": "sort",
+      "label": "Sort by",
+      "icon": "view-sort"
+    },
+    {
+      "id": "info",
+      "label": "Properties",
+      "icon": "tt-info"
+    },
+    {
+      "id": "view",
+      "label": "View",
+      "icon": "view-list-icons"
+    },
+    {
+      "id": "more",
+      "label": "More",
+      "icon": "tt-more"
+    }
+  ],
+  "layout": [
+    "item:new",
+    "item:open",
+    "item:paste",
+    "item:mark",
+    "item:sort",
+    "item:info",
+    "item:view",
+    "item:more"
+  ]
+}

@@ -26,6 +26,7 @@
 #include <classiclist.h>
 #include <slotmemory.h>
 #include <filepie.h>
+#include <viewpie.h>
 #include <appiconpie.h>
 #include <gamepie.h>
 #include <imagepie.h>
@@ -127,39 +128,72 @@ std::vector<std::string> layoutEntries(const char *id)
     return out;
 }
 
-/// A menu without what More repeats (rule 2.21: it holds the pie's own entries
-/// too), so the search lists each action once.
-QJsonObject withoutRepeats(QJsonObject menu)
+/// What an entry does, to know it again in another place of the same menu: its
+/// action, or its id where it has none (a dimmed one).
+QByteArray deedOf(const QJsonObject &item)
 {
-    QJsonArray items = menu.value(u"items"_s).toArray();
-    QSet<QString> shown;
-    for (const QJsonValue &v : std::as_const(items)) {
-        const QString id = v[u"id"_s].toString();
-        shown << id;
-        if (id.startsWith(u"section:"_s)) {
-            const QJsonArray members = v[u"items"_s].toArray();
-            for (const QJsonValue &m : members) {
-                shown << m[u"id"_s].toString();
+    const QJsonObject action = item.value(u"action"_s).toObject();
+    return action.isEmpty() ? item.value(u"id"_s).toString().toUtf8() : QJsonDocument(action).toJson(QJsonDocument::Compact);
+}
+
+/// The More of a long menu, or of a built-in pie: it holds what its level has too.
+bool isMore(const QJsonObject &item)
+{
+    const QString id = item.value(u"id"_s).toString();
+    return id == QLatin1String(moreId) || id == u"more"_s;
+}
+
+void deedsOf(const QJsonObject &menu, QSet<QByteArray> &out)
+{
+    const QJsonArray items = menu.value(u"items"_s).toArray();
+    for (const QJsonValue &v : items) {
+        const QJsonObject item = v.toObject();
+        if (!isMore(item)) {
+            if (item.contains(u"items"_s)) {
+                deedsOf(item, out);
+            } else {
+                out << deedOf(item);
             }
         }
     }
-    QJsonArray out;
-    for (const QJsonValue &v : std::as_const(items)) {
-        QJsonObject item = v.toObject();
-        if (item.value(u"id"_s).toString() == QLatin1String(moreId)) {
-            QJsonArray rest;
-            const QJsonArray all = item.value(u"items"_s).toArray();
-            for (const QJsonValue &m : all) {
-                if (!shown.contains(m[u"id"_s].toString())) {
-                    rest << m;
-                }
-            }
-            if (rest.isEmpty()) {
-                continue;
-            }
-            item[u"items"_s] = rest;
+}
+
+/// `item` without the entries whose deed is in `shown`; empty when that is all.
+QJsonObject without(QJsonObject item, const QSet<QByteArray> &shown)
+{
+    if (!item.contains(u"items"_s)) {
+        return shown.contains(deedOf(item)) ? QJsonObject() : item;
+    }
+    QJsonArray rest;
+    const QJsonArray items = item.value(u"items"_s).toArray();
+    for (const QJsonValue &v : items) {
+        if (const QJsonObject left = without(v.toObject(), shown); !left.isEmpty()) {
+            rest << left;
         }
-        out << (item.contains(u"items"_s) ? withoutRepeats(item) : item);
+    }
+    if (rest.isEmpty()) {
+        return {};
+    }
+    item[u"items"_s] = rest;
+    return item;
+}
+
+/// A menu without what More repeats (rule 2.21: it holds the pie's own entries
+/// too, and those inside its categories), so the search lists each once.
+QJsonObject withoutRepeats(QJsonObject menu)
+{
+    QSet<QByteArray> shown;
+    deedsOf(menu, shown);
+    QJsonArray out;
+    const QJsonArray items = menu.value(u"items"_s).toArray();
+    for (const QJsonValue &v : items) {
+        QJsonObject item = v.toObject();
+        if (isMore(item)) {
+            item = without(item, shown);
+        }
+        if (!item.isEmpty()) {
+            out << (item.contains(u"items"_s) ? withoutRepeats(item) : item);
+        }
     }
     menu[u"items"_s] = out;
     return menu;
@@ -1761,6 +1795,12 @@ private:
                 ring = m_content;
             }
             return openDocument(arrangedDocument(filePie(*files), zoomKeyFor(*files)), x, y, QLatin1String(zoomKeyFor(*files)), ring);
+        }
+        // Dolphin's menu on empty space: eight fixed places (the maintainer,
+        // 2026-12-18). The size is the folder pie's: it is about a folder.
+        if (isFolderViewMenu(menu)) {
+            qInfo("tick-tock-context-pies: a folder's empty space: the folder view pie");
+            return openDocument(arrangedDocument(folderViewPie(menu), "folder-view"), x, y, QLatin1String(zoomkeys::Folder));
         }
         // A game library's tile menu (ShowMenu's target kind "game") opens as
         // the game-tile pie (atlas p. 71, approved 2026-12-02), a hollow ring
