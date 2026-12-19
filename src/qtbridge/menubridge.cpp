@@ -27,6 +27,7 @@
 #include <QMouseEvent>
 #include <QInputMethodQueryEvent>
 #include <QKeyEvent>
+#include <QKeySequence>
 #include <QLoggingCategory>
 #include <QMenu>
 #include <QMenuBar>
@@ -438,6 +439,7 @@ bool classicListAsked()
 void registerTypes()
 {
     qDBusRegisterMetaType<LayoutItem>();
+    qDBusRegisterMetaType<QList<QStringList>>(); // aas: an item's shortcut
     qDBusRegisterMetaType<ItemProperties>();
     qDBusRegisterMetaType<QList<ItemProperties>>();
 }
@@ -488,6 +490,20 @@ QVariantMap MenuExport::propertiesOf(QAction *a) const
     // or no icon), as its desktop file id: its slice shows that app's icon.
     if (const QString app = contextpies::desktopIdOf(contextpies::appOfAction(a)); !app.isEmpty()) {
         p[u"x-ticktock-app"_s] = app;
+    }
+    // Its shortcut, as DBusMenu has it: the pie shows it in the hub, the list
+    // on the right, and it works while they are open (rules 1.11, 2.34, 2.42).
+    if (const QKeySequence keys = a->shortcut(); !keys.isEmpty() && keys.count() == 1) {
+        const QKeyCombination c = keys[0];
+        QStringList combination;
+        for (const auto &[modifier, name] : {std::pair{Qt::ControlModifier, u"Control"_s}, {Qt::AltModifier, u"Alt"_s}, {Qt::ShiftModifier, u"Shift"_s},
+                                             {Qt::MetaModifier, u"Super"_s}}) {
+            if (c.keyboardModifiers() & modifier) {
+                combination << name;
+            }
+        }
+        combination << QKeySequence(c.key()).toString(QKeySequence::PortableText);
+        p[u"shortcut"_s] = QVariant::fromValue(QList<QStringList>{combination});
     }
     if (!a->isEnabled()) {
         p[u"enabled"_s] = false;

@@ -64,6 +64,7 @@ Slice appSlice(const SourceItem &item, const std::string &key, const std::string
     s.label = item.label.empty() ? key : item.label;
     s.icon = artbookIcon(item); // the artbook's glyph for a verb it draws
     s.appId = item.app;
+    s.shortcut = item.shortcut;
     s.enabled = item.enabled && item.visible;
     if (!item.children.empty()) {
         std::vector<std::pair<std::string, std::string>> names;

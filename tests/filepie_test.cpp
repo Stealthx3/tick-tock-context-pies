@@ -88,6 +88,10 @@ int main()
     CHECK(open.items[0].appId == "org.example.Kate" && open.items[1].appId.empty());
     CHECK(filePieDocument(note()).find("\"appId\":\"org.example.Kate\"") != std::string::npos);
 
+    // The built-ins have KDE's shortcuts, an app's entries their own (2.34).
+    CHECK(find(pie.items[6], "copy")->shortcut == "Ctrl+C" && find(pie.items[6], "rename")->shortcut == "F2");
+    CHECK(pie.items[1].shortcut.empty());
+
     // Share at 45 degrees (decision 33): what the service menus offer. Here
     // that is Bluetooth alone, so Share is that (the maintainer, 2026-12-18),
     // in its place, with its id and glyph.
