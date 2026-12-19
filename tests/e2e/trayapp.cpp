@@ -77,6 +77,13 @@
 // tray item, ticktock-long-tray, with eleven. Logs "ready", "chose <name>"
 // and "<name> on|off" for its check items.
 //
+// contextpies-test-trayapp <log file> live: a tray app, "Sample Sync", that
+// changes its menu while it is open: Open, Sync now, Notifications (a check
+// item), Settings, Clear history and "Quit Sample Sync". It does so when
+// asked over D-Bus: org.ticktock.TestTray /Test Do(s what), see LiveTray.
+// Logs "ready", what is chosen ("open", "sync", "notifications on|off",
+// "settings", "clear", "quit") and, when "fast" ends, "changed <times>".
+//
 // contextpies-test-trayapp <log file> namedquit: a tray app, "Sample Player",
 // whose own menu starts with "Quit Sample Player" with no icon, then Open, Exit
 // Nodes and Clear history (rule 2.29). Logs "ready", "quit", "open", "nodes"
@@ -92,6 +99,7 @@
 
 #include <QApplication>
 #include <functional>
+#include <memory>
 #include <QContextMenuEvent>
 #include <QCursor>
 #include <QIcon>
@@ -755,6 +763,76 @@ private:
     QString m_log;
 };
 
+/// The menu of "live", changed as asked:
+///   label   Sync now says "Sync 3 files"
+///   state   Notifications is on, Settings is off (disabled)
+///   swap    Settings goes, "Pair a device" comes
+///   rename  Quit and Clear history say something else
+///   fast    Sync now counts up, a hundred times a second
+///   still   and stops
+class LiveTray : public QObject
+{
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.ticktock.TestTray")
+
+public:
+    LiveTray(QMenu *menu, std::function<void(const QByteArray &)> log)
+        : m_menu(menu)
+        , m_log(std::move(log))
+    {
+        const auto add = [this](const QString &label, const QByteArray &line) {
+            QAction *a = m_menu->addAction(label);
+            connect(a, &QAction::triggered, this, [this, line] {
+                m_log(line);
+            });
+            return a;
+        };
+        add(QStringLiteral("Open"), "open");
+        m_sync = add(QStringLiteral("Sync now"), "sync");
+        m_notifications = m_menu->addAction(QStringLiteral("Notifications"));
+        m_notifications->setCheckable(true);
+        connect(m_notifications, &QAction::toggled, this, [this](bool on) {
+            m_log(on ? "notifications on" : "notifications off");
+        });
+        m_settings = add(QStringLiteral("Settings"), "settings");
+        m_clear = add(QStringLiteral("Clear history"), "clear");
+        m_quit = add(QStringLiteral("Quit Sample Sync"), "quit");
+        m_fast.setInterval(10);
+        connect(&m_fast, &QTimer::timeout, this, [this] {
+            m_sync->setText(QStringLiteral("Sync %1").arg(++m_count));
+        });
+    }
+
+public Q_SLOTS:
+    void Do(const QString &what)
+    {
+        if (what == QLatin1String("label")) {
+            m_sync->setText(QStringLiteral("Sync 3 files"));
+        } else if (what == QLatin1String("state")) {
+            m_notifications->setChecked(true);
+            m_settings->setEnabled(false);
+        } else if (what == QLatin1String("swap")) {
+            m_menu->removeAction(m_settings);
+            m_menu->insertAction(m_clear, new QAction(QStringLiteral("Pair a device"), m_menu));
+        } else if (what == QLatin1String("rename")) {
+            m_clear->setText(QStringLiteral("History, 12 entries"));
+            m_quit->setText(QStringLiteral("Finishing 2 uploads"));
+        } else if (what == QLatin1String("fast")) {
+            m_fast.start();
+        } else if (what == QLatin1String("still")) {
+            m_fast.stop();
+            m_log("changed " + QByteArray::number(m_count));
+        }
+    }
+
+private:
+    QMenu *m_menu;
+    std::function<void(const QByteArray &)> m_log;
+    QAction *m_sync, *m_notifications, *m_settings, *m_clear, *m_quit;
+    QTimer m_fast;
+    int m_count = 0;
+};
+
 int main(int argc, char **argv)
 {
     QApplication app(argc, argv);
@@ -1116,6 +1194,7 @@ Rectangle {
         return app.exec();
     }
     const bool second = qstrcmp(argv[2], "second") == 0;
+    const bool live = qstrcmp(argv[2], "live") == 0;
     const bool namedQuit = qstrcmp(argv[2], "namedquit") == 0;
     const auto log = [logPath](const QByteArray &line) {
         QFile f(logPath);
@@ -1123,8 +1202,10 @@ Rectangle {
             f.write(line + '\n');
         }
     };
-    KStatusNotifierItem item(namedQuit ? QStringLiteral("ticktock-test-tray-quit") : QStringLiteral("ticktock-test-tray"));
-    item.setTitle(namedQuit ? QStringLiteral("Sample Player") : QStringLiteral("Test tray"));
+    KStatusNotifierItem item(live ? QStringLiteral("ticktock-test-tray-live")
+                                  : namedQuit ? QStringLiteral("ticktock-test-tray-quit")
+                                              : QStringLiteral("ticktock-test-tray"));
+    item.setTitle(live ? QStringLiteral("Sample Sync") : namedQuit ? QStringLiteral("Sample Player") : QStringLiteral("Test tray"));
     item.setIconByName(QStringLiteral("dialog-information"));
     item.setCategory(KStatusNotifierItem::ApplicationStatus);
     item.setStatus(KStatusNotifierItem::Active);
@@ -1140,7 +1221,13 @@ Rectangle {
             log("settings");
         });
     };
-    if (namedQuit) {
+    std::unique_ptr<LiveTray> liveTray;
+    if (live) {
+        item.setStandardActionsEnabled(false); // its own Quit, which only logs
+        liveTray = std::make_unique<LiveTray>(menu, log);
+        QDBusConnection::sessionBus().registerObject(QStringLiteral("/Test"), liveTray.get(), QDBusConnection::ExportAllSlots);
+        QDBusConnection::sessionBus().registerService(QStringLiteral("org.ticktock.TestTray"));
+    } else if (namedQuit) {
         item.setStandardActionsEnabled(false); // its own Quit only
         QObject::connect(menu->addAction(QStringLiteral("Quit Sample Player")), &QAction::triggered, [&] {
             log("quit");

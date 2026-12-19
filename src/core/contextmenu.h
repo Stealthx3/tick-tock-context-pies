@@ -17,6 +17,7 @@
 #pragma once
 
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -85,6 +86,15 @@ struct SourceItem {
     /// The source says it is a submenu, also when its items never came
     /// (`children` is empty then).
     bool submenu = false;
+    /// What the item said when its pie opened, where the app has changed that
+    /// since (the host's asOpened(), latecontent.h). It keeps the id it had,
+    /// and one that was pulled past the rim then is pulled still.
+    struct Before {
+        std::string label;
+        std::string icon;
+        bool operator==(const Before &) const = default;
+    };
+    std::optional<Before> before;
 };
 
 /// KDE's hamburger menu in a context menu (KHamburgerMenu: "Menu", icon

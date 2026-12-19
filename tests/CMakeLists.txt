@@ -113,7 +113,7 @@ if(TICKTOCK_BUILD_HOST AND KWIN_WAYLAND_EXECUTABLE AND TARGET KF6::StatusNotifie
         target_link_libraries(contextpies-test-trayapp PRIVATE Qt6::QuickWidgets)
         target_compile_definitions(contextpies-test-trayapp PRIVATE TICKTOCK_TEST_HAVE_QUICKWIDGETS=1)
     endif()
-    set(_cases tray menu files ungroup app screens realapps)
+    set(_cases tray traylive menu files ungroup app screens realapps)
     if(TARGET PW::LibTaskManager)
         list(APPEND _cases menubar) # the host reads app menus through LibTaskManager
     endif()
