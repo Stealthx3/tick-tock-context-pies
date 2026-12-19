@@ -7,7 +7,7 @@
 # per Qt version, as plasma-integration is.
 qt_add_plugin(ticktock-platformtheme SHARED CLASS_NAME TickTockThemePlugin
     plugin.cpp menubridge.cpp menubridge.h platformmenu.cpp platformmenu.h contextservice.cpp contextservice.h
-    viewselection.cpp viewselection.h)
+    viewselection.cpp viewselection.h heldstroke.cpp heldstroke.h)
 set_target_properties(ticktock-platformtheme PROPERTIES
     OUTPUT_NAME ticktock
     LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/platformthemes")
