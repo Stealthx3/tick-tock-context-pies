@@ -1803,8 +1803,15 @@ app)
     ask Dismiss >/dev/null; sleep 0.5
     check launcher-opens true "$(ask ShowLauncherActions string:tt-app.desktop "int32:$X" "int32:$Y")"
     click More
-    checkmatch more-holds-widget-actions "Add to Table|*|Widget actions" "$(prop ReelNames)"
-    pick "Widget actions" widget-actions
+    # A pie up to eight entries, a reel above: how many the app has depends on
+    # what is installed (a menu editor, a package manager).
+    if [ -n "$(prop ReelNames)" ]; then
+        checkmatch more-holds-widget-actions "*Add to Table|*Widget actions*" "$(prop ReelNames)"
+        pick "Widget actions" widget-actions
+    else
+        checkmatch more-holds-widget-actions "*Add to Table|*Widget actions*" "$(prop Slices | tr '|' '\n' | LC_ALL=C sort | tr '\n' '|')"
+        click "Widget actions"
+    fi
     waitfor "$h/table.log" "widgetpie tt-app.desktop"
     check widget-pie-asked "widgetpie tt-app.desktop" "$(grep widgetpie "$h/table.log")"
     # Esc at the top of an app pie: back to the home pie's search it may have
