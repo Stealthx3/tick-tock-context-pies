@@ -29,6 +29,7 @@
 #include <QHash>
 #include <QList>
 #include <QObject>
+#include <QPoint>
 #include <QPointer>
 #include <QWindow>
 #include <QRect>
@@ -171,6 +172,8 @@ private:
     /// The widget a keyboard context menu event (the Menu key, Shift+F10)
     /// went to last; cleared by a mouse one and once a menu shows.
     QPointer<QWidget> m_keyboardTarget;
+    QPointer<QWidget> m_askedOf; ///< The widget a pointer's context menu event went to, while it is handled.
+    QPoint m_askedAt; ///< Its point, in global coordinates.
 
     /// The QMenu context menu open as a pie now; null when there is none.
     QPointer<MenuExport> m_openMenu;
