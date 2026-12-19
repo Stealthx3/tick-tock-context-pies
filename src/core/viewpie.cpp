@@ -31,9 +31,9 @@ constexpr std::array<PlaceInfo, Places> places{{
     {"open", "Open", "tt-open"},
     {"paste", "Paste", "tt-paste"},
     {"mark", "Mark", "tt-favorite"},
-    {"sort", "Sort by", "view-sort"},
+    {"sort", "Sort by", "tt-sort"},
     {"info", "Info", "tt-info"},
-    {"view", "View", "view-list-icons"},
+    {"view", "View", "tt-view"},
     {"more", "More", "tt-more"},
 }};
 

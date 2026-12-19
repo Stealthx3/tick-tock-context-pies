@@ -88,9 +88,9 @@ int main()
         CHECK(pie.items[2].label == (copied ? "Paste One File" : "Paste"));
         CHECK(!copied || pie.items[2].actionArgs.at("ref") == "Paste One File");
         CHECK(pie.items[3].label == "Mark" && pie.items[3].items.size() == 2);
-        CHECK(pie.items[4].label == "Sort By" && pie.items[4].items.size() == 2);
+        CHECK(pie.items[4].label == "Sort By" && pie.items[4].icon == "tt-sort" && pie.items[4].items.size() == 2);
         CHECK(pie.items[5].label == "Properties" && pie.items[5].actionType == "dbusmenu.event" && pie.items[5].icon == "tt-info");
-        CHECK(pie.items[6].label == "Change View Mode" && pie.items[6].items.size() == 3 && pie.items[6].items[0].checked);
+        CHECK(pie.items[6].label == "Change View Mode" && pie.items[6].icon == "tt-view" && pie.items[6].items.size() == 3 && pie.items[6].items[0].checked);
         // More: everything the app shows, A to Z, those on the pie included.
         const std::vector<std::string> more = labels(pie.items[7]);
         CHECK(more.size() == (copied ? 11u : 10u) && more.front() == "Activities" && more.back() == "Start a Slideshow");

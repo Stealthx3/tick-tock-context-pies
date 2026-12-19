@@ -28,7 +28,7 @@
     {
       "id": "sort",
       "label": "Sort by",
-      "icon": "view-sort"
+      "icon": "tt-sort"
     },
     {
       "id": "info",
@@ -38,7 +38,7 @@
     {
       "id": "view",
       "label": "View",
-      "icon": "view-list-icons"
+      "icon": "tt-view"
     },
     {
       "id": "more",

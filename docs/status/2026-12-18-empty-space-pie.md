@@ -16,4 +16,4 @@ Change 3 of the file pie proposal, option B, approved by the maintainer: Dolphin
 
 ## Interface needs
 
-- tick-tock-themes: glyphs for Sort by (`view-sort`) and View (`view-list-icons`), which the icon audit draws.
+None: Sort by and View have their glyphs, `tt-sort` and `tt-view` (the maintainer's pick, "B for both"; tick-tock-themes#188, `feat/sort-view-icons` here).
