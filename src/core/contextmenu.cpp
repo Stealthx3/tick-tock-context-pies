@@ -12,6 +12,8 @@
 #include <numeric>
 #include <set>
 
+#include "categoryparts.h"
+
 namespace ticktock::contextpies
 {
 
@@ -835,12 +837,28 @@ double slotAngle(std::size_t index, std::size_t count)
     return count ? 360.0 * double(index) / double(count) : 0.0;
 }
 
+TargetName targetName(const SourceMenu &menu)
+{
+    const std::size_t count = std::max(menu.selectionCount, menu.selection.size());
+    if (count == 1 && !menu.selection.empty() && !menu.selection.front().empty()) {
+        return {menu.selection.front(), menu.title};
+    }
+    if (count > 1) {
+        return {std::to_string(count) + " items", menu.title};
+    }
+    return {menu.title, menu.description};
+}
+
 Slice translate(const SourceMenu &menu, const TranslateOptions &options)
 {
     Slice root;
     root.id = "context";
-    root.label = menu.title.empty() ? std::string("Menu") : menu.title; // PLACEHOLDER name for an untitled target
-    root.description = menu.description;
+    const TargetName target = targetName(menu);
+    root.label = target.title.empty() ? std::string("Menu") : target.title; // PLACEHOLDER name for an untitled target
+    if (root.label != menu.title) {
+        root.label = detail::hubText(root.label); // a selected text can be long, with several lines
+    }
+    root.description = target.description;
     root.items = translateLevel(menu.items, menu, options, std::string(), options.anchorFirstLevel);
     return root;
 }
