@@ -78,8 +78,9 @@
 // and "<name> on|off" for its check items.
 //
 // contextpies-test-trayapp <log file> namedquit: a tray app, "Sample Player",
-// whose own menu starts with "Quit Sample Player" with no icon, then Open and
-// Exit Nodes (rule 2.29). Logs "ready", "quit", "open" and "nodes".
+// whose own menu starts with "Quit Sample Player" with no icon, then Open, Exit
+// Nodes and Clear history (rule 2.29). Logs "ready", "quit", "open", "nodes"
+// and "clear".
 //
 // contextpies-test-trayapp <log file> first|second: a tray app made the way
 // real KDE apps make one (KStatusNotifierItem, whose menu goes out over
@@ -1136,6 +1137,9 @@ Rectangle {
         addOpen();
         QObject::connect(menu->addAction(QIcon::fromTheme(QStringLiteral("globe")), QStringLiteral("Exit Nodes")), &QAction::triggered, [&] {
             log("nodes");
+        });
+        QObject::connect(menu->addAction(QStringLiteral("Clear history")), &QAction::triggered, [&] {
+            log("clear");
         });
     } else if (second) {
         addSettings();

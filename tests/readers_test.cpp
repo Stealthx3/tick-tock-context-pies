@@ -105,6 +105,15 @@ void quitByItsWords()
     } else {
         std::printf("no qtbase translations: their words are not checked\n");
     }
+    // KDE's Delete, Clear and Reset, for a tray menu's entries that erase.
+    CHECK(m.eraseWords.remove == eraseWords().remove && m.eraseWords.reset == eraseWords().reset);
+    if (!QStandardPaths::locate(QStandardPaths::GenericDataLocation, u"locale/de/LC_MESSAGES/kwidgetsaddons6_qt.qm"_s).isEmpty()) {
+        const EraseWords de = kdeEraseWords(QLocale(u"de_DE"_s));
+        CHECK(de.remove == std::vector<std::string>{"Löschen"} && de.erase == std::vector<std::string>{"Alles löschen"}
+              && de.reset == std::vector<std::string>{"Zurücksetzen"});
+    } else {
+        std::printf("no KDE translations: their words are not checked\n");
+    }
 }
 
 void qmenu()

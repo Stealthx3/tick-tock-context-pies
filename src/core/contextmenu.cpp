@@ -3,6 +3,7 @@
 
 #include "contextmenu.h"
 #include "commonfirst.h"
+#include "eraseentry.h"
 #include "quitentry.h"
 #include "slotmemory.h"
 
@@ -182,9 +183,13 @@ std::vector<Entry> entriesOf(const std::vector<SourceItem> &items, const SourceM
         if (u.item) {
             const SourceItem &item = *u.item;
             e.role = item.role != Role::Standard ? item.role : guessRole(item);
+            bool erases = false;
             if (e.role == Role::Standard || e.role == Role::Destructive) {
                 e.quit = isQuitEntry(item, quits);
-                if (e.quit) {
+                // In a tray menu also what erases something (the maintainer,
+                // 2026-12-18).
+                erases = !e.quit && e.role == Role::Standard && o.targetKind == "tray" && isEraseEntry(item, menu.eraseWords);
+                if (e.quit || erases) {
                     e.role = Role::Destructive; // rule 2.29
                 }
             }
@@ -223,7 +228,7 @@ std::vector<Entry> entriesOf(const std::vector<SourceItem> &items, const SourceM
             }
             if (e.quit) {
                 e.slice.icon = "tt-quit";
-            } else if (e.slice.icon.empty()) {
+            } else if (e.slice.icon.empty() && !erases) { // the trash would be wrong on a Reset: its label (rule 2.33)
                 e.slice.icon = verbIcon(e.role, item);
             }
         } else if (o.appOrder) {
