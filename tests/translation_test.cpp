@@ -235,27 +235,6 @@ void slicesKeepTheirPlaces()
     CHECK(!reloaded.levels().empty()); // a refused load keeps what it had
 }
 
-void unlabelledItems()
-{
-    // Real menus carry items a pie cannot show: Dolphin's context menu has an
-    // action with no text and no name (an embedded widget). It is left out,
-    // and the menu stays readable for the engine.
-    SourceMenu m;
-    m.actionType = "test";
-    SourceItem widget; // no label, no name
-    SourceItem unnamedSub;
-    unnamedSub.children = {item("Inner")};
-    SourceItem save = item("Save"), saveLower = item("save");
-    save.toggle = saveLower.toggle = Toggle::Radio;
-    m.items = {item("Open"), widget, unnamedSub, save, saveLower};
-    const Slice root = translate(m, {});
-    CHECK(root.items.size() == 3);
-    for (const auto &s : root.items) {
-        CHECK(!s.label.empty());
-    }
-    CHECK(engineAccepts(toMenuDocument(root)));
-}
-
 /// KDE's hamburger menu, hidden while the window shows its button, is no item
 /// of a context menu, and a slot an older version gave it is free again.
 void noHiddenWindowMenu()
@@ -281,6 +260,27 @@ void noHiddenWindowMenu()
     m.items[0].visible = true;
     m.items[0].children = {item("File")};
     CHECK(translate(m, {}).items.size() == 3);
+}
+
+void unlabelledItems()
+{
+    // Real menus carry items a pie cannot show: Dolphin's context menu has an
+    // action with no text and no name (an embedded widget). It is left out,
+    // and the menu stays readable for the engine.
+    SourceMenu m;
+    m.actionType = "test";
+    SourceItem widget; // no label, no name
+    SourceItem unnamedSub;
+    unnamedSub.children = {item("Inner")};
+    SourceItem save = item("Save"), saveLower = item("save");
+    save.toggle = saveLower.toggle = Toggle::Radio;
+    m.items = {item("Open"), widget, unnamedSub, save, saveLower};
+    const Slice root = translate(m, {});
+    CHECK(root.items.size() == 3);
+    for (const auto &s : root.items) {
+        CHECK(!s.label.empty());
+    }
+    CHECK(engineAccepts(toMenuDocument(root)));
 }
 
 void menuBar()
@@ -482,8 +482,8 @@ int main()
     anchoredVerbs();
     statesAndGroups();
     slicesKeepTheirPlaces();
-    unlabelledItems();
     noHiddenWindowMenu();
+    unlabelledItems();
     menuBar();
     classicList();
     classicListSeparatorsAndRadios();
