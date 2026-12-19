@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "contextmenu.h"
+#include "commonfirst.h"
 #include "slotmemory.h"
 
 #include <algorithm>
@@ -13,9 +14,14 @@
 namespace ticktock::contextpies
 {
 
+using detail::Entry;
+
 namespace
 {
-constexpr std::size_t maxSlices = 8; // rule 2.21: more becomes a reel, laid out A to Z by the engine
+constexpr std::size_t maxSlices = 8; // rule 2.21: more gets a More slice, or is a reel, laid out A to Z by the engine
+/// Levels the engine draws as pies (its Metrics::maxPieDepth); below them the
+/// rest opens as lists (rule 2.23), which hold every entry.
+constexpr std::size_t maxPieDepth = 4;
 
 std::string lower(std::string s)
 {
@@ -52,12 +58,6 @@ struct Unit {
     std::vector<const SourceItem *> radios; ///< The options of a radio group.
     bool separatorBefore = false;
     std::string section;
-};
-
-struct Entry {
-    Slice slice;
-    Role role = Role::Standard;
-    Priority priority = Priority::Normal;
 };
 
 std::vector<Unit> unitsOf(const std::vector<SourceItem> &items)
@@ -156,9 +156,14 @@ std::vector<Entry> entriesOf(const std::vector<SourceItem> &items, const SourceM
     const std::vector<std::string> keys = actionKeys(names);
 
     std::vector<Entry> entries;
+    std::vector<const SourceItem *> sources; // of each entry; null for a radio group
     std::set<std::string> usedIds;
+    std::string section; // a named section goes on to the next separator
     for (std::size_t i = 0; i < units.size(); ++i) {
         const Unit &u = units[i];
+        if (u.separatorBefore) {
+            section = u.section;
+        }
         std::string id = (u.item ? "action:" : "choice:") + slug(keys[i]);
         // Two keys can share a slug ("Save" and "save"): keep ids unique.
         for (int n = 2; usedIds.count(id); ++n) {
@@ -231,6 +236,7 @@ std::vector<Entry> entriesOf(const std::vector<SourceItem> &items, const SourceM
                     first = false;
                 }
                 entries.push_back(std::move(option));
+                sources.push_back(u.radios[k]);
             }
             continue;
         } else {
@@ -269,8 +275,11 @@ std::vector<Entry> entriesOf(const std::vector<SourceItem> &items, const SourceM
         }
         e.slice.separatorBefore = u.separatorBefore;
         e.slice.section = u.section;
+        e.section = section;
         entries.push_back(std::move(e));
+        sources.push_back(u.item);
     }
+    detail::rankEntries(entries, sources);
     return entries;
 }
 
@@ -328,7 +337,8 @@ std::vector<Entry> withMemory(std::vector<Entry> current, const TranslateOptions
 
     if (known.size() > maxSlices) {
         // A reel is laid out A to Z (rule 2.21), so places hold without the
-        // missing items; they are left out.
+        // missing items; they are left out. A pie with More keeps its own
+        // places (commonFirst()).
         return current;
     }
     std::vector<Entry> out;
@@ -437,6 +447,88 @@ std::vector<Slice> place(std::vector<Entry> entries, const TranslateOptions &o, 
     return out;
 }
 
+/// A level's entries as slices: a ring or a fan of at most eight, a pie of
+/// the most common ones and More, or a reel (rules 2.21, 2.24).
+std::vector<Slice> layOut(std::vector<Entry> entries, const TranslateOptions &o, const std::string &path, bool anchor)
+{
+    const std::string key = levelKey(o, path);
+    // The level as it was: a ring that grows past eight keeps its places.
+    detail::Before before;
+    if (o.memory && o.memory->level(key).size() <= maxSlices) {
+        std::vector<Entry> was;
+        std::map<std::string, Entry> byId;
+        for (const RememberedSlice &r : o.memory->level(key)) {
+            Entry e;
+            e.slice.id = r.id;
+            e.slice.label = r.label;
+            e.slice.icon = r.icon;
+            e.role = Role(r.role);
+            e.priority = Priority(r.priority);
+            byId[r.id] = e;
+            was.push_back(std::move(e));
+        }
+        for (const Slice &s : place(std::move(was), o, anchor)) {
+            before.slots.push_back(byId[s.id]);
+        }
+    }
+    entries = withMemory(std::move(entries), o, path);
+    const std::vector<RememberedSlice> known = o.memory ? o.memory->level(key) : std::vector<RememberedSlice>{};
+    const std::string layoutKey = key + (o.shape == Shape::Fan ? "|fan" : "|ring");
+    const auto depth = std::size_t(std::count(path.begin(), path.end(), '/')); // slug() leaves no '/' in an id
+    const bool overfull = entries.size() > maxSlices;
+    if (o.memory ? known.size() <= maxSlices : !overfull) {
+        if (o.memory) {
+            o.memory->setLayouts(layoutKey, {}); // forgotten down to eight: an ordinary ring again
+        }
+        return place(std::move(entries), o, anchor);
+    }
+    std::vector<PlacedLayout> layouts;
+    if (o.memory) {
+        // What is forgotten (audit F-09) frees its slot here too.
+        for (PlacedLayout layout : o.memory->layouts(layoutKey)) {
+            std::erase_if(layout, [&](const PlacedSlice &p) {
+                return p.id.rfind("section:", 0) != 0 && std::none_of(known.begin(), known.end(), [&](const RememberedSlice &r) {
+                    return r.id == p.id;
+                });
+            });
+            if (!layout.empty()) {
+                layouts.push_back(std::move(layout));
+            }
+        }
+    }
+    if (depth < maxPieDepth && (!overfull || detail::isMenuOfActions(entries, path.empty()))) {
+        // In the order first seen, so an app that shuffles its menu does not
+        // change which entries are chosen.
+        std::vector<Entry> ordered = entries;
+        std::stable_sort(ordered.begin(), ordered.end(), [&](const Entry &a, const Entry &b) {
+            const auto seen = [&](const Entry &e) {
+                return std::find_if(known.begin(), known.end(), [&](const RememberedSlice &r) {
+                    return r.id == e.slice.id;
+                });
+            };
+            return seen(a) < seen(b);
+        });
+        detail::CommonFirstOptions options;
+        options.shape = o.shape;
+        options.anchor = anchor;
+        options.layOut = [&](const std::string &id, std::vector<Entry> members) {
+            return layOut(std::move(members), o, path + '/' + id, true);
+        };
+        std::vector<Slice> pie = detail::commonFirst(std::move(ordered), options, before, o.memory ? &layouts : nullptr);
+        if (o.memory) {
+            o.memory->setLayouts(layoutKey, std::move(layouts));
+        }
+        if (!pie.empty()) {
+            return pie;
+        }
+    }
+    std::vector<Slice> out = place(std::move(entries), o, anchor);
+    if (overfull && depth < maxPieDepth) { // a list pulls a slice itself
+        std::transform(out.begin(), out.end(), out.begin(), detail::forReel);
+    }
+    return out;
+}
+
 std::vector<Slice> translateLevel(const std::vector<SourceItem> &items, const SourceMenu &menu, const TranslateOptions &o, const std::string &path, bool anchor)
 {
     if (o.appOrder) {
@@ -451,7 +543,7 @@ std::vector<Slice> translateLevel(const std::vector<SourceItem> &items, const So
         }
         return list;
     }
-    return place(withMemory(entriesOf(items, menu, o, path), o, path), o, anchor);
+    return layOut(entriesOf(items, menu, o, path), o, path, anchor);
 }
 
 void appendJsonString(std::string &out, const std::string &s)
@@ -491,6 +583,10 @@ void appendJsonString(std::string &out, const std::string &s)
 
 void appendSlice(std::string &out, const Slice &s)
 {
+    if (s.gap) {
+        out += "{\"gap\":true}";
+        return;
+    }
     out += "{\"id\":";
     appendJsonString(out, s.id);
     out += ",\"label\":";

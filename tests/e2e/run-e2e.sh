@@ -33,6 +33,12 @@
 #          QMenu::exec() context menu opens as a pie at the pointer, with ids
 #          from object names and a late submenu; choosing returns the action
 #          from exec(); a flip keeps it open; dismissing returns none.
+#   longmenu  menus of more than eight entries (rule 2.21): a Qt app's
+#          right-click menu, its tray menu and its menu bar open as a pie of
+#          the most common ones and More, the A to Z reel of all of them; a
+#          switch shows one state in both; Delete from the reel opens its own
+#          pie, where a click runs nothing and the pull past the rim does;
+#          recent boards, a pure list, stay a reel.
 #   bridgesession  the Qt bridge set for the whole session, as the Tick-Tock
 #          session does (tick-tock-shell#26): it stays off in KWin; with no
 #          host an app keeps its own menu; it does not slow an app's start;

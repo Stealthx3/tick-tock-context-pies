@@ -428,6 +428,118 @@ quickbridge)
     fi
     kill "$qwPid" 2>/dev/null
     ;;
+longmenu)
+    # Menus of more than eight entries (rule 2.21, the maintainer's wording of
+    # 2026-12-18): the most common entries and More, never the bare reel.
+    start_host
+    start_watcher
+    : >"$h/long.log"; : >"$h/items.log"
+    QT_QPA_PLATFORMTHEME=ticktock QT_PLUGIN_PATH="$TT_QTPLUGINS" "$TT_TRAYAPP" "$h/long.log" long >>"$h/app.log" 2>&1 &
+    waitfor "$h/long.log" ready
+    i=0; while [ "$i" -lt 50 ] && [ ! -s "$h/items.log" ]; do sleep 0.1; i=$((i + 1)); done
+    tray=$(head -n 1 "$h/items.log")
+    sleep 1
+    printf 'for (const w of workspace.windowList()) { if (w.caption === "Harbor Planner") { workspace.activeWindow = w; const g = w.clientGeometry; print("tt-long " + w.internalId.toString() + " " + Math.round(g.x + g.width / 2) + " " + Math.round(g.y + g.height / 2)); } }\n' >"$h/long.js"
+    id=$(dbus-send --session --print-reply=literal --dest=org.kde.KWin /Scripting org.kde.kwin.Scripting.loadScript "string:$h/long.js" string:tt-long 2>/dev/null | awk '{print $2}')
+    dbus-send --session --print-reply --dest=org.kde.KWin "/Scripting/Script$id" org.kde.kwin.Script.run >/dev/null 2>&1
+    i=0; while [ "$i" -lt 20 ] && ! grep -q 'tt-long ' "$h/kwin.log"; do sleep 0.1; i=$((i + 1)); done
+    set -- $(grep -o 'tt-long .*' "$h/kwin.log" | tail -n 1)
+    window=$2; px=$3; py=$4
+    info "window $window at $px,$py; tray $tray"
+    rightclick() { "$TT_FAKE" move "$px" "$py" sleep 200 click right; waitprop PieOpen "boolean true" 40; sleep 0.6; }
+    pick() { # label: turns the reel to it and clicks the hub
+        c=$(prop PieCenter)
+        i=0
+        while [ "$i" -lt 20 ] && [ "$(prop ReelMarker)" != "$1" ]; do
+            "$TT_FAKE" move "$(px "$c")" "$(py "$c")" sleep 50 scroll 11.25 sleep 350; i=$((i + 1))
+        done
+        check "marker-$2" "$1" "$(prop ReelMarker)"
+        "$TT_FAKE" move "$(px "$c")" "$(py "$c")" sleep 200 click left sleep 700
+    }
+    shot() { ask Snapshot "string:$h/$1.png" >/dev/null; }
+
+    # The right-click menu: fourteen entries. Open at the top, Paste at 3,
+    # Delete at 6, Copy at 9 and More at 10:30, with the two submenus.
+    rightclick
+    check card-opens "boolean true" "$(prop PieOpen)"
+    card=$(prop SliceAngles)
+    check card-pie "action:card-open@0|action:edit-cut@45|action:edit-paste@90|action:card-assign@135|action:edit-delete@180|action:card-label@225|action:edit-copy@270|more:all@315" "$card"
+    check card-is-a-pie "int32 0" "$(prop LevelForm)"
+    shot longmenu-card
+    click More
+    check more-is-the-reel "int32 4" "$(prop LevelForm)"
+    check more-has-every-entry "Add note…|Assign to|Copy|Copy reference|Cut|Delete|Due date…|Duplicate|Label|Open|Paste|Pin to top|Print…|Watch" "$(prop ReelNames)"
+    shot longmenu-card-more
+    # Delete from the reel: a pie of its own, where a click runs nothing and
+    # the pull past the rim, to the notch 110 px out, does (rule 2.14).
+    pick Delete delete
+    check delete-opens-a-pie "action:edit-delete" "$(prop SliceIds)"
+    shot longmenu-card-delete
+    click Delete
+    sleep 0.5
+    check delete-not-on-a-click "" "$(grep 'chose edit_delete' "$h/long.log")"
+    check delete-pie-stays "boolean true" "$(prop PieOpen)"
+    c=$(prop PieCenter); p=$(ask SlicePoint string:Delete)
+    set -- $(awk -v c="$c" -v p="$p" 'BEGIN { split(c, a, ","); split(p, b, ","); dx = b[1] - a[1]; dy = b[2] - a[2]; l = sqrt(dx * dx + dy * dy)
+        for (r = l; r <= 300; r += 6) printf "move %d %d sleep 16 ", a[1] + dx * r / l, a[2] + dy * r / l }')
+    "$TT_FAKE" move "$(px "$p")" "$(py "$p")" sleep 200 down left sleep 150 "$@" sleep 200 up left sleep 600
+    waitfor "$h/long.log" "chose edit_delete"
+    check delete-on-the-pull "chose edit_delete" "$(grep 'chose edit_delete' "$h/long.log")"
+    check delete-closes "boolean false" "$(prop PieOpen)"
+    # An ordinary entry picked on the reel runs.
+    sleep 0.6
+    rightclick
+    check card-same-places "$card" "$(prop SliceAngles)"
+    click More
+    pick Duplicate duplicate
+    waitfor "$h/long.log" "chose card_duplicate"
+    check reel-entry-runs "chose card_duplicate" "$(grep 'chose card_duplicate' "$h/long.log")"
+
+    # The tray menu: eleven entries. Pause syncing is on the pie and in More,
+    # and shows one state in both.
+    sleep 0.6
+    check tray-opens true "$(ask ShowTrayMenu "string:$tray" string:/StatusNotifierItem "int32:$X" "int32:$Y")"
+    sleep 0.6
+    info "tray $(prop SliceAngles)"
+    checkmatch tray-quit-at-the-bottom "*@180|*" "$(prop SliceAngles | grep -o 'action:[a-z-]*quit@.*')"
+    checkmatch tray-more "*more:all@315" "$(prop SliceAngles)"
+    shot longmenu-tray
+    click "Pause syncing"
+    waitfor "$h/long.log" "tray_pause on"
+    check tray-pause-on "tray_pause on" "$(grep tray_pause "$h/long.log")"
+    checkmatch tray-pie-shows-it "*pause*" "$(prop CheckedIds)"
+    click More
+    checkmatch tray-more-shows-it "*pause*" "$(prop CheckedIds)"
+    shot longmenu-tray-more
+    # Recent boards, ten names: a list, so a reel with no More of its own.
+    pick "Recent boards" recent
+    check recent-is-a-reel "int32 4" "$(prop LevelForm)"
+    check recent-names "Anchor list|Berth plan|Crane rota|Dock repairs|Fuel log|Gate times|Lighthouse|Night watch|Tide table|Winter stores" "$(prop ReelNames)"
+    ask Dismiss >/dev/null
+    waitprop PieOpen "boolean false" 30
+    sleep 0.6
+
+    # The menu bar: nine menus, the first seven in the app's order and More;
+    # its long Edit menu in turn.
+    check bar-opens true "$(ask ShowMenuBar "string:$window" "int32:$X" "int32:$Y")"
+    sleep 0.6
+    check bar-in-the-apps-order "File|Edit|Selection|View|Go|Boards|Tools|More" "$(prop Slices)"
+    shot longmenu-bar
+    click Edit
+    info "edit $(prop SliceAngles)"
+    check edit-pie "Undo|Redo|Paste|Cut|Delete|Find…|Copy|More" "$(prop Slices)"
+    shot longmenu-edit
+    click More
+    checkmatch edit-more "Copy|Cut|Delete|Find…|Insert|Paste|*" "$(prop ReelNames)"
+    ask Dismiss >/dev/null
+    waitprop PieOpen "boolean false" 30
+    sleep 0.6
+    # Shift and a right-click: the classic list, the app's own menu in its order.
+    "$TT_FAKE" move "$px" "$py" sleep 200 keydown 42 sleep 100 click right sleep 100 keyup 42 sleep 1000
+    check list-form "boolean true" "$(prop ListForm)"
+    check list-in-the-apps-order "Open|Pin to top|Watch|Cut|Copy|Copy reference|Paste|Duplicate|Assign to|Label|Due date…|Add note…|Print…|Delete" "$(prop Slices)"
+    ask Dismiss >/dev/null
+    ;;
 qtbridge)
     start_host
     : >"$h/qt.log"
