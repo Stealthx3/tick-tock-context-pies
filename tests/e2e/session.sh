@@ -1075,6 +1075,10 @@ bridgesession)
         command -v spectacle >/dev/null && timeout 10 spectacle -b -n -f -o "$h/screen.png" >/dev/null 2>&1
         check dolphin-menu-as-pie "boolean true" "$(prop PieOpen)"
         info "dolphin pie: $(prop Hub) / $(prop Slices)"
+        # Eight fixed places (the maintainer, 2026-12-18), by the action names
+        # this Dolphin gives them.
+        check dolphin-empty-space-places "new|open|paste|mark|sort|info|view|more" "$(prop SliceIds)"
+        check dolphin-empty-space-size folder "$(prop ZoomKey)"
         ask Snapshot "string:$h/dolphin.png" >/dev/null
         ask Dismiss >/dev/null
         sleep 1
