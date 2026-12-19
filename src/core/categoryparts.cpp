@@ -165,4 +165,40 @@ void becomeOnly(Slice &category, bool ownDefault)
     category.items = std::move(only.items);
 }
 
+void fillMore(Slice &root)
+{
+    const auto more = std::find_if(root.items.begin(), root.items.end(), [](const Slice &s) {
+        return s.id == "more";
+    });
+    if (more == root.items.end()) {
+        return;
+    }
+    std::vector<Slice> every = std::move(more->items);
+    for (const Slice &category : root.items) {
+        if (category.id != "more") {
+            every.insert(every.end(), category.items.begin(), category.items.end());
+        }
+    }
+    std::stable_sort(every.begin(), every.end(), [](const Slice &a, const Slice &b) {
+        return lower(a.label) < lower(b.label);
+    });
+    // Ids are unique within a level (the menu format); two categories may
+    // each have had one of the same name.
+    for (std::size_t i = 0; i < every.size(); ++i) {
+        const std::string id = every[i].id;
+        const auto before = [&] {
+            return std::any_of(every.begin(), every.begin() + std::ptrdiff_t(i), [&](const Slice &s) {
+                return s.id == every[i].id;
+            });
+        };
+        for (int n = 2; before(); ++n) {
+            every[i].id = id + '-' + std::to_string(n);
+        }
+    }
+    more->items = std::move(every);
+    more->enabled = std::any_of(more->items.begin(), more->items.end(), [](const Slice &s) {
+        return s.enabled;
+    });
+}
+
 } // namespace ticktock::contextpies::detail

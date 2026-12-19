@@ -6,6 +6,7 @@
 // cannot do for the app left out, and empty categories dimmed in place.
 
 #include "check.h"
+#include "morecheck.h"
 
 #include <appiconpie.h>
 
@@ -54,9 +55,10 @@ int main()
     CHECK(appIconPieDocument(kate()).find("\"appId\":\"org.kde.kate\"") != std::string::npos);
     CHECK(open.items[1].actionType == appactions::Action && open.items[1].actionArgs.at("action") == "new-window"
           && open.items[1].actionArgs.at("app") == "org.kde.kate");
-    // Nothing to pin to, nothing to uninstall with, nothing more: dimmed in place.
+    // Nothing to pin to, nothing to uninstall with: dimmed in
+    // place. More has all the others.
     CHECK(!pie.items[1].enabled && pie.items[1].items.empty());
-    CHECK(!pie.items[3].enabled && !pie.items[5].enabled);
+    CHECK(!pie.items[3].enabled && moreHoldsEverything(pie, {}));
     CHECK((ids(pie.items[2]) == std::vector<std::string>{"info"}));
     CHECK((ids(pie.items[4]) == std::vector<std::string>{"copy-launcher"}));
     CHECK(engineAccepts(appIconPieDocument(kate())));
@@ -87,8 +89,10 @@ int main()
     AppTarget launcher = kate();
     launcher.launcher = "org.kde.kate.desktop";
     const Slice l = appIconPie(launcher);
-    CHECK(l.items[5].enabled && (ids(l.items[5]) == std::vector<std::string>{"widget-actions"}));
-    CHECK(l.items[5].items[0].actionType == appactions::WidgetActions && l.items[5].items[0].actionArgs.at("app") == "org.kde.kate.desktop");
+    CHECK(l.items[5].enabled && moreHoldsEverything(l, {"widget-actions"}));
+    for (const auto &s : l.items[5].items) {
+        CHECK(s.id != "widget-actions" || (s.actionType == appactions::WidgetActions && s.actionArgs.at("app") == "org.kde.kate.desktop"));
+    }
     CHECK(engineAccepts(appIconPieDocument(launcher)));
 
     // An app with no name still names the hub (the engine wants it).

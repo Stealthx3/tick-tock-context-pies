@@ -6,6 +6,7 @@
 // each default in line, and what is not offered dimmed in place.
 
 #include "check.h"
+#include "morecheck.h"
 
 #include <linkpie.h>
 #include <textpie.h>
@@ -72,8 +73,8 @@ int main()
     CHECK((ids(pie.items[1].items[0]) == std::vector<std::string>{"action:send-link-to-device"}));
     // Save at 144: Save link as… nearest 144 of two slots (0, 180), Bookmark with it.
     CHECK((ids(pie.items[2]) == std::vector<std::string>{"action:bookmark-link", "action:save-link-as\xe2\x80\xa6"}));
-    // More at 216: the rest.
-    CHECK((ids(pie.items[3]) == std::vector<std::string>{"action:inspect"}));
+    // More at 216: every entry.
+    CHECK(moreHoldsEverything(pie, {"action:inspect"}));
     // Copy at 288 (on the left, rule 2.31): Copy link nearest 288 of two slots
     // (0, 180 -> 0 is nearer), Copy link text with it.
     CHECK((ids(pie.items[4]) == std::vector<std::string>{"action:copy-link-location", "action:copy-link-text"}));
@@ -90,7 +91,7 @@ int main()
     CHECK(!l.items[0].enabled && l.items[0].items.empty()); // no Open offered: dimmed in its slot
     CHECK(!l.items[1].enabled && !l.items[2].enabled);
     CHECK(l.items[4].items.size() == 2 && l.items[4].items[0].id == "action:link-copy");
-    CHECK((ids(l.items[3]) == std::vector<std::string>{"action:select-all"}));
+    CHECK(moreHoldsEverything(l, {"action:select-all"}));
     CHECK(l.label == "Link"); // untitled: PLACEHOLDER name, as the engine wants every level named
     CHECK(engineAccepts(linkPieDocument(*tv)));
 
