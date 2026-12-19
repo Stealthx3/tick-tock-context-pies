@@ -390,8 +390,7 @@ Slice filePie(const FileTarget &t)
         add(items[2], std::move(defaults[2]));
         defaults[2] = std::move(wallpaper);
     }
-    // Its own icon, not Copy's (audit F-13); PLACEHOLDER until the theme has
-    // one, the slice shows its label.
+    // Its own icon, not Copy's (audit F-13).
     add(items[2], builtin("copy-to", "Copy to\xe2\x80\xa6", "tt-copyto", fileactions::CopyTo, true));
     add(items[2], grouped("compress", "Compress", "tt-archive", std::move(compressTargets), std::nullopt));
     for (auto &s : take(FileCategory::Organize)) {
@@ -404,7 +403,7 @@ Slice filePie(const FileTarget &t)
     // Remove: Move to trash (default), Delete; all pulled past the rim.
     defaults[4] = builtin("trash", "Move to trash", "tt-delete", fileactions::Trash, w && t.canTrash);
     if (t.appOnly || t.showDelete || !t.canTrash) {
-        add(items[4], builtin("delete", "Delete", "tt-delete", fileactions::Delete, w));
+        add(items[4], builtin("delete", "Delete", "tt-deleteforever", fileactions::Delete, w));
     } else {
         own.erase("delete"); // as Dolphin leaves it out
     }
@@ -420,7 +419,7 @@ Slice filePie(const FileTarget &t)
         }
     }
     // Info: Properties (default), then checksums and the like.
-    defaults[5] = builtin("properties", "Properties", "document-properties", fileactions::Properties, true);
+    defaults[5] = builtin("properties", "Properties", "tt-properties", fileactions::Properties, true);
     items[5] = take(FileCategory::Info);
     // Edit: Copy (default, on the left as rule 2.31 anchors it), Cut, Paste
     // (folders), Rename, Duplicate, then the app's editing actions.
@@ -430,7 +429,7 @@ Slice filePie(const FileTarget &t)
         add(items[6], builtin("paste", "Paste into", "tt-paste", fileactions::Paste, w && t.canPaste));
     }
     add(items[6], builtin("rename", "Rename", "tt-rename", fileactions::Rename, w));
-    add(items[6], builtin("duplicate", "Duplicate", "edit-duplicate", fileactions::Duplicate, w));
+    add(items[6], builtin("duplicate", "Duplicate", "tt-duplicate", fileactions::Duplicate, w));
     for (auto &s : take(FileCategory::Edit)) {
         items[6].push_back(std::move(s));
     }

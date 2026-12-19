@@ -180,6 +180,9 @@ int main()
         plain.showDelete = true;
         p = filePie(plain);
         CHECK(p.items[4].label == "Remove" && p.items[4].items.size() == 2 && p.items[4].items[1].id == "trash" && p.items[4].items[0].id == "delete");
+        // Told apart at a glance (the maintainer's icon picks, 2026-12-18).
+        CHECK(p.items[4].items[0].icon == "tt-deleteforever" && p.items[4].items[1].icon == "tt-delete");
+        CHECK(find(p.items[6], "duplicate")->icon == "tt-duplicate" && find(p.items[7], "properties")->icon == "tt-properties");
         plain.showDelete = false;
         plain.canTrash = false;
         p = filePie(plain);
