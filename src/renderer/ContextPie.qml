@@ -68,6 +68,14 @@ Item {
 
     /// A key the search takes (isSearchKey) was typed into the open pie.
     signal typed(string text)
+    /// The pie just opened from the keyboard, at the focused item: the mouse,
+    /// left alone somewhere, aims nothing until it moves (tick-tock-input's
+    /// PieInputArea.openedByKey, when it has it).
+    function openedByKey() {
+        if (input.openedByKey !== undefined) {
+            input.openedByKey()
+        }
+    }
     /// The press that asks for the next pie is still down (a right-click not
     /// let go yet): set it before openMenu() or openRing(). Its moves and its
     /// release come through stroke(), since the app it went to gets them.
