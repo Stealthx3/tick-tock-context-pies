@@ -285,16 +285,28 @@ std::optional<QRect> takeDrop()
 
 Selection menuSelection(bool fromKeyboard)
 {
-    const std::optional<QPoint> pointer = fromKeyboard ? std::nullopt : std::optional<QPoint>(QCursor::pos());
-    auto selection = selectionOf(QApplication::focusWidget(), pointer);
+    const std::optional<QRect> drop = takeDrop();
+    QWidget *focus = QApplication::focusWidget();
+    QWidget *under = QApplication::widgetAt(QCursor::pos());
+    std::optional<QPoint> pointer;
+    if (!fromKeyboard && !drop) {
+        pointer = QCursor::pos();
+        // A menu asked for with the pointer is about what is under it: the
+        // selection of a view it is not over (a right-click on the location
+        // bar, with a file selected) says nothing about it.
+        if (focus && under && focus != under && !focus->isAncestorOf(under)) {
+            focus = nullptr;
+        }
+    }
+    auto selection = selectionOf(focus, pointer);
     if (selection.count == 0) {
-        selection = selectionOf(QApplication::widgetAt(QCursor::pos()), pointer);
+        selection = selectionOf(under, pointer);
     }
     // A menu after a drop (rule 2.32): its hollow ring goes around the item
     // the files were dropped on, not around the dragged ones, which stay
     // selected where they came from. Dropped on a view's empty space, there
     // is no item: the pie opens whole at the pointer, where the drop was.
-    if (const std::optional<QRect> drop = takeDrop()) {
+    if (drop) {
         selection.item = *drop;
         qCInfo(lcBridge, "tick-tock Qt bridge: a menu after a drop: %s", drop->isNull() ? "on empty space" : "around the item dropped on");
         return selection;
@@ -304,7 +316,7 @@ Selection menuSelection(bool fromKeyboard)
     if (selection.count == 0 && selection.item.isNull()) {
         // The text itself goes as the selection's name, for the
         // text-selection pie's Search (Look up).
-        for (QWidget *w : {QApplication::focusWidget(), QApplication::widgetAt(QCursor::pos())}) {
+        for (QWidget *w : {focus, under}) {
             const TextSelection text = textSelectionOf(w);
             if (!text.rect.isNull() || !text.text.isEmpty()) {
                 selection.item = text.rect;
