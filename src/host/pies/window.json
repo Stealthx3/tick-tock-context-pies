@@ -53,47 +53,47 @@
     {
       "id": "no-border",
       "label": "No border",
-      "icon": "edit-none-border"
+      "icon": "tt-noborder"
     },
     {
       "id": "keep-below",
       "label": "Keep below",
-      "icon": "window-keep-below"
+      "icon": "tt-keepbelow"
     },
     {
       "id": "tile-top-right",
       "label": "Top right quarter",
-      "icon": "align-vertical-top"
+      "icon": "tt-tiletopright"
     },
     {
       "id": "tile-bottom-right",
       "label": "Bottom right quarter",
-      "icon": "align-vertical-bottom"
+      "icon": "tt-tilebottomright"
     },
     {
       "id": "tile-top-left",
       "label": "Top left quarter",
-      "icon": "align-vertical-top"
+      "icon": "tt-tiletopleft"
     },
     {
       "id": "tile-bottom-left",
       "label": "Bottom left quarter",
-      "icon": "align-vertical-bottom"
+      "icon": "tt-tilebottomleft"
     },
     {
       "id": "force-close",
       "label": "Force close",
-      "icon": "process-stop"
+      "icon": "tt-forceclose"
     },
     {
       "id": "shortcut",
       "label": "Shortcut…",
-      "icon": "configure-shortcuts"
+      "icon": "tt-shortcut"
     },
     {
       "id": "rules",
       "label": "Window rules…",
-      "icon": "preferences-system-windows-actions"
+      "icon": "tt-windowrules"
     },
     {
       "id": "all-desktops",

@@ -22,7 +22,12 @@ Window {
         id: cp
         anchors.fill: parent
         onActivated: (path, actionType, args) => win.host.run(path, actionType, args, false, false)
-        onToggled: (path, checked, actionType, args) => win.host.run(path, actionType, args, true, checked)
+        onToggled: (path, checked, actionType, args) => {
+            win.host.run(path, actionType, args, true, checked)
+            for (const same of win.host.sameSwitches(path, args)) {
+                cp.controller.setChecked(same, checked)
+            }
+        }
         onClosed: reason => win.host.pieClosed(win, reason)
         onCloseFinished: win.host.pieFolded(win)
         onHomeRequested: (x, y) => win.host.goHome(x, y)
