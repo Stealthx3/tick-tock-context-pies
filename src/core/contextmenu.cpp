@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "contextmenu.h"
-#include "categoryparts.h"
 #include "slotmemory.h"
 
 #include <algorithm>
@@ -10,6 +9,8 @@
 #include <cctype>
 #include <cmath>
 #include <set>
+
+#include "categoryparts.h"
 
 namespace ticktock::contextpies
 {
