@@ -178,13 +178,14 @@ void statesAndGroups()
     CHECK(withSub.items.size() == 1 && withSub.items[0].items.size() == 2 && withSub.items[0].actionType.empty());
     CHECK(engineAccepts(toMenuDocument(withSub)));
 
-    // More than eight: the app's order, no anchors (the engine makes a reel).
+    // More than eight of a list: the app's order, no anchors (the engine
+    // makes a reel). More than eight of a menu: tests/commonfirst_test.cpp.
     m.items.clear();
-    for (const char *l : {"Paste", "B", "C", "D", "E", "F", "G", "H", "Copy"}) {
+    for (const char *l : {"P", "B", "C", "D", "E", "F", "G", "H", "Z"}) {
         m.items.push_back(item(l));
     }
     const Slice reel = translate(m, {});
-    CHECK(reel.items.size() == 9 && reel.items[0].id == "action:paste" && reel.items[8].id == "action:copy");
+    CHECK(reel.items.size() == 9 && reel.items[0].id == "action:p" && reel.items[8].id == "action:z");
 }
 
 /// How a tray menu's one entry comes out, in an app titled "Sample Player"
