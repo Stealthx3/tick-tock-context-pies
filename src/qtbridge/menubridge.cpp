@@ -4,6 +4,7 @@
 #include "menubridge.h"
 #include "contextservice.h"
 #include "appofaction.h"
+#include "viewselection.h"
 
 #include <QAction>
 #include <QActionGroup>
@@ -124,43 +125,17 @@ struct Selection {
     QRect item; ///< The selected item the menu is for, in the window's coordinates.
 };
 
-Selection selectionOf(QWidget *widget)
+/// `pointer`: where the menu was asked for, in global coordinates; none from
+/// the keyboard, whose menu is for the current item.
+Selection selectionOf(QWidget *widget, std::optional<QPoint> pointer)
 {
     QAccessibleInterface *iface = widget ? QAccessible::queryAccessibleInterface(widget) : nullptr;
     for (int depth = 0; iface && depth < 4; ++depth) {
-        if (QAccessibleSelectionInterface *selection = iface->selectionInterface()) {
-            Selection out;
-            out.count = selection->selectedItemCount();
-            // A tree or table (a file dialog's detail view) selects every
-            // cell of a row: count rows, and name each by its first cell.
-            QAccessibleTableInterface *table = iface->tableInterface();
-            if (table && table->columnCount() > 1 && table->selectedRowCount() > 0) {
-                out.count = table->selectedRowCount();
-                const QList<int> rows = table->selectedRows();
-                for (int row : rows) {
-                    if (out.names.size() >= MenuExport::maxSelectionNames) {
-                        break;
-                    }
-                    if (QAccessibleInterface *cell = table->cellAt(row, 0)) {
-                        out.names << cell->text(QAccessible::Name);
-                    }
-                }
-            } else {
-                for (int i = 0; i < out.count && out.names.size() < MenuExport::maxSelectionNames; ++i) {
-                    if (QAccessibleInterface *item = selection->selectedItem(i)) {
-                        out.names << item->text(QAccessible::Name);
-                    }
-                }
-            }
-            // The item the menu is for: the current one when it is selected
-            // (the one right-clicked), else the first selected.
-            QAccessibleInterface *item = iface->focusChild();
-            if (!item || item == iface || !item->state().selected) {
-                item = selection->selectedItem(0);
-            }
-            if (item && item->rect().isValid()) {
-                const QRect r = item->rect(); // global, as Qt knows it
-                out.item = QRect(widget->window()->mapFromGlobal(r.topLeft()), r.size());
+        if (iface->selectionInterface()) {
+            const ViewSelection read = readSelection(iface, pointer, MenuExport::maxSelectionNames);
+            Selection out{read.names, read.count, {}};
+            if (!read.item.isNull()) {
+                out.item = QRect(widget->window()->mapFromGlobal(read.item.topLeft()), read.item.size());
             }
             return out;
         }
@@ -243,6 +218,7 @@ QRect viewItemAt(QObject *root, QWindow *window, const QPoint &global)
 {
     QAccessibleInterface *iface = QAccessible::queryAccessibleInterface(root);
     for (int depth = 0; iface && depth < 12; ++depth) {
+        settleView(iface);
         QAccessibleInterface *child = iface->childAt(global.x(), global.y());
         if (iface->selectionInterface()) {
             // Dolphin's view reads childAt()'s point in its scene's
@@ -307,11 +283,12 @@ std::optional<QRect> takeDrop()
     return lastDrop.item;
 }
 
-Selection menuSelection()
+Selection menuSelection(bool fromKeyboard)
 {
-    auto selection = selectionOf(QApplication::focusWidget());
+    const std::optional<QPoint> pointer = fromKeyboard ? std::nullopt : std::optional<QPoint>(QCursor::pos());
+    auto selection = selectionOf(QApplication::focusWidget(), pointer);
     if (selection.count == 0) {
-        selection = selectionOf(QApplication::widgetAt(QCursor::pos()));
+        selection = selectionOf(QApplication::widgetAt(QCursor::pos()), pointer);
     }
     // A menu after a drop (rule 2.32): its hollow ring goes around the item
     // the files were dropped on, not around the dragged ones, which stay
@@ -365,12 +342,15 @@ QRect keyboardAnchor(QWidget *widget)
         if (!next || next == iface) {
             break;
         }
+        settleView(next);
         deepest = iface = next;
     }
     if (deepest) {
-        QAccessibleSelectionInterface *selection = deepest->selectionInterface();
-        if (QAccessibleInterface *first = selection ? selection->selectedItem(0) : nullptr) {
-            deepest = first; // a view with a selection but no current item
+        // A view that does not say which item is current (Dolphin's): its
+        // current item when that is selected, else the first selected.
+        const QRect r = readSelection(deepest, std::nullopt, 0).item;
+        if (!r.isNull()) {
+            return QRect(top->mapFromGlobal(r.topLeft()), r.size());
         }
     }
     if (deepest && deepest->rect().isValid()) {
@@ -984,7 +964,7 @@ void MenuBridge::catchShownMenu()
     const QPoint at = menu->pos();
     menu->hide();
     auto *exported = new MenuExport(menu, this);
-    const Selection selection = menuSelection();
+    const Selection selection = menuSelection(!m_keyboardTarget.isNull());
     exported->setSelection(selection.names, selection.count, selection.item);
     exported->setList(classicListAsked());
     const QString path = u"/org/ticktock/qtbridge/menu%1"_s.arg(++m_count);
@@ -1046,7 +1026,7 @@ void MenuBridge::aboutToShow(QMenu *menu)
     }
 
     auto *exported = new MenuExport(menu, this);
-    const Selection selection = menuSelection();
+    const Selection selection = menuSelection(!m_keyboardTarget.isNull());
     exported->setSelection(selection.names, selection.count, selection.item);
     exported->setList(classicListAsked());
     QString link = linkOf(QApplication::widgetAt(QCursor::pos()));
