@@ -524,6 +524,9 @@ LayoutItem MenuExport::layoutOf(QMenu *menu, int id, int depth)
         if (m_list) {
             item.properties[u"x-ticktock-form"_s] = u"list"_s;
         }
+        if (m_held) {
+            item.properties[u"x-ticktock-held"_s] = u"%1,%2"_s.arg(m_held->x()).arg(m_held->y());
+        }
         if (!m_link.isEmpty()) {
             item.properties[u"x-ticktock-link"_s] = m_link;
         }
@@ -878,6 +881,7 @@ bool MenuBridge::eventFilter(QObject *watched, QEvent *event)
         return true;
     }
     noteInput(event);
+    m_stroke.note(watched, event);
     if (event->type() == QEvent::Drop) {
         noteDrop(watched, static_cast<const QDropEvent *>(event));
     }
@@ -989,6 +993,8 @@ void MenuBridge::catchShownMenu()
     exported->setSelection(selection.names, selection.count, selection.item);
     exported->setList(classicListAsked());
     const QString path = u"/org/ticktock/qtbridge/menu%1"_s.arg(++m_count);
+    exported->setHeld(m_stroke.pressedAt());
+    m_stroke.follow(path);
     QDBusConnection bus = QDBusConnection::sessionBus();
     bus.registerObject(path, exported, QDBusConnection::ExportAllSlots | QDBusConnection::ExportScriptableSignals);
     m_openMenu = exported;
@@ -1059,8 +1065,13 @@ void MenuBridge::aboutToShow(QMenu *menu)
         exported->setAnchor(keyboardAnchor(m_keyboardTarget));
         qCInfo(lcBridge, "tick-tock Qt bridge: opened from the keyboard, at the focused item");
     }
+    const std::optional<QPoint> held = m_keyboardTarget ? std::nullopt : m_stroke.pressedAt();
     m_keyboardTarget.clear();
     const QString path = u"/org/ticktock/qtbridge/menu%1"_s.arg(++m_count);
+    exported->setHeld(held);
+    if (held) {
+        m_stroke.follow(path);
+    }
     QDBusConnection bus = QDBusConnection::sessionBus();
     bus.registerObject(path, exported, QDBusConnection::ExportAllSlots | QDBusConnection::ExportAllProperties | QDBusConnection::ExportScriptableSignals);
     m_openMenu = exported;

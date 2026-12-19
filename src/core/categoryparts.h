@@ -46,4 +46,11 @@ std::optional<Slice> group(const char *id, const char *label, const char *icon, 
 /// own default the category keeps its glyph; another lone thing brings its own.
 void becomeOnly(Slice &category, bool ownDefault);
 
+/// More holds every entry of a category pie, A to Z, those on the pie included
+/// (the maintainer, 2026-12-18: "a 'more' slice that presents the A-to-z reel
+/// for all entries"; for every built-in pie): the entries of `root`'s other
+/// categories join those that fit none. An entry with entries of its own
+/// (Compress, Share…) is one entry. Call it once the categories are filled.
+void fillMore(Slice &root);
+
 } // namespace ticktock::contextpies::detail

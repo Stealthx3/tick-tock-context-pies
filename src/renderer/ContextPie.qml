@@ -62,6 +62,27 @@ Item {
             input.openedByKey()
         }
     }
+    /// The press that asks for the next pie is still down (a right-click not
+    /// let go yet): set it before openMenu() or openRing(). Its moves and its
+    /// release come through stroke(), since the app it went to gets them.
+    property bool summonHeld: false
+    /// What the held press does (rule 2.17, one stroke): the pointer at (x, y),
+    /// and let go there when `released`: over a slice that chooses it, pulls
+    /// included; in the middle, without having left it, the pie stays open.
+    function stroke(x: real, y: real, released: bool) {
+        if (!pie.open) {
+            return
+        }
+        if (released) {
+            controls.pointerReleased(x, y)
+        } else {
+            controls.pointerMoved(x, y)
+        }
+    }
+    /// The held press was let go where it was made: an ordinary right-click.
+    function strokeEnds() {
+        controls.pointerCancelled()
+    }
     /// Gives the keyboard back to the pie (after the search overlay had it).
     function focusInput() {
         input.forceActiveFocus()
@@ -96,7 +117,7 @@ Item {
     function openMenu(json: string, x: real, y: real, zoomKey): bool {
         input.forceActiveFocus()
         const key = zoomKey === undefined || zoomKey === null ? "" : String(zoomKey)
-        return pie.summonJson(json, x, y, PieController.NodeChain, false, false, key)
+        return pie.summonJson(json, x, y, PieController.NodeChain, false, root.summonHeld, key)
     }
     /// Opens the menu document as a hollow ring (rule 2.32) around content
     /// that stays in view, the rectangle (x, y, width, height): a file's
@@ -106,7 +127,7 @@ Item {
     function openRing(json: string, x, y, width, height, zoomKey): bool {
         input.forceActiveFocus()
         const key = zoomKey === undefined || zoomKey === null ? "" : String(zoomKey)
-        return pie.summonRingJson(json, Number(x), Number(y), Number(width), Number(height), true, PieController.NodeChain, false, false, key)
+        return pie.summonRingJson(json, Number(x), Number(y), Number(width), Number(height), true, PieController.NodeChain, false, root.summonHeld, key)
     }
     /// Opens the menu document as the themed classic list (rule 2.41,
     /// tick-tock-pie-engine's List form): just right of and below (x, y),

@@ -60,6 +60,16 @@ click() { # label
     "$TT_FAKE" move "$(px "$p")" "$(py "$p")" sleep 150 click left sleep 600
 }
 
+pick() { # label: turns the reel to it and clicks the hub
+    c=$(prop PieCenter)
+    i=0
+    while [ "$i" -lt 20 ] && [ "$(prop ReelMarker)" != "$1" ]; do
+        "$TT_FAKE" move "$(px "$c")" "$(py "$c")" sleep 50 scroll 11.25 sleep 350; i=$((i + 1))
+    done
+    check "marker-$2" "$1" "$(prop ReelMarker)"
+    "$TT_FAKE" move "$(px "$c")" "$(py "$c")" sleep 200 click left sleep 700
+}
+
 outward() { # cx cy x y: fake-input moves from (x, y) straight away from (cx, cy), past the rim and the notch (rule 2.14)
     awk -v cx="$1" -v cy="$2" -v x="$3" -v y="$4" 'BEGIN {
         r = sqrt((x - cx) ^ 2 + (y - cy) ^ 2)
@@ -135,7 +145,7 @@ tray)
     # opening a pie logs no "Skipped method" (live walk LW-31, audit F-10).
     methods=$(gdbus introspect --session --dest org.ticktock.ContextPies --object-path /ContextPies 2>/dev/null \
         | awk '/interface org.ticktock.ContextPies /{f=1} f && /methods:/{m=1; next} m && /(signals|properties):/{exit} m && /\(/ && !/^ *@/{sub(/^ */, ""); sub(/\(.*/, ""); print}' | sort | tr '\n' ' ')
-    check only-the-interface "ContextWindowIs ContextWindowIs CrashForTest Dismiss PlaceIs PointerIs ReopenLast ShowAppActions ShowContextAt ShowFileActions ShowFileActionsAround ShowLauncherActions ShowMenu ShowMenuBar ShowTrayMenu SlicePoint Snapshot " "$methods"
+    check only-the-interface "ContextWindowIs ContextWindowIs CrashForTest Dismiss PlaceIs PointerIs ReopenLast ShowAppActions ShowContextAt ShowFileActions ShowFileActionsAround ShowLauncherActions ShowMenu ShowMenuBar ShowTrayMenu SlicePoint Snapshot Stroke " "$methods"
     check no-skipped-methods 0 "$(grep -c 'Skipped method' "$h/app.log")"
     first=$(prop SliceAngles)
     info "first run: $first"
@@ -479,15 +489,6 @@ longmenu)
     window=$2; px=$3; py=$4
     info "window $window at $px,$py; tray $tray"
     rightclick() { "$TT_FAKE" move "$px" "$py" sleep 200 click right; waitprop PieOpen "boolean true" 40; sleep 0.6; }
-    pick() { # label: turns the reel to it and clicks the hub
-        c=$(prop PieCenter)
-        i=0
-        while [ "$i" -lt 20 ] && [ "$(prop ReelMarker)" != "$1" ]; do
-            "$TT_FAKE" move "$(px "$c")" "$(py "$c")" sleep 50 scroll 11.25 sleep 350; i=$((i + 1))
-        done
-        check "marker-$2" "$1" "$(prop ReelMarker)"
-        "$TT_FAKE" move "$(px "$c")" "$(py "$c")" sleep 200 click left sleep 700
-    }
     shot() { ask Snapshot "string:$h/$1.png" >/dev/null; }
 
     # The right-click menu: fourteen entries. Open at the top, Paste at 3,
@@ -612,6 +613,25 @@ qtbridge)
     waitfor "$h/qt.log" "chose file_open"
     check exec-returned-the-choice "chose file_open" "$(grep chose "$h/qt.log" | tail -n 1)"
     check closed "boolean false" "$(prop PieOpen)"
+    # One stroke (rule 2.17): the right button pressed, dragged onto a slice
+    # and let go there chooses it. The app has the press, so its moves and its
+    # release come over the bridge. Open is at the top.
+    chosen=$(grep -c "chose file_open" "$h/qt.log")
+    "$TT_FAKE" move $((px - 5)) "$py" sleep 60 move "$px" "$py" sleep 200 down right sleep 900 move "$px" $((py - 40)) sleep 30 move "$px" $((py - 100)) sleep 200 up right sleep 900
+    check one-stroke-chooses "$((chosen + 1))" "$(grep -c "chose file_open" "$h/qt.log")"
+    check one-stroke-closes "boolean false" "$(prop PieOpen)"
+    # A flick, let go before the pie is open: its direction counts.
+    "$TT_FAKE" move $((px - 5)) "$py" sleep 60 move "$px" "$py" sleep 200 down right sleep 10 move "$px" $((py - 60)) sleep 10 move "$px" $((py - 100)) sleep 5 up right sleep 1500
+    check flick-chooses "$((chosen + 2))" "$(grep -c "chose file_open" "$h/qt.log")"
+    # Onto a slice with more inside: it opens there, under the pointer.
+    "$TT_FAKE" move $((px - 5)) "$py" sleep 60 move "$px" "$py" sleep 200 down right sleep 900 move $((px - 30)) $((py + 40)) sleep 30 move $((px - 59)) $((py + 81)) sleep 200 up right sleep 900
+    checkmatch stroke-opens-a-submenu "*action:recent-notes*" "$(prop SliceIds)"
+    ask Dismiss >/dev/null; sleep 0.8
+    # The shake of a click is no stroke: the pie stays open, nothing chosen.
+    "$TT_FAKE" move $((px - 5)) "$py" sleep 60 move "$px" "$py" sleep 200 down right sleep 60 move $((px + 6)) $((py - 8)) sleep 60 up right sleep 1000
+    check a-click-that-shakes-stays-open "boolean true" "$(prop PieOpen)"
+    check a-click-that-shakes-chooses-nothing "$((chosen + 2))" "$(grep -c "chose file_open" "$h/qt.log")"
+    ask Dismiss >/dev/null; sleep 0.8
     # Dismissing the pie returns nothing from exec(), and the app goes on.
     "$TT_FAKE" move "$px" "$py" sleep 200 click right sleep 1200
     check opens-again "boolean true" "$(prop PieOpen)"
@@ -1193,11 +1213,14 @@ files)
     first=$(prop SliceAngles)
     info "first: $first"
     ask Snapshot "string:$h/files.png" >/dev/null
-    # More holds the service menu that fits nowhere else.
+    # More holds every entry, those of the categories too (the maintainer,
+    # 2026-12-18), and the service menu that fits nowhere else.
     click More
-    info "more: $(prop Slices)"
-    check more-holds-tt-hello "TT Hello" "$(prop Slices)"
-    click "TT Hello"
+    info "more: $(prop ReelNames)"
+    check more-is-the-reel "int32 4" "$(prop LevelForm)"
+    checkmatch more-holds-tt-hello "*|TT Hello" "$(prop ReelNames)"
+    checkmatch more-holds-the-categories-entries "*|Copy|*|Open|*|Properties|*" "$(prop ReelNames)"
+    pick "TT Hello" tt-hello
     waitfor "$h/files.log" "hello note.txt"
     check service-menu-ran "hello note.txt" "$(grep hello "$h/files.log")"
     check closed "boolean false" "$(prop PieOpen)"
@@ -1757,8 +1780,8 @@ app)
     ask Dismiss >/dev/null; sleep 0.5
     check launcher-opens true "$(ask ShowLauncherActions string:tt-app.desktop "int32:$X" "int32:$Y")"
     click More
-    check more-holds-widget-actions "Widget actions" "$(prop Slices)"
-    click "Widget actions"
+    checkmatch more-holds-widget-actions "Add to Table|*|Widget actions" "$(prop ReelNames)"
+    pick "Widget actions" widget-actions
     waitfor "$h/table.log" "widgetpie tt-app.desktop"
     check widget-pie-asked "widgetpie tt-app.desktop" "$(grep widgetpie "$h/table.log")"
     # Esc at the top of an app pie: back to the home pie's search it may have

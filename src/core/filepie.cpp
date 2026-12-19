@@ -427,7 +427,7 @@ Slice filePie(const FileTarget &t)
     for (auto &s : take(FileCategory::Edit)) {
         items[6].push_back(std::move(s));
     }
-    // More: what fits nowhere else, A to Z; no default of its own. A second
+    // More: what fits nowhere else, joined by all the others below. A second
     // copy of a built-in (it should not happen) goes here too.
     std::vector<Slice> more = take(FileCategory::More);
     for (auto &[id, s] : own) {
@@ -443,6 +443,7 @@ Slice filePie(const FileTarget &t)
     // PLACEHOLDER name, as the translator's "Menu".
     root.label = t.title.empty() ? std::string(t.folder ? "Folder" : "File") : t.title;
     root.description = t.description;
+    std::array<bool, categoryCount> ownDefault{};
     for (std::size_t c = 0; c < categoryCount; ++c) {
         Slice cat;
         cat.id = categories[c].id;
@@ -454,7 +455,7 @@ Slice filePie(const FileTarget &t)
             cat.icon = "tt-picture";
         }
         const double direction = slotAngle(c, categoryCount);
-        const bool ownDefault = defaults[c].has_value();
+        ownDefault[c] = defaults[c].has_value();
         if (categories[c].category == FileCategory::More) {
             cat.items = std::move(more);
         } else if (defaults[c]) {
@@ -474,11 +475,14 @@ Slice filePie(const FileTarget &t)
             cat.enabled = false;
         } else {
             cat.enabled = any;
-            if (cat.items.size() == 1 && categories[c].category != FileCategory::More) {
-                becomeOnly(cat, ownDefault);
-            }
         }
         root.items.push_back(std::move(cat));
+    }
+    fillMore(root);
+    for (std::size_t c = 0; c < categoryCount; ++c) {
+        if (root.items[c].items.size() == 1 && categories[c].category != FileCategory::More) {
+            becomeOnly(root.items[c], ownDefault[c]);
+        }
     }
     return root;
 }
