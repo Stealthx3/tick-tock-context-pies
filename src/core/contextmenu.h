@@ -94,6 +94,15 @@ struct SourceItem {
 /// what that kind of target never offers is left out).
 bool hiddenWindowMenu(const SourceItem &item);
 
+/// How the person's language says Delete, Clear and Reset, where the host
+/// knows (from KDE's and GTK's own translations, erasewords.h). The English
+/// words are always known.
+struct EraseWords {
+    std::vector<std::string> remove; ///< "Löschen".
+    std::vector<std::string> erase; ///< Clear: "Alles löschen".
+    std::vector<std::string> reset; ///< "Zurücksetzen".
+};
+
 /// A whole menu as read from its source.
 struct SourceMenu {
     std::string title; ///< What the pie was opened on: the hub's label (rule 2.19).
@@ -117,6 +126,9 @@ struct SourceMenu {
     /// Other names of the app, beside `title` and TranslateOptions::app, such
     /// as its program's: for telling "Exit <the app>" from "Exit <a thing>".
     std::vector<std::string> appNames;
+    /// For a tray app's menu: entries that erase something are pulled
+    /// (eraseentry.h).
+    EraseWords eraseWords;
     std::string actionType; ///< Every leaf's action type, e.g. "dbusmenu.event".
     std::map<std::string, std::string> actionArgs; ///< Given to every leaf, with "action" (the key) and "ref" added.
     std::vector<SourceItem> items;
@@ -163,7 +175,14 @@ struct Slice {
     /// One option of a radio group as its own row (the classic list, rule
     /// 2.42): a radio dot, filled when `checked`.
     bool radio = false;
+    /// Menu format 2 `gap`: an empty slot, so the others keep their
+    /// directions (rule 2.30). Nothing else is written for it.
+    bool gap = false;
 };
+
+/// The id of the More slice a level of more than eight gets (rule 2.21): its
+/// items are all of the level's entries, the ones on the pie too.
+inline constexpr const char *moreId = "more:all";
 
 /// How the pie is shaped, which decides where anchored verbs go.
 enum class Shape {

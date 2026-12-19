@@ -71,9 +71,16 @@
 // and "inactive" as it gains and loses the activation, and "key <name>" for
 // each key it gets.
 //
+// contextpies-test-trayapp <log file> long: "Harbor Planner", an app whose
+// menus have more than eight entries each (rule 2.21): a right-click menu
+// (LongWindow below), a menu bar of nine menus with a long Edit menu, and a
+// tray item, ticktock-long-tray, with eleven. Logs "ready", "chose <name>"
+// and "<name> on|off" for its check items.
+//
 // contextpies-test-trayapp <log file> namedquit: a tray app, "Sample Player",
-// whose own menu starts with "Quit Sample Player" with no icon, then Open and
-// Exit Nodes (rule 2.29). Logs "ready", "quit", "open" and "nodes".
+// whose own menu starts with "Quit Sample Player" with no icon, then Open, Exit
+// Nodes and Clear history (rule 2.29). Logs "ready", "quit", "open", "nodes"
+// and "clear".
 //
 // contextpies-test-trayapp <log file> first|second: a tray app made the way
 // real KDE apps make one (KStatusNotifierItem, whose menu goes out over
@@ -320,6 +327,132 @@ protected:
 private:
     QString m_log;
     bool m_wrap = false;
+};
+
+// Menus of more than eight entries, all made up: name, label and icon.
+struct LongEntry {
+    const char *name; ///< Null: a separator.
+    const char *label = nullptr;
+    const char *icon = nullptr;
+    QList<const char *> children = {}; ///< Labels of a submenu's entries.
+    bool check = false;
+};
+const QList<LongEntry> longCard{
+    {"card_open", "Open", "document-open"},
+    {"card_pin", "Pin to top", "window-pin", {}, true},
+    {"card_watch", "Watch", "view-visible", {}, true},
+    {nullptr},
+    {"edit_cut", "Cut", "edit-cut"},
+    {"edit_copy", "Copy", "edit-copy"},
+    {"card_copy_reference", "Copy reference", "edit-copy"},
+    {"edit_paste", "Paste", "edit-paste"},
+    {"card_duplicate", "Duplicate", "edit-duplicate"},
+    {nullptr},
+    {"card_assign", "Assign to", "system-users", {"Crew A", "Crew B", "Night shift"}},
+    {"card_label", "Label", "tag", {"Urgent", "Waiting", "Done"}},
+    {"card_due", "Due date\xe2\x80\xa6", "view-calendar"},
+    {"card_note", "Add note\xe2\x80\xa6", "note"},
+    {"card_print", "Print\xe2\x80\xa6", "document-print"},
+    {nullptr},
+    {"edit_delete", "Delete", "edit-delete"},
+};
+const QList<LongEntry> longEdit{
+    {"edit_undo", "Undo", "edit-undo"},
+    {"edit_redo", "Redo", "edit-redo"},
+    {nullptr},
+    {"edit_cut", "Cut", "edit-cut"},
+    {"edit_copy", "Copy", "edit-copy"},
+    {"edit_paste", "Paste", "edit-paste"},
+    {"edit_paste_plain", "Paste as plain text", "edit-paste"},
+    {"edit_delete", "Delete", "edit-delete"},
+    {nullptr},
+    {"edit_find", "Find\xe2\x80\xa6", "edit-find"},
+    {"edit_replace", "Replace\xe2\x80\xa6", "edit-find-replace"},
+    {"edit_insert", "Insert", "list-add", {"Date", "Checklist", "Divider"}},
+    {"edit_sort", "Sort cards", "view-sort"},
+};
+const QList<LongEntry> longTray{
+    {"tray_show", "Show Harbor Planner", "view-calendar"},
+    {"tray_pause", "Pause syncing", "media-playback-pause", {}, true},
+    {"tray_sync", "Sync now", "view-refresh"},
+    {"tray_recent", "Recent boards", "document-open-recent",
+     {"Anchor list", "Berth plan", "Crane rota", "Dock repairs", "Fuel log", "Gate times", "Lighthouse", "Night watch", "Tide table", "Winter stores"}},
+    {"tray_account", "Account", "user-identity", {"Switch account", "Sign out"}},
+    {"tray_folder", "Open folder", "folder"},
+    {nullptr},
+    {"tray_updates", "Check for updates\xe2\x80\xa6", "system-software-update"},
+    {"tray_help", "Help", "help-contents"},
+    {"tray_about", "About", "help-about"},
+    {"tray_settings", "Settings\xe2\x80\xa6", "configure"},
+    {nullptr},
+    {"tray_quit", "Quit", "application-exit"},
+};
+
+void fillLong(QMenu *menu, const QList<LongEntry> &entries, const std::function<void(const QByteArray &)> &log)
+{
+    for (const LongEntry &e : entries) {
+        if (!e.name) {
+            menu->addSeparator();
+            continue;
+        }
+        const QString label = QString::fromUtf8(e.label);
+        const QIcon icon = QIcon::fromTheme(QString::fromLatin1(e.icon));
+        if (!e.children.isEmpty()) {
+            QMenu *sub = menu->addMenu(icon, label);
+            sub->menuAction()->setObjectName(QString::fromLatin1(e.name));
+            for (const char *child : e.children) {
+                QObject::connect(sub->addAction(QString::fromUtf8(child)), &QAction::triggered, menu, [log, child] {
+                    log(QByteArray("chose ") + child);
+                });
+            }
+            continue;
+        }
+        QAction *a = menu->addAction(icon, label);
+        a->setObjectName(QString::fromLatin1(e.name));
+        a->setCheckable(e.check);
+        if (e.check) {
+            QObject::connect(a, &QAction::toggled, menu, [log, name = e.name](bool on) {
+                log(QByteArray(name) + (on ? " on" : " off"));
+            });
+        } else {
+            QObject::connect(a, &QAction::triggered, menu, [log, name = e.name] {
+                log(QByteArray("chose ") + name);
+            });
+        }
+    }
+}
+
+// The window of the "long" mode; a right-click runs its long menu.
+class LongWindow : public QMainWindow
+{
+public:
+    explicit LongWindow(std::function<void(const QByteArray &)> log)
+        : m_log(std::move(log))
+    {
+        setWindowTitle(QStringLiteral("Harbor Planner"));
+        resize(760, 520);
+        for (const char *title : {"&File", "&Edit", "&Selection", "&View", "&Go", "&Boards", "&Tools", "Se&ttings", "&Help"}) {
+            QMenu *menu = menuBar()->addMenu(QString::fromLatin1(title));
+            if (qstrcmp(title, "&Edit") == 0) {
+                fillLong(menu, longEdit, m_log);
+            } else {
+                menu->addAction(QStringLiteral("First"));
+                menu->addAction(QStringLiteral("Second"));
+            }
+        }
+    }
+
+protected:
+    void contextMenuEvent(QContextMenuEvent *event) override
+    {
+        QMenu menu(this);
+        fillLong(&menu, longCard, m_log);
+        menu.exec(event->globalPos());
+        m_log("menu closed");
+    }
+
+private:
+    std::function<void(const QByteArray &)> m_log;
 };
 
 // An ordinary window that logs its activation and its keys.
@@ -930,6 +1063,35 @@ Rectangle {
         log(window.menuBar()->isNativeMenuBar() ? "ready native" : "ready");
         return app.exec();
     }
+    if (qstrcmp(argv[2], "long") == 0) {
+        const auto log = [logPath](const QByteArray &line) {
+            QFile f(logPath);
+            if (f.open(QIODevice::Append)) {
+                f.write(line + '\n');
+            }
+        };
+        // "long window" and "long tray": only the one or the other.
+        const char *only = argc > 3 ? argv[3] : "";
+        LongWindow window(log);
+        if (qstrcmp(only, "tray") != 0) {
+            window.show();
+        }
+        if (qstrcmp(only, "window") == 0) {
+            log("ready");
+            return app.exec();
+        }
+        KStatusNotifierItem item(QStringLiteral("ticktock-long-tray"));
+        item.setStandardActionsEnabled(false); // its own Quit, which only logs
+        item.setTitle(QStringLiteral("Harbor Planner"));
+        item.setIconByName(QStringLiteral("view-calendar"));
+        item.setCategory(KStatusNotifierItem::ApplicationStatus);
+        item.setStatus(KStatusNotifierItem::Active);
+        auto *menu = new QMenu;
+        fillLong(menu, longTray, log);
+        item.setContextMenu(menu);
+        log("ready");
+        return app.exec();
+    }
     if (qstrcmp(argv[2], "newwindow") == 0) {
         NewWindow window(logPath);
         window.show();
@@ -975,6 +1137,9 @@ Rectangle {
         addOpen();
         QObject::connect(menu->addAction(QIcon::fromTheme(QStringLiteral("globe")), QStringLiteral("Exit Nodes")), &QAction::triggered, [&] {
             log("nodes");
+        });
+        QObject::connect(menu->addAction(QStringLiteral("Clear history")), &QAction::triggered, [&] {
+            log("clear");
         });
     } else if (second) {
         addSettings();

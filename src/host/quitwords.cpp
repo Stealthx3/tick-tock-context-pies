@@ -6,6 +6,7 @@
 #include <contextmenu.h>
 
 #include <QLibraryInfo>
+#include <QStandardPaths>
 #include <QString>
 #include <QTranslator>
 
@@ -55,6 +56,38 @@ const std::vector<std::string> &quitWords()
         std::vector<std::string> w = qtQuitWords(QLocale());
         add(w, fromCatalog("kconfigwidgets6", "&Quit", '&')); // KStandardAction
         add(w, fromCatalog("gtk30", "Stock label\004_Quit", '_')); // GTK_STOCK_QUIT
+        return w;
+    }();
+    return words;
+}
+
+EraseWords kdeEraseWords(const QLocale &locale)
+{
+    EraseWords words;
+    // "de_DE", then "de", as KDE's folders are named.
+    for (const QString &name : {locale.name(), locale.name().section(u'_', 0, 0)}) {
+        QTranslator kde;
+        const QString file = QStandardPaths::locate(QStandardPaths::GenericDataLocation, u"locale/"_s + name + u"/LC_MESSAGES/kwidgetsaddons6_qt.qm"_s);
+        if (file.isEmpty() || !kde.load(file)) {
+            continue;
+        }
+        const auto word = [&kde](const char *button) {
+            return stripMnemonic(kde.translate("KStandardGuiItem", button).toStdString(), '&');
+        };
+        add(words.remove, word("&Delete"));
+        add(words.erase, word("C&lear"));
+        add(words.reset, word("&Reset"));
+        break;
+    }
+    return words;
+}
+
+const EraseWords &eraseWords()
+{
+    static const EraseWords words = [] {
+        EraseWords w = kdeEraseWords(QLocale());
+        add(w.remove, fromCatalog("gtk30", "Stock label\004_Delete", '_')); // GTK_STOCK_DELETE
+        add(w.erase, fromCatalog("gtk30", "Stock label\004_Clear", '_')); // GTK_STOCK_CLEAR
         return w;
     }();
     return words;

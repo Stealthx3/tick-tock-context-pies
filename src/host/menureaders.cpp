@@ -287,6 +287,7 @@ SourceMenu dbusMenuSource(const DBusMenuNode &root, const QString &service, cons
         m.items.push_back(dbusItem(child));
     }
     m.quitWords = quitWords();
+    m.eraseWords = eraseWords();
     if (quitNeedsAppName(m.items, m.quitWords)) {
         m.appNames = programNames(service);
     }

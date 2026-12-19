@@ -178,13 +178,14 @@ void statesAndGroups()
     CHECK(withSub.items.size() == 1 && withSub.items[0].items.size() == 2 && withSub.items[0].actionType.empty());
     CHECK(engineAccepts(toMenuDocument(withSub)));
 
-    // More than eight: the app's order, no anchors (the engine makes a reel).
+    // More than eight of a list: the app's order, no anchors (the engine
+    // makes a reel). More than eight of a menu: tests/commonfirst_test.cpp.
     m.items.clear();
-    for (const char *l : {"Paste", "B", "C", "D", "E", "F", "G", "H", "Copy"}) {
+    for (const char *l : {"P", "B", "C", "D", "E", "F", "G", "H", "Z"}) {
         m.items.push_back(item(l));
     }
     const Slice reel = translate(m, {});
-    CHECK(reel.items.size() == 9 && reel.items[0].id == "action:paste" && reel.items[8].id == "action:copy");
+    CHECK(reel.items.size() == 9 && reel.items[0].id == "action:p" && reel.items[8].id == "action:z");
 }
 
 /// How a tray menu's one entry comes out, in an app titled "Sample Player"
@@ -205,13 +206,14 @@ Slice trayEntry(SourceItem entry, const std::string &title = "Sample Player", st
     const bool last = root.items[1].label != "Open";
     const Slice &slice = root.items[last ? 1 : 0];
     CHECK(last == (slice.control == "pull")); // a pull sits at the far end, the rest stay first
-    CHECK((slice.control == "pull") == (slice.icon == "tt-quit"));
     return slice;
 }
 
 bool pulled(const std::string &label, const std::string &title = "Sample Player", std::vector<std::string> words = {})
 {
-    return trayEntry(item(label), title, std::move(words)).control == "pull";
+    const Slice slice = trayEntry(item(label), title, std::move(words));
+    CHECK((slice.control == "pull") == (slice.icon == "tt-quit"));
+    return slice.control == "pull";
 }
 
 void quitWordings()
@@ -301,6 +303,81 @@ void quitWordings()
     CHECK(quitNeedsAppName({more}, {}));
     CHECK(quitNeedsAppName({item("Sample Player beenden")}, german));
     CHECK(!quitNeedsAppName({item("Open"), item("Quit"), item("Beenden")}, german));
+}
+
+bool erased(const std::string &label)
+{
+    const Slice slice = trayEntry(item(label));
+    CHECK(slice.icon != "tt-quit");
+    return slice.control == "pull";
+}
+
+/// What erases something in a tray menu (the maintainer, 2026-12-18).
+void eraseWordings()
+{
+    for (const char *l : {"Delete", "Delete…", "Delete Work Profile", "Clear", "Clear history", "Clear History...", "Clear all", "Clear recent messages", "CLEAR CACHE",
+                          "Clear clipboard", "Clear log", "Reset", "Reset…", "Reset settings", "Reset to defaults", "Reset all statistics"}) {
+        CHECK(erased(l));
+    }
+    // Not erasing, or not clear: an ordinary slice. Log out and Shut down
+    // were not chosen.
+    for (const char *l : {"Reset zoom", "Clear selection", "Clear filter", "Clear search history filter", "Reset view", "Reset window position", "Clear badge",
+                          "Clear status", "Reset timer", "Reset password", "Clear Sky", "Remove from favorites", "Remove account", "Forget network", "Log out",
+                          "Sign out", "Shut down", "Restart app", "Deleted items", "Undelete", "Show deleted", "Cleared", "Settings", "Empty", "Turn off"}) {
+        CHECK(!erased(l));
+    }
+    // By icon or name, in any language.
+    const auto with = [](const char *label, const char *name, const char *icon) {
+        SourceItem i = item(label, {}, name);
+        i.icon = icon;
+        return trayEntry(i).control == "pull";
+    };
+    for (const char *icon : {"edit-clear-history", "edit-clear-history-symbolic", "edit-delete", "trash-empty", "user-trash"}) {
+        CHECK(with("Verlauf", "", icon));
+    }
+    for (const char *name : {"clear_history", "actionClearHistory", "clear-all", "edit_delete", "delete_profile", "resetSettings", "app.clear-cache"}) {
+        CHECK(with("Verlauf", name, ""));
+    }
+    for (const char *icon : {"edit-clear", "edit-reset", "view-refresh"}) {
+        CHECK(!with("Verlauf", "", icon)); // also on filters and views
+    }
+    CHECK(!with("Verlauf", "reset_zoom", "") && !with("Verlauf", "clear", "") && !with("Clear filter", "", "edit-clear-history"));
+    // In the person's language: the word alone.
+    SourceMenu m;
+    m.actionType = "test";
+    m.eraseWords = {{"Löschen"}, {"Alles löschen"}, {"Zurücksetzen"}};
+    for (const char *l : {"Löschen", "Profil löschen", "Alles löschen", "Zurücksetzen…", "Zoom zurücksetzen", "Filter löschen", "Abmelden"}) {
+        m.items.push_back(item(l));
+    }
+    TranslateOptions o;
+    o.targetKind = "tray";
+    const Slice tray = translate(m, o);
+    for (const auto &[id, pull] : std::vector<std::pair<std::string, bool>>{{"action:löschen", true}, {"action:profil-löschen", false}, {"action:alles-löschen", true},
+                                                                             {"action:zurücksetzen…", true}, {"action:zoom-zurücksetzen", false},
+                                                                             {"action:filter-löschen", false}, {"action:abmelden", false}}) {
+        CHECK(find(tray, id) && (find(tray, id)->control == "pull") == pull);
+    }
+    // Only in a tray menu, and never a submenu or a switch.
+    o.targetKind = "qmenu";
+    m.items = {item("Clear history"), item("Open")};
+    CHECK(find(translate(m, o), "action:clear-history")->control.empty());
+    o.targetKind = "tray";
+    SourceItem sub = item("Clear"), check = item("Clear history");
+    sub.children = {item("Clear cache"), item("Back")};
+    check.toggle = Toggle::Check;
+    m.items = {sub, check};
+    const Slice nested = translate(m, o);
+    CHECK(find(nested, "action:clear")->control.empty() && find(nested, "action:clear-history")->control == "flip");
+    CHECK(find(*find(nested, "action:clear"), "action:clear-cache")->control == "pull");
+    // Beside Quit, which keeps its place: the bottom, a fan's far end. No
+    // icon of its own is its label, not the trash.
+    m.title = "Sample Player";
+    m.items = {item("Clear history"), item("Open"), item("Quit"), item("Settings"), item("About"), item("Help")};
+    const Slice ring = translate(m, o);
+    CHECK(ring.items[3].id == "action:quit" && ring.items[2].id == "action:clear-history" && ring.items[2].icon.empty());
+    o.shape = Shape::Fan;
+    CHECK((ids(translate(m, o)) == std::vector<std::string>{"action:open", "action:settings", "action:about", "action:help", "action:clear-history", "action:quit"}));
+    CHECK(engineAccepts(toMenuDocument(ring)));
 }
 
 /// The places of a tray's Quit, and the classic list's order.
@@ -695,6 +772,7 @@ int main()
     anchoredVerbs();
     statesAndGroups();
     quitWordings();
+    eraseWordings();
     quitPlaces();
     quitInOldMemory();
     slicesKeepTheirPlaces();
