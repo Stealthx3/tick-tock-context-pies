@@ -653,6 +653,19 @@ void MenuExport::Event(int id, const QString &eventId, const QDBusVariant &, uin
 
 bool MenuExport::AboutToShow(int id)
 {
+    if (id == 0 && m_menu) {
+        // Some entries read what is in their menu once they are hovered, and
+        // say "Loading…" there meanwhile (the Activities in Dolphin's menu).
+        // A pie shows what is inside at once, so they start now; what they
+        // find comes as a change (eventFilter()).
+        const auto entries = m_menu->actions();
+        for (QAction *entry : entries) {
+            if (entry->menu() && entry->isEnabled() && entry->menu()->actions().size() == 1) {
+                entry->hover();
+            }
+        }
+        return false;
+    }
     QAction *a = m_actions.value(id);
     QMenu *sub = id == 0 ? nullptr : (a ? a->menu() : nullptr);
     if (!sub) {
