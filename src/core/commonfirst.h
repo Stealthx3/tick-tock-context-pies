@@ -20,16 +20,28 @@
 namespace ticktock::contextpies::detail
 {
 
+/// Entries that tell that a right-click menu's verbs come and go.
+enum class Hint {
+    None,
+    Selection, ///< Cut, Rename, Select all: with a selection there is Copy, and something to delete.
+    Copy, ///< Copy itself: what is copied is pasted.
+    Paste, ///< Paste itself: something is copied here, unless the menu also makes new things.
+    New, ///< Makes something new here: a place to paste into.
+};
+
 /// One entry of a level on its way to a slot.
 struct Entry {
     Slice slice;
     Role role = Role::Standard;
     Priority priority = Priority::Normal;
+    bool quit = false; ///< The app's Quit (quitentry.h).
     /// How common the entry is, from what it is, never from use (rule 2.30):
     /// lower is more common. See the Rank values.
     int rank = 0;
     /// The entry reads as an action rather than an item of a list.
     bool action = false;
+    /// What it says about verbs the menu has only at times (see reserve).
+    Hint hint = Hint::None;
     /// The named section the entry is in (rule 2.25), or empty.
     std::string section;
 };
@@ -53,7 +65,7 @@ struct VerbMatch {
     int verb = -1;
     int strength = 0;
 };
-VerbMatch commonVerb(const SourceItem &item, Role role);
+VerbMatch commonVerb(const SourceItem &item, Role role, bool quit);
 
 /// Fills rank and action. `sources` has the item of each entry, or null for
 /// a radio group. Of several entries with one verb's icon ("Copy link",
@@ -76,6 +88,11 @@ struct Before {
 struct CommonFirstOptions {
     Shape shape = Shape::Ring;
     bool anchor = true;
+    /// A right-click menu's first level, where apps add Copy, Paste and
+    /// Delete only when they can run: the direction of one the menu's entries
+    /// tell of stays empty until it comes, so that nothing has to move for it.
+    bool reserve = false;
+    bool tray = false; ///< A tray menu's Quit has the bottom before other destructive entries.
     /// Lays out a named section's entries, as the level behind its slice.
     std::function<std::vector<Slice>(const std::string &id, std::vector<Entry>)> layOut;
 };
@@ -83,7 +100,8 @@ struct CommonFirstOptions {
 /// The pie of a level of more than eight: at most seven entries and More.
 /// `entries` are the level's, in the order first seen. `layouts` are the
 /// places remembered for the level's menus (SlotMemory::layouts()), updated;
-/// null without a memory. Empty when the level has eight entries or fewer
+/// null without a memory. A slice with a place never moves and never leaves.
+/// Empty when the level has eight entries or fewer
 /// and no remembered places fit it: then it is an ordinary ring.
 std::vector<Slice> commonFirst(std::vector<Entry> entries, const CommonFirstOptions &options, const Before &before, std::vector<PlacedLayout> *layouts);
 

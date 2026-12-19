@@ -77,6 +77,10 @@
 // tray item, ticktock-long-tray, with eleven. Logs "ready", "chose <name>"
 // and "<name> on|off" for its check items.
 //
+// contextpies-test-trayapp <log file> namedquit: a tray app, "Sample Player",
+// whose own menu starts with "Quit Sample Player" with no icon, then Open and
+// Exit Nodes (rule 2.29). Logs "ready", "quit", "open" and "nodes".
+//
 // contextpies-test-trayapp <log file> first|second: a tray app made the way
 // real KDE apps make one (KStatusNotifierItem, whose menu goes out over
 // DBusMenu), for the end-to-end test. Its first run has Open, a checkable Mute
@@ -1100,14 +1104,15 @@ Rectangle {
         return app.exec();
     }
     const bool second = qstrcmp(argv[2], "second") == 0;
+    const bool namedQuit = qstrcmp(argv[2], "namedquit") == 0;
     const auto log = [logPath](const QByteArray &line) {
         QFile f(logPath);
         if (f.open(QIODevice::Append)) {
             f.write(line + '\n');
         }
     };
-    KStatusNotifierItem item(QStringLiteral("ticktock-test-tray"));
-    item.setTitle(QStringLiteral("Test tray"));
+    KStatusNotifierItem item(namedQuit ? QStringLiteral("ticktock-test-tray-quit") : QStringLiteral("ticktock-test-tray"));
+    item.setTitle(namedQuit ? QStringLiteral("Sample Player") : QStringLiteral("Test tray"));
     item.setIconByName(QStringLiteral("dialog-information"));
     item.setCategory(KStatusNotifierItem::ApplicationStatus);
     item.setStatus(KStatusNotifierItem::Active);
@@ -1123,7 +1128,16 @@ Rectangle {
             log("settings");
         });
     };
-    if (second) {
+    if (namedQuit) {
+        item.setStandardActionsEnabled(false); // its own Quit only
+        QObject::connect(menu->addAction(QStringLiteral("Quit Sample Player")), &QAction::triggered, [&] {
+            log("quit");
+        });
+        addOpen();
+        QObject::connect(menu->addAction(QIcon::fromTheme(QStringLiteral("globe")), QStringLiteral("Exit Nodes")), &QAction::triggered, [&] {
+            log("nodes");
+        });
+    } else if (second) {
         addSettings();
         addOpen();
     } else {

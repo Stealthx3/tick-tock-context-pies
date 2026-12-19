@@ -70,6 +70,20 @@ bool isCompressAction(const SourceItem &item)
     return hasWord(lower(item.label + " " + item.description), {"compress"});
 }
 
+// KIO's "Open With…", which asks for the app, wherever its name is the same
+// as that of "Open with <app>" ("openwith"): a file dialog's, and the one for
+// several files of different kinds. A trailing ellipsis is how every KDE app
+// marks an entry that asks first.
+bool isAppChooser(const SourceItem &item)
+{
+    const std::string name = lower(item.name);
+    const std::string ellipsis = "\xe2\x80\xa6";
+    const auto endsWith = [&](const std::string &tail) {
+        return item.label.size() >= tail.size() && item.label.compare(item.label.size() - tail.size(), tail.size(), tail) == 0;
+    };
+    return name == "openwith_browse" || (name == "openwith" && item.app.empty() && (endsWith(ellipsis) || endsWith("...")));
+}
+
 // Decision 33: Favorite gathers Dolphin's Add to Places (until a favorites
 // store exists) and anything that says favorite.
 bool isFavoriteAction(const SourceItem &item)
@@ -151,7 +165,7 @@ std::string builtinFor(const SourceItem &item)
     }
     // Unnamed: Dolphin's remove action (Move to trash or Delete, as the
     // Shift key decides) and its Paste into folder.
-    if (item.icon == "user-trash") {
+    if (item.icon == "user-trash" || item.icon == "trash-empty") { // Dolphin 26
         return "trash";
     }
     if (item.icon == "edit-delete") {
@@ -203,18 +217,9 @@ std::optional<FileTarget> fileItemMenu(const SourceMenu &menu)
     FileTarget t;
     // The hub names the files when the app says which they are (rule 2.19),
     // with the window (Dolphin's: the folder) as its metadata line.
-    // PLACEHOLDER wording for several: "N items".
-    const std::size_t count = std::max(menu.selectionCount, menu.selection.size());
-    if (count == 1 && !menu.selection.empty()) {
-        t.title = menu.selection.front();
-        t.description = menu.title;
-    } else if (count > 1) {
-        t.title = std::to_string(count) + " items";
-        t.description = menu.title;
-    } else {
-        t.title = menu.title;
-        t.description = menu.description;
-    }
+    const TargetName target = targetName(menu);
+    t.title = target.title;
+    t.description = target.description;
     t.folder = folder;
     // Plasma offers Set as Wallpaper only for images.
     t.image = !folder && std::any_of(menu.items.begin(), menu.items.end(), [](const SourceItem &i) {
@@ -236,6 +241,7 @@ Slice filePie(const FileTarget &t)
     std::vector<Slice> shareTargets, compressTargets, favoriteTargets;
     std::map<std::string, Slice> own;
     std::optional<Slice> wallpaper;
+    bool opensChooser = false; // the only way to open is "Open With…"
     {
         // A submenu that fits no category as a whole (KIO's generic
         // "Actions") has its items sorted one by one.
@@ -253,6 +259,18 @@ Slice filePie(const FileTarget &t)
             }
         };
         collect(t.appActions);
+        // Several files of different kinds: KIO offers "Open" (each with its
+        // own app) or "Open with <app>" without a name, right before its
+        // "Open With…". That one is Open; "Open With…" only asks for an app.
+        const SourceItem *openEach = nullptr;
+        for (std::size_t i = 1; i < flat.size(); ++i) {
+            const SourceItem &before = *flat[i - 1];
+            if (isAppChooser(*flat[i]) && before.name.empty() && before.children.empty() && builtinFor(before).empty()
+                && (i == 1 || !before.app.empty() || categoryFor(before) == FileCategory::Open)) {
+                openEach = &before;
+                break;
+            }
+        }
         std::vector<std::pair<std::string, std::string>> names;
         for (const SourceItem *i : flat) {
             names.emplace_back(i->name, i->label);
@@ -260,7 +278,14 @@ Slice filePie(const FileTarget &t)
         const auto keys = actionKeys(names);
         for (std::size_t i = 0; i < flat.size(); ++i) {
             Slice s = appSlice(*flat[i], keys[i], t.appActionType, t.appActionArgs);
-            const std::string builtin = builtinFor(*flat[i]);
+            std::string builtin = builtinFor(*flat[i]);
+            if (builtin == "open" && (openEach || (!t.appOnly && isAppChooser(*flat[i])))) {
+                builtin.clear(); // there is a real Open, KIO's or our own
+            }
+            if (flat[i] == openEach) {
+                builtin = "open";
+            }
+            opensChooser = opensChooser || (builtin == "open" && isAppChooser(*flat[i]));
             if (!builtin.empty() && !own.count(builtin)) {
                 s.id = builtin;
                 own.emplace(builtin, std::move(s));
@@ -319,7 +344,7 @@ Slice filePie(const FileTarget &t)
     {
         std::vector<Slice> apps = take(FileCategory::Open);
         defaults[0] = builtin("open", "Open", "tt-open", fileactions::Open, true);
-        if (defaults[0]) { // the app's preferred app ("Open with …") is Open
+        if (defaults[0] && !opensChooser) { // the app's preferred app ("Open with …") is Open
             defaults[0]->label = "Open";
             defaults[0]->kind.clear(); // a verb now, not the app
         }

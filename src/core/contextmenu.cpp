@@ -3,13 +3,17 @@
 
 #include "contextmenu.h"
 #include "commonfirst.h"
+#include "quitentry.h"
 #include "slotmemory.h"
 
 #include <algorithm>
 #include <array>
 #include <cctype>
 #include <cmath>
+#include <numeric>
 #include <set>
+
+#include "categoryparts.h"
 
 namespace ticktock::contextpies
 {
@@ -44,13 +48,6 @@ std::string verb(const std::string &label)
         s.pop_back();
     }
     return s;
-}
-
-bool isQuit(const SourceItem &item)
-{
-    const std::string n = lower(item.name);
-    const std::string v = verb(item.label);
-    return n == "file_quit" || n == "quit" || item.icon == "application-exit" || v == "quit" || v == "exit";
 }
 
 struct Unit {
@@ -115,6 +112,15 @@ std::string levelKey(const TranslateOptions &o, const std::string &path)
     return o.app + '|' + o.targetKind + '|' + path;
 }
 
+/// What tells the app's Quit at a level of the menu.
+QuitContext quitContext(const SourceMenu &menu, const TranslateOptions &o, const std::string &path)
+{
+    QuitContext c{menu.quitWords, menu.appNames, o.targetKind == "tray" && path.empty()};
+    c.apps.push_back(menu.title);
+    c.apps.push_back(o.app);
+    return c;
+}
+
 Slice leafFor(const SourceItem &item, const std::string &id, const std::string &key, const SourceMenu &menu)
 {
     Slice s;
@@ -154,6 +160,7 @@ std::vector<Entry> entriesOf(const std::vector<SourceItem> &items, const SourceM
         }
     }
     const std::vector<std::string> keys = actionKeys(names);
+    const QuitContext quits = quitContext(menu, o, path);
 
     std::vector<Entry> entries;
     std::vector<const SourceItem *> sources; // of each entry; null for a radio group
@@ -175,6 +182,12 @@ std::vector<Entry> entriesOf(const std::vector<SourceItem> &items, const SourceM
         if (u.item) {
             const SourceItem &item = *u.item;
             e.role = item.role != Role::Standard ? item.role : guessRole(item);
+            if (e.role == Role::Standard || e.role == Role::Destructive) {
+                e.quit = isQuitEntry(item, quits);
+                if (e.quit) {
+                    e.role = Role::Destructive; // rule 2.29
+                }
+            }
             e.priority = item.priority;
             if (!item.children.empty()) {
                 Slice s = leafFor(item, id, keys[i], menu);
@@ -208,7 +221,9 @@ std::vector<Entry> entriesOf(const std::vector<SourceItem> &items, const SourceM
                     e.slice.control = "pull"; // rules 2.14, 2.29
                 }
             }
-            if (e.slice.icon.empty()) {
+            if (e.quit) {
+                e.slice.icon = "tt-quit";
+            } else if (e.slice.icon.empty()) {
                 e.slice.icon = verbIcon(e.role, item);
             }
         } else if (o.appOrder) {
@@ -283,15 +298,53 @@ std::vector<Entry> entriesOf(const std::vector<SourceItem> &items, const SourceM
     return entries;
 }
 
+bool isRememberedQuit(const RememberedSlice &r, const QuitContext &quits)
+{
+    if (Role(r.role) != Role::Standard && Role(r.role) != Role::Destructive) {
+        return false;
+    }
+    SourceItem item;
+    item.label = r.label;
+    item.icon = r.icon;
+    return isQuitEntry(item, quits);
+}
+
 /// Rule 2.30: lay the level out from every slice the app has shown for this
 /// kind of target, with the missing ones dimmed in their slots.
-std::vector<Entry> withMemory(std::vector<Entry> current, const TranslateOptions &o, const std::string &path)
+std::vector<Entry> withMemory(std::vector<Entry> current, const SourceMenu &menu, const TranslateOptions &o, const std::string &path)
 {
     if (!o.memory) {
         return current;
     }
     const std::string key = levelKey(o, path);
     std::vector<RememberedSlice> known = o.memory->level(key);
+    // Files from before an app's wording counted as Quit hold it as an
+    // ordinary slice: gone from the menu now, it is still a Quit.
+    const QuitContext quits = quitContext(menu, o, path);
+    const auto isQuit = [&quits](const RememberedSlice &r) {
+        return isRememberedQuit(r, quits);
+    };
+    const bool quitNow = std::any_of(current.begin(), current.end(), [](const Entry &e) {
+        return e.quit;
+    });
+    std::vector<RememberedSlice> kept;
+    for (RememberedSlice &r : known) {
+        const bool present = std::any_of(current.begin(), current.end(), [&r](const Entry &e) {
+            return e.slice.id == r.id;
+        });
+        if (!present && isQuit(r)) {
+            // Its wording changed (a version in it, another language): the
+            // menu's Quit is this one, and a dimmed twin would take its place
+            // at the bottom or the fan's far end.
+            if (quitNow) {
+                continue;
+            }
+            r.role = int(Role::Destructive);
+            r.icon = "tt-quit";
+        }
+        kept.push_back(std::move(r));
+    }
+    known = std::move(kept);
     std::set<std::string> knownIds;
     for (const auto &r : known) {
         knownIds.insert(r.id);
@@ -356,6 +409,7 @@ std::vector<Entry> withMemory(std::vector<Entry> current, const TranslateOptions
             e.slice.enabled = false; // rule 2.28: not on this target, or not now
             e.role = Role(r.role);
             e.priority = Priority(r.priority);
+            e.quit = isQuit(r);
             out.push_back(std::move(e));
         }
     }
@@ -390,6 +444,9 @@ std::vector<Slice> place(std::vector<Entry> entries, const TranslateOptions &o, 
             (e.role == Role::Default && first.empty() ? first : e.role == Role::Destructive ? last : middle).push_back(std::move(e));
         }
         std::stable_sort(middle.begin(), middle.end(), byPriority);
+        std::stable_partition(last.begin(), last.end(), [](const Entry &e) {
+            return !e.quit; // Quit is the farthest of them
+        });
         for (auto *group : {&first, &middle, &last}) {
             for (auto &e : *group) {
                 out.push_back(std::move(e.slice));
@@ -403,8 +460,16 @@ std::vector<Slice> place(std::vector<Entry> entries, const TranslateOptions &o, 
     std::vector<int> slotOf(n, -1);
     std::vector<bool> taken(n, false);
     const std::array<std::pair<Role, double>, 4> anchors{{{Role::Default, 0.0}, {Role::Destructive, 180.0}, {Role::Copy, 270.0}, {Role::Paste, 90.0}}};
+    // A tray menu's Quit has the bottom before another destructive item.
+    std::vector<std::size_t> order(n);
+    std::iota(order.begin(), order.end(), std::size_t(0));
+    if (o.targetKind == "tray") {
+        std::stable_partition(order.begin(), order.end(), [&entries](std::size_t i) {
+            return entries[i].quit;
+        });
+    }
     for (const auto &[role, direction] : anchors) {
-        for (std::size_t i = 0; i < n; ++i) {
+        for (const std::size_t i : order) {
             if (entries[i].role != role || slotOf[i] >= 0) {
                 continue;
             }
@@ -449,30 +514,40 @@ std::vector<Slice> place(std::vector<Entry> entries, const TranslateOptions &o, 
 
 /// A level's entries as slices: a ring or a fan of at most eight, a pie of
 /// the most common ones and More, or a reel (rules 2.21, 2.24).
-std::vector<Slice> layOut(std::vector<Entry> entries, const TranslateOptions &o, const std::string &path, bool anchor)
+std::vector<Slice> layOut(std::vector<Entry> entries, const SourceMenu &menu, const TranslateOptions &o, const std::string &path, bool anchor)
 {
     const std::string key = levelKey(o, path);
-    // The level as it was: a ring that grows past eight keeps its places.
+    const std::vector<RememberedSlice> was = o.memory ? o.memory->level(key) : std::vector<RememberedSlice>{};
+    entries = withMemory(std::move(entries), menu, o, path);
+    const std::vector<RememberedSlice> known = o.memory ? o.memory->level(key) : std::vector<RememberedSlice>{};
+    // The level as it was: a ring that grows past eight keeps its places. Its
+    // slices as they count now, without one that was dropped (an old Quit).
     detail::Before before;
-    if (o.memory && o.memory->level(key).size() <= maxSlices) {
-        std::vector<Entry> was;
+    if (was.size() <= maxSlices) {
+        const QuitContext quits = quitContext(menu, o, path);
+        std::vector<Entry> ring;
         std::map<std::string, Entry> byId;
-        for (const RememberedSlice &r : o.memory->level(key)) {
+        for (const RememberedSlice &w : was) {
+            const auto r = std::find_if(known.begin(), known.end(), [&](const RememberedSlice &k) {
+                return k.id == w.id;
+            });
+            if (r == known.end()) {
+                continue;
+            }
             Entry e;
-            e.slice.id = r.id;
-            e.slice.label = r.label;
-            e.slice.icon = r.icon;
-            e.role = Role(r.role);
-            e.priority = Priority(r.priority);
-            byId[r.id] = e;
-            was.push_back(std::move(e));
+            e.slice.id = r->id;
+            e.slice.label = r->label;
+            e.slice.icon = r->icon;
+            e.role = Role(r->role);
+            e.priority = Priority(r->priority);
+            e.quit = isRememberedQuit(*r, quits);
+            byId[r->id] = e;
+            ring.push_back(std::move(e));
         }
-        for (const Slice &s : place(std::move(was), o, anchor)) {
+        for (const Slice &s : place(std::move(ring), o, anchor)) {
             before.slots.push_back(byId[s.id]);
         }
     }
-    entries = withMemory(std::move(entries), o, path);
-    const std::vector<RememberedSlice> known = o.memory ? o.memory->level(key) : std::vector<RememberedSlice>{};
     const std::string layoutKey = key + (o.shape == Shape::Fan ? "|fan" : "|ring");
     const auto depth = std::size_t(std::count(path.begin(), path.end(), '/')); // slug() leaves no '/' in an id
     const bool overfull = entries.size() > maxSlices;
@@ -484,10 +559,11 @@ std::vector<Slice> layOut(std::vector<Entry> entries, const TranslateOptions &o,
     }
     std::vector<PlacedLayout> layouts;
     if (o.memory) {
-        // What is forgotten (audit F-09) frees its slot here too.
+        // What is forgotten (audit F-09) or dropped (an old Quit, KDE's hidden
+        // Menu) frees its slot here too.
         for (PlacedLayout layout : o.memory->layouts(layoutKey)) {
             std::erase_if(layout, [&](const PlacedSlice &p) {
-                return p.id.rfind("section:", 0) != 0 && std::none_of(known.begin(), known.end(), [&](const RememberedSlice &r) {
+                return p.id.rfind("section:", 0) != 0 && p.id.rfind("reserved:", 0) != 0 && std::none_of(known.begin(), known.end(), [&](const RememberedSlice &r) {
                     return r.id == p.id;
                 });
             });
@@ -511,8 +587,10 @@ std::vector<Slice> layOut(std::vector<Entry> entries, const TranslateOptions &o,
         detail::CommonFirstOptions options;
         options.shape = o.shape;
         options.anchor = anchor;
+        options.tray = o.targetKind == "tray";
+        options.reserve = path.empty() && o.targetKind != "tray" && o.targetKind != "menubar";
         options.layOut = [&](const std::string &id, std::vector<Entry> members) {
-            return layOut(std::move(members), o, path + '/' + id, true);
+            return layOut(std::move(members), menu, o, path + '/' + id, true);
         };
         std::vector<Slice> pie = detail::commonFirst(std::move(ordered), options, before, o.memory ? &layouts : nullptr);
         if (o.memory) {
@@ -531,6 +609,27 @@ std::vector<Slice> layOut(std::vector<Entry> entries, const TranslateOptions &o,
 
 std::vector<Slice> translateLevel(const std::vector<SourceItem> &items, const SourceMenu &menu, const TranslateOptions &o, const std::string &path, bool anchor)
 {
+    if (std::any_of(items.begin(), items.end(), hiddenWindowMenu)) {
+        std::vector<SourceItem> kept;
+        for (const SourceItem &i : items) {
+            if (!hiddenWindowMenu(i)) {
+                kept.push_back(i);
+            } else if (o.memory) {
+                // Remembered by a version that gave it a slot: free it.
+                const std::string key = levelKey(o, path);
+                std::vector<RememberedSlice> known = o.memory->level(key);
+                const std::string id = "action:" + slug(i.label);
+                const auto gone = std::remove_if(known.begin(), known.end(), [&](const RememberedSlice &r) {
+                    return r.id == id;
+                });
+                if (gone != known.end()) {
+                    known.erase(gone, known.end());
+                    o.memory->setLevel(key, known);
+                }
+            }
+        }
+        return translateLevel(kept, menu, o, path, anchor);
+    }
     if (o.appOrder) {
         // The classic list: what the app shows, as it orders it.
         std::vector<SourceItem> shown;
@@ -543,7 +642,7 @@ std::vector<Slice> translateLevel(const std::vector<SourceItem> &items, const So
         }
         return list;
     }
-    return layOut(entriesOf(items, menu, o, path), o, path, anchor);
+    return layOut(entriesOf(items, menu, o, path), menu, o, path, anchor);
 }
 
 void appendJsonString(std::string &out, const std::string &s)
@@ -660,6 +759,11 @@ void appendSlice(std::string &out, const Slice &s)
 }
 } // namespace
 
+bool hiddenWindowMenu(const SourceItem &item)
+{
+    return !item.visible && item.name.empty() && item.children.empty() && item.icon == "application-menu";
+}
+
 std::string stripMnemonic(const std::string &label, char marker)
 {
     std::string out;
@@ -724,7 +828,7 @@ Role guessRole(const SourceItem &item)
         return Role::Paste;
     }
     // Rule 2.29: delete, move to trash, and Quit in a tray menu.
-    if (isQuit(item) || n == "deletefile" || n == "movetotrash" || n == "edit_delete" || i == "edit-delete" || i == "trash-empty" || i == "edit-delete-shred"
+    if (isPlainQuit(item) || n == "deletefile" || n == "movetotrash" || n == "edit_delete" || i == "edit-delete" || i == "trash-empty" || i == "edit-delete-shred"
         || v == "delete" || v == "move to trash" || v == "delete permanently") {
         return Role::Destructive;
     }
@@ -741,7 +845,7 @@ std::string verbIcon(Role role, const SourceItem &item)
     case Role::Paste:
         return "tt-paste";
     case Role::Destructive:
-        return isQuit(item) ? "tt-quit" : "tt-delete";
+        return isPlainQuit(item) ? "tt-quit" : "tt-delete";
     default:
         return {};
     }
@@ -775,7 +879,7 @@ std::string artbookIcon(const SourceItem &item)
         return "tt-rename";
     }
     // Move to trash, and Delete: rule 2.22's delete icon.
-    if (n == "movetotrash" || n == "deletefile" || n == "file_trash" || i == "user-trash" || i == "edit-delete") {
+    if (n == "movetotrash" || n == "deletefile" || n == "file_trash" || i == "user-trash" || i == "trash-empty" || i == "edit-delete") {
         return "tt-delete";
     }
     if (n == "open_in_new_window" || n == "file_open_in_new_window" || i == "window-new") {
@@ -872,12 +976,28 @@ double slotAngle(std::size_t index, std::size_t count)
     return count ? 360.0 * double(index) / double(count) : 0.0;
 }
 
+TargetName targetName(const SourceMenu &menu)
+{
+    const std::size_t count = std::max(menu.selectionCount, menu.selection.size());
+    if (count == 1 && !menu.selection.empty() && !menu.selection.front().empty()) {
+        return {menu.selection.front(), menu.title};
+    }
+    if (count > 1) {
+        return {std::to_string(count) + " items", menu.title};
+    }
+    return {menu.title, menu.description};
+}
+
 Slice translate(const SourceMenu &menu, const TranslateOptions &options)
 {
     Slice root;
     root.id = "context";
-    root.label = menu.title.empty() ? std::string("Menu") : menu.title; // PLACEHOLDER name for an untitled target
-    root.description = menu.description;
+    const TargetName target = targetName(menu);
+    root.label = target.title.empty() ? std::string("Menu") : target.title; // PLACEHOLDER name for an untitled target
+    if (root.label != menu.title) {
+        root.label = detail::hubText(root.label); // a selected text can be long, with several lines
+    }
+    root.description = target.description;
     root.items = translateLevel(menu.items, menu, options, std::string(), options.anchorFirstLevel);
     return root;
 }

@@ -9,12 +9,16 @@
 #include "check.h"
 
 #include <menureaders.h>
+#include <quitwords.h>
 
 #include <QAction>
 #include <QActionGroup>
 #include <QApplication>
 #include <QDir>
+#include <QDBusConnection>
 #include <QFile>
+#include <QFileInfo>
+#include <QLibraryInfo>
 #include <QMenu>
 #include <QStandardPaths>
 #include <QTemporaryDir>
@@ -70,6 +74,37 @@ void dbusMenu()
     CHECK(pie.items[1].control == "flip" && pie.items[1].checked);
     CHECK(!pie.items[3].enabled);
     CHECK(engineAccepts(toMenuDocument(pie)));
+}
+
+/// What the host adds for telling the app's Quit: the words in the person's
+/// language, the names of the program behind the menu, and submenus.
+void quitByItsWords()
+{
+    const DBusMenuNode root = node(0, {}, {
+        node(1, {{u"label"_s, u"E_xit Sample"_s}}),
+        node(2, {{u"label"_s, u"Quit"_s}, {u"children-display"_s, u"submenu"_s}}),
+        node(3, {{u"label"_s, u"_Quit"_s}}),
+    });
+    // This process owns the service, where there is a session bus.
+    const QDBusConnection bus = QDBusConnection::sessionBus();
+    const SourceMenu m = dbusMenuSource(root, bus.isConnected() ? bus.baseService() : u":1.7"_s, u"/MenuBar"_s);
+    CHECK(m.quitWords == quitWords());
+    CHECK(m.items[0].label == "Exit Sample" && m.items[1].submenu && !m.items[2].submenu && m.items[2].label == "Quit");
+    if (bus.isConnected()) {
+        const std::string program = QFileInfo(QCoreApplication::applicationFilePath()).fileName().toStdString();
+        CHECK(!m.appNames.empty() && m.appNames.front() == program);
+    } else {
+        std::printf("no session bus: the program's name is not checked\n");
+    }
+    // Not looked up when no wording needs it.
+    CHECK(dbusMenuSource(node(0, {}, {node(3, {{u"label"_s, u"_Quit"_s}})}), bus.baseService(), u"/MenuBar"_s).appNames.empty());
+
+    // Qt's own translation, where it is installed.
+    if (QFileInfo::exists(QLibraryInfo::path(QLibraryInfo::TranslationsPath) + u"/qtbase_de.qm"_s)) {
+        CHECK((qtQuitWords(QLocale(u"de_DE"_s)) == std::vector<std::string>{"%1 beenden", "Beenden"}));
+    } else {
+        std::printf("no qtbase translations: their words are not checked\n");
+    }
 }
 
 void qmenu()
@@ -276,6 +311,7 @@ int main(int argc, char **argv)
     QStandardPaths::setTestModeEnabled(true); // the made-up apps go to a test folder
     QApplication app(argc, argv);
     dbusMenu();
+    quitByItsWords();
     appEntries();
     qmenu();
     tabShortcut();

@@ -9,6 +9,7 @@
 #include "check.h"
 
 #include <contextmenu.h>
+#include <quitentry.h>
 #include <slotmemory.h>
 
 #include <string>
@@ -187,6 +188,188 @@ void statesAndGroups()
     CHECK(reel.items.size() == 9 && reel.items[0].id == "action:p" && reel.items[8].id == "action:z");
 }
 
+/// How a tray menu's one entry comes out, in an app titled "Sample Player"
+/// whose item Id says nothing and whose program is "sample-player".
+Slice trayEntry(SourceItem entry, const std::string &title = "Sample Player", std::vector<std::string> words = {})
+{
+    SourceMenu m;
+    m.title = title;
+    m.actionType = "test";
+    m.quitWords = std::move(words);
+    m.appNames = {"sample-player"};
+    m.items = {std::move(entry), item("Open")};
+    TranslateOptions o;
+    o.app = "status_icon_1";
+    o.targetKind = "tray";
+    o.shape = Shape::Fan;
+    const Slice root = translate(m, o);
+    const bool last = root.items[1].label != "Open";
+    const Slice &slice = root.items[last ? 1 : 0];
+    CHECK(last == (slice.control == "pull")); // a pull sits at the far end, the rest stay first
+    CHECK((slice.control == "pull") == (slice.icon == "tt-quit"));
+    return slice;
+}
+
+bool pulled(const std::string &label, const std::string &title = "Sample Player", std::vector<std::string> words = {})
+{
+    return trayEntry(item(label), title, std::move(words)).control == "pull";
+}
+
+void quitWordings()
+{
+    // The word alone, as each toolkit writes it.
+    for (const char *l : {"Quit", "Exit", "quit", "EXIT", "Quit…", "Exit...", "Quit "}) {
+        CHECK(pulled(l));
+    }
+    CHECK(pulled(stripMnemonic("_Quit", '_')));
+    // With the app's name: case, spaces, punctuation and a version aside.
+    for (const char *l : {"Quit Sample Player", "Exit Sample Player", "Exit sample-player", "Exit SamplePlayer", "Exit Sample Player 2.1", "Exit Sample Player v3",
+                          "Exit Sample", "Exit Sample Player Desktop", "Exit the application", "Exit program"}) {
+        CHECK(pulled(l));
+    }
+    CHECK(pulled("Exit Sample Player", "Status icon")); // known by its program only
+    CHECK(pulled("Exit Sample Player", "Sample Player 2.1"));
+    // A tray's "Quit <Some Name>", whatever the app calls itself.
+    CHECK(pulled("Quit Other Name"));
+    // Not Quit: leaving something inside the app, a sentence, another word.
+    for (const char *l : {"Exit Nodes", "Exit Other Name", "Exit full screen", "Exit Full Screen", "Exit Fullscreen", "Quit Full Screen", "Quit Kiosk Mode",
+                          "Exit Sample Player mode", "Quit and install the update", "Quit when the download is done", "Quitter", "Exited", "Exits", "Exit 2",
+                          "About Quit", "Sample Player", "Log Out", "Restart Sample Player", "Close"}) {
+        CHECK(!pulled(l));
+    }
+    SourceItem nodes = item("Exit Nodes");
+    nodes.icon = "globe";
+    CHECK(trayEntry(nodes).icon == "globe" && trayEntry(nodes).control.empty());
+
+    // By icon or name, whatever the label says.
+    for (const char *icon : {"application-exit", "application-exit-symbolic", "gtk-quit", "gtk-quit-symbolic"}) {
+        SourceItem i = item("Ende");
+        i.icon = icon;
+        CHECK(trayEntry(i).control == "pull");
+        i.label = "Exit Full Screen";
+        CHECK(isPlainQuit(i) == false);
+    }
+    for (const char *name : {"file_quit", "quit", "actionQuit", "action_Exit", "app.quit"}) {
+        CHECK(trayEntry(item("Ende", {}, name)).control == "pull");
+    }
+    CHECK(trayEntry(item("Ende")).control.empty());
+
+    // In the person's language, from the words the host hands over: KDE's and
+    // GTK's word, Qt's phrase with the app's name.
+    const std::vector<std::string> german{"Beenden", "%1 beenden"};
+    CHECK(pulled("Beenden", "Sample Player", german) && !pulled("Beenden"));
+    CHECK(pulled("Sample Player beenden", "Sample Player", german));
+    CHECK(pulled("Quit Sample Player", "Sample Player", german)); // an app with no translation
+    CHECK(!pulled("Vollbild beenden", "Sample Player", german));
+    CHECK(!pulled("Beendende", "Sample Player", german));
+    CHECK(pulled("Salir de Sample Player", "Sample Player", {"Salir", "Salir de %1"}));
+    CHECK(!pulled("Salir de la pantalla completa", "Sample Player", {"Salir", "Salir de %1"}));
+    const std::vector<std::string> japanese{"終了(Q)", "%1 を終了"};
+    CHECK(pulled("終了(Q)", "Sample Player", japanese) && pulled("終了", "Sample Player", japanese));
+    CHECK(pulled("Sample Playerを終了", "Sample Player", japanese));
+
+    // Never a submenu (also one whose items never came), a check or a radio item.
+    SourceItem sub = item("Quit Sample Player");
+    sub.children = {item("Now"), item("Later")};
+    CHECK(trayEntry(sub).control.empty() && trayEntry(sub).items.size() == 2);
+    SourceItem late = item("Quit");
+    late.submenu = true;
+    CHECK(trayEntry(late).control.empty());
+    for (const Toggle t : {Toggle::Check, Toggle::Radio}) {
+        SourceItem check = item("Quit Sample Player");
+        check.toggle = t;
+        CHECK(trayEntry(check).control == "flip");
+    }
+
+    // Only a tray menu's first level takes "Quit <Some Name>"; with the app's
+    // own name it counts anywhere.
+    SourceMenu m;
+    m.title = "Sample Player";
+    m.actionType = "test";
+    m.items = {item("Quit Other Name"), item("Quit Sample Player")};
+    TranslateOptions o;
+    o.targetKind = "menubar";
+    const Slice bar = translate(m, o);
+    CHECK(find(bar, "action:quit-other-name")->control.empty() && find(bar, "action:quit-sample-player")->control == "pull");
+    o.targetKind = "tray";
+    SourceItem more = item("More");
+    more.children = {item("Quit Other Name"), item("Open")};
+    m.items = {more};
+    CHECK(translate(m, o).items[0].items[0].control.empty());
+
+    // The host looks the program's name up only when a wording needs it.
+    CHECK(quitNeedsAppName({item("Open"), item("Exit Nodes")}, {}));
+    CHECK(quitNeedsAppName({more}, {}));
+    CHECK(quitNeedsAppName({item("Sample Player beenden")}, german));
+    CHECK(!quitNeedsAppName({item("Open"), item("Quit"), item("Beenden")}, german));
+}
+
+/// The places of a tray's Quit, and the classic list's order.
+void quitPlaces()
+{
+    SourceMenu m;
+    m.title = "Sample Player";
+    m.actionType = "test";
+    m.items = {item("Quit Sample Player"), item("Open"), item("Delete"), item("Exit Nodes")};
+    TranslateOptions o;
+    o.app = "status_icon_1";
+    o.targetKind = "tray";
+    // A ring of four: Quit at 6 o'clock, before Delete.
+    CHECK(translate(m, o).items[2].id == "action:quit-sample-player");
+    std::swap(m.items[0], m.items[2]);
+    CHECK(translate(m, o).items[2].id == "action:quit-sample-player");
+    // A fan: the far end, after Delete.
+    std::swap(m.items[0], m.items[2]);
+    o.shape = Shape::Fan;
+    CHECK((ids(translate(m, o)) == std::vector<std::string>{"action:open", "action:exit-nodes", "action:delete", "action:quit-sample-player"}));
+    // The classic list keeps the app's order, with the pull.
+    o.appOrder = true;
+    const Slice list = translate(m, o);
+    CHECK((ids(list) == std::vector<std::string>{"action:quit-sample-player", "action:open", "action:delete", "action:exit-nodes"}));
+    CHECK(list.items[0].control == "pull" && list.items[0].icon == "tt-quit");
+}
+
+/// Slot memory from versions that took "Quit <the app>" for an ordinary slice.
+void quitInOldMemory()
+{
+    const std::string old =
+        "ticktock-context-pie-slots 1\n[status_icon_1|tray|]\n"
+        "action:quit-sample-player-2-1\tQuit Sample Player 2.1\t\t0\t1\t0\t0\n"
+        "action:open\tOpen\t\t0\t1\t0\t0\naction:settings\tSettings\t\t0\t1\t0\t0\n";
+    const std::string key = "status_icon_1|tray|";
+    for (const Shape shape : {Shape::Fan, Shape::Ring}) {
+        const std::size_t quitAt = shape == Shape::Fan ? 2 : 1; // three slots: 120 degrees, the first of the two nearest 6 o'clock
+        SourceMenu m;
+        m.title = "Sample Player";
+        m.actionType = "test";
+        m.items = {item("Quit Sample Player 2.1"), item("Open"), item("Settings")};
+        TranslateOptions o;
+        o.app = "status_icon_1";
+        o.targetKind = "tray";
+        o.shape = shape;
+        SlotMemory memory;
+        o.memory = &memory;
+        // Still in the menu: it leaves its old place at once.
+        CHECK(memory.load(old));
+        Slice pie = translate(m, o);
+        CHECK(pie.items.size() == 3 && pie.items[quitAt].control == "pull" && pie.items[quitAt].id == "action:quit-sample-player-2-1");
+        CHECK(ids(translate(m, o)) == ids(pie));
+        CHECK(memory.level(key)[0].role == int(Role::Destructive) && memory.level(key)[0].icon == "tt-quit");
+        // Renamed since (a new version in it): one Quit, not a dimmed twin beside it.
+        CHECK(memory.load(old));
+        m.items[0] = item("Quit Sample Player 2.2");
+        pie = translate(m, o);
+        CHECK(pie.items.size() == 3 && pie.items[quitAt].id == "action:quit-sample-player-2-2" && pie.items[quitAt].enabled);
+        CHECK(memory.level(key).size() == 3);
+        CHECK(engineAccepts(toMenuDocument(pie)));
+        // Gone for now: dimmed, where a Quit sits.
+        CHECK(memory.load(old));
+        m.items.erase(m.items.begin());
+        pie = translate(m, o);
+        CHECK(pie.items.size() == 3 && pie.items[quitAt].id == "action:quit-sample-player-2-1" && !pie.items[quitAt].enabled && pie.items[quitAt].icon == "tt-quit");
+    }
+}
+
 void slicesKeepTheirPlaces()
 {
     SlotMemory memory;
@@ -236,6 +419,33 @@ void slicesKeepTheirPlaces()
     CHECK(!reloaded.levels().empty()); // a refused load keeps what it had
 }
 
+/// KDE's hamburger menu, hidden while the window shows its button, is no item
+/// of a context menu, and a slot an older version gave it is free again.
+void noHiddenWindowMenu()
+{
+    SourceMenu m;
+    m.actionType = "test";
+    SourceItem window = item("Menu");
+    window.icon = "application-menu";
+    window.visible = false;
+    m.items = {window, item("Create New"), item("Properties")};
+    SlotMemory memory;
+    TranslateOptions o;
+    o.app = "files";
+    o.targetKind = "qmenu";
+    o.memory = &memory;
+    SourceMenu before = m;
+    before.items[0].icon.clear(); // as it was remembered: a hidden item keeps its slot
+    CHECK(translate(before, o).items.size() == 3);
+    const Slice pie = translate(m, o);
+    CHECK(pie.items.size() == 2 && pie.items[0].id == "action:create-new" && pie.items[1].id == "action:properties");
+    CHECK(translate(m, o).items.size() == 2);
+    // Shown, with what is in it, it stays.
+    m.items[0].visible = true;
+    m.items[0].children = {item("File")};
+    CHECK(translate(m, {}).items.size() == 3);
+}
+
 void unlabelledItems()
 {
     // Real menus carry items a pie cannot show: Dolphin's context menu has an
@@ -255,6 +465,36 @@ void unlabelledItems()
         CHECK(!s.label.empty());
     }
     CHECK(engineAccepts(toMenuDocument(root)));
+}
+
+/// The hub and the list's header name what the menu is for (rules 2.19,
+/// 2.42), not the window: a file's list (Shift and right-click), a drop's ring.
+void namesTheTarget()
+{
+    SourceMenu m;
+    m.title = "Documents";
+    m.actionType = "test";
+    m.items = {item("Move Here"), item("Copy Here")};
+    TranslateOptions list;
+    list.appOrder = true;
+    for (const TranslateOptions &o : {TranslateOptions{}, list}) {
+        SourceMenu one = m;
+        one.selection = {"Letter.txt"};
+        one.selectionCount = 1;
+        Slice root = translate(one, o);
+        CHECK(root.label == "Letter.txt" && root.description == "Documents");
+        one.selectionCount = 3; // the app may give only the first names
+        root = translate(one, o);
+        CHECK(root.label == "3 items" && root.description == "Documents");
+        CHECK(engineAccepts(toMenuDocument(root)));
+        root = translate(m, o);
+        CHECK(root.label == "Documents" && root.description.empty());
+        // A selected text is one line, and cut.
+        one.selection = {"one line\nand another, longer than the forty characters a hub has"};
+        one.selectionCount = 1;
+        root = translate(one, o);
+        CHECK(root.label == "one line and another, longer than the fo\xe2\x80\xa6");
+    }
 }
 
 void menuBar()
@@ -455,8 +695,13 @@ int main()
     trayPie();
     anchoredVerbs();
     statesAndGroups();
+    quitWordings();
+    quitPlaces();
+    quitInOldMemory();
     slicesKeepTheirPlaces();
+    noHiddenWindowMenu();
     unlabelledItems();
+    namesTheTarget();
     menuBar();
     classicList();
     classicListSeparatorsAndRadios();

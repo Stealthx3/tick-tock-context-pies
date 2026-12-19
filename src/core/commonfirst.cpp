@@ -51,6 +51,11 @@ const std::array<Verb, 13> verbs{{
 }};
 constexpr int quitVerb = 12;
 
+constexpr int copyVerb = 1;
+constexpr int pasteVerb = 2;
+constexpr int cutVerb = 3;
+constexpr int renameVerb = 4;
+
 bool oneOf(const std::string &s, std::initializer_list<const char *> words)
 {
     return std::any_of(words.begin(), words.end(), [&](const char *w) {
@@ -80,12 +85,38 @@ std::string plainLabel(const std::string &label)
     return s;
 }
 
+std::string plainName(const SourceItem &item)
+{
+    std::string name = lower(item.name);
+    std::replace(name.begin(), name.end(), '_', '-');
+    return name;
+}
+
+bool isSelectAll(const SourceItem &item)
+{
+    return oneOf(plainName(item), {"edit-select-all", "select-all"}) || item.icon == "edit-select-all" || plainLabel(item.label) == "select all";
+}
+
+/// New, or a Create New menu.
+bool makesNew(const SourceItem &item)
+{
+    return oneOf(plainName(item), {"file-new", "create-new", "new-menu", "create-dir"}) || oneOf(item.icon, {"document-new", "folder-new"})
+        || oneOf(plainLabel(item.label), {"new", "create new", "new folder"});
+}
+
 /// An entry chosen for the pie.
 struct Chosen {
     Entry entry;
     int slot = noSlot; ///< The place it has, or noSlot.
     int order = 0; ///< Its place in the app's order (absent ones last).
 };
+
+/// A direction kept empty for a verb the menu has only at times.
+struct Reserved {
+    Role role;
+    int slot;
+};
+const std::string reservedPrefix = "reserved:"; // its line in the slot memory
 
 struct Section {
     std::string id;
@@ -152,11 +183,46 @@ bool isAnchored(const Entry &e, const CommonFirstOptions &o)
     return directionOf(e.role).has_value();
 }
 
+/// The directions to keep empty in a right-click menu, for the verbs its
+/// entries tell of and it does not have now (docs/translation.md, "Verbs that
+/// come and go").
+std::vector<Reserved> reservedFor(const std::vector<Entry> &entries, const CommonFirstOptions &o)
+{
+    if (!o.reserve || !o.anchor || o.shape != Shape::Ring) {
+        return {};
+    }
+    const auto has = [&](Hint h) {
+        return std::any_of(entries.begin(), entries.end(), [h](const Entry &e) {
+            return e.hint == h;
+        });
+    };
+    const auto hasRole = [&](Role r) {
+        return std::any_of(entries.begin(), entries.end(), [r](const Entry &e) {
+            return e.role == r;
+        });
+    };
+    const bool selection = has(Hint::Selection);
+    std::vector<Reserved> out;
+    if (!hasRole(Role::Paste) && (selection || has(Hint::Copy) || has(Hint::New))) {
+        out.push_back({Role::Paste, 2});
+    }
+    if (!hasRole(Role::Copy) && (selection || (has(Hint::Paste) && !has(Hint::New)))) {
+        out.push_back({Role::Copy, 6});
+    }
+    if (!hasRole(Role::Destructive) && selection) {
+        out.push_back({Role::Destructive, 4});
+    }
+    return out;
+}
+
 /// Gives every chosen entry a slot, keeping the ones it has where they are
-/// free, and returns More's.
-int assignSlots(std::vector<Chosen> &chosen, const CommonFirstOptions &o)
+/// free, and returns More's. Nothing goes to a reserved direction.
+int assignSlots(std::vector<Chosen> &chosen, const std::vector<Reserved> &reserved, const CommonFirstOptions &o)
 {
     std::array<bool, ringSlots> taken{};
+    for (const Reserved &r : reserved) {
+        taken[std::size_t(r.slot)] = true;
+    }
     int more = moreSlotInRing;
     const auto give = [&](Chosen &c, int slot) {
         c.slot = slot;
@@ -179,6 +245,9 @@ int assignSlots(std::vector<Chosen> &chosen, const CommonFirstOptions &o)
                 rest.push_back(&c);
             }
         }
+        std::stable_partition(last.begin(), last.end(), [](const Chosen *c) {
+            return !c->entry.quit; // Quit is the farthest of them
+        });
         more = int(ringSlots - 1 - last.size());
         taken[std::size_t(more)] = true;
         for (std::size_t i = 0; i < last.size(); ++i) {
@@ -206,6 +275,12 @@ int assignSlots(std::vector<Chosen> &chosen, const CommonFirstOptions &o)
                 std::stable_partition(verbs.begin(), verbs.end(), [](const Chosen *c) {
                     return c->slot != noSlot;
                 });
+                if (o.tray) {
+                    // Of the ones new here, Quit has the bottom.
+                    std::stable_partition(verbs.begin(), verbs.end(), [](const Chosen *c) {
+                        return c->slot != noSlot || c->entry.quit;
+                    });
+                }
                 if (role == Role::Default && verbs.size() > 1) {
                     verbs.resize(1); // one default action
                 }
@@ -253,14 +328,16 @@ int assignSlots(std::vector<Chosen> &chosen, const CommonFirstOptions &o)
 }
 } // namespace
 
-VerbMatch commonVerb(const SourceItem &item, Role role)
+VerbMatch commonVerb(const SourceItem &item, Role role, bool quit)
 {
+    if (quit) {
+        return {quitVerb, 3}; // in any wording (quitentry.h)
+    }
     // An app, a submenu or a switch is not a verb, whatever its name.
-    if (!item.app.empty() || !item.children.empty() || item.toggle != Toggle::None) {
+    if (!item.app.empty() || !item.children.empty() || item.submenu || item.toggle != Toggle::None) {
         return {};
     }
-    std::string name = lower(item.name);
-    std::replace(name.begin(), name.end(), '_', '-');
+    const std::string name = plainName(item);
     const std::string label = plainLabel(item.label);
     VerbMatch best;
     for (std::size_t i = 0; i < verbs.size(); ++i) {
@@ -292,12 +369,12 @@ void rankEntries(std::vector<Entry> &entries, const std::vector<const SourceItem
     for (std::size_t i = 0; i < entries.size(); ++i) {
         Entry &e = entries[i];
         const SourceItem *s = sources[i];
-        const VerbMatch match = s ? commonVerb(*s, e.role) : VerbMatch{};
+        const VerbMatch match = s ? commonVerb(*s, e.role, e.quit) : VerbMatch{};
         if (match.verb >= 0 && match.strength > strength[std::size_t(match.verb)]) {
             owner[std::size_t(match.verb)] = int(i);
             strength[std::size_t(match.verb)] = match.strength;
         }
-        const bool group = !s || !s->children.empty();
+        const bool group = !s || !s->children.empty() || s->submenu;
         e.rank = e.role == Role::Default ? Rank::Default
             : e.priority == Priority::High ? Rank::Important
             : s && !s->visible             ? Rank::Hidden
@@ -309,6 +386,14 @@ void rankEntries(std::vector<Entry> &entries, const std::vector<const SourceItem
         const bool told = s && s->app.empty() && s->toggle == Toggle::None
             && ((!s->name.empty() && names[s->name] == 1) || !s->shortcut.empty() || endsInEllipsis(s->label));
         e.action = match.verb >= 0 || e.rank <= Rank::Important || group || told;
+        // Copy's icon is also on Copy link and the like: not enough for a hint.
+        const bool sure = match.strength > 1;
+        e.hint = !s || !s->app.empty()                                                       ? Hint::None
+            : (sure && (match.verb == cutVerb || match.verb == renameVerb)) || isSelectAll(*s) ? Hint::Selection
+            : sure && match.verb == copyVerb                                                   ? Hint::Copy
+            : sure && match.verb == pasteVerb                                                  ? Hint::Paste
+            : makesNew(*s)                                                                     ? Hint::New
+                                                                                               : Hint::None;
     }
     for (std::size_t v = 0; v < owner.size(); ++v) {
         if (owner[v] >= 0) {
@@ -384,9 +469,19 @@ std::vector<Slice> commonFirst(std::vector<Entry> entries, const CommonFirstOpti
         return all > 0 && there * 2 >= all; // at least half: the same menu
     };
 
+    const auto isReserved = [](const PlacedSlice &p) {
+        return p.id.rfind(reservedPrefix, 0) == 0;
+    };
+    const auto isChosen = [&](const std::vector<Chosen> &in, const std::string &id) {
+        return std::any_of(in.begin(), in.end(), [&](const Chosen &c) {
+            return c.entry.slice.id == id;
+        });
+    };
+
     // The places this menu has from before: the remembered layout most of
     // whose slices it has.
     std::vector<Chosen> chosen;
+    std::vector<Reserved> reserved;
     std::optional<std::size_t> layout;
     if (layouts) {
         std::size_t most = 0;
@@ -395,7 +490,8 @@ std::vector<Slice> commonFirst(std::vector<Entry> entries, const CommonFirstOpti
             const auto there = std::size_t(std::count_if(p.begin(), p.end(), [&](const PlacedSlice &s) {
                 return isThere(s.id);
             }));
-            if (mostThere(there, p.size()) && there > most) {
+            const auto all = p.size() - std::size_t(std::count_if(p.begin(), p.end(), isReserved));
+            if (mostThere(there, all) && there > most) {
                 most = there;
                 layout = l;
             }
@@ -410,12 +506,17 @@ std::vector<Slice> commonFirst(std::vector<Entry> entries, const CommonFirstOpti
         c.entry.slice.label = label.empty() ? id : label;
         c.entry.slice.icon = icon;
         c.entry.slice.enabled = false; // rule 2.28: not on this target, or not now
+        c.entry.quit = icon == "tt-quit";
         c.slot = slot;
         c.order = 2 * int(entries.size());
         return c;
     };
     if (layout) {
         for (const PlacedSlice &p : (*layouts)[*layout]) {
+            if (isReserved(p)) {
+                reserved.push_back({Role(p.role), p.slot});
+                continue;
+            }
             if (const int i = indexOf(p.id); i >= 0) {
                 chosen.push_back(chooseEntry(i, p.slot));
             } else if (const Section *s = sectionOf(p.id)) {
@@ -426,24 +527,64 @@ std::vector<Slice> commonFirst(std::vector<Entry> entries, const CommonFirstOpti
                 chosen.back().entry.priority = Priority(p.priority);
                 chosen.back().entry.rank = p.rank;
             }
+            // Known for a verb only now (a Quit in another wording): it
+            // goes to its direction.
+            Chosen &c = chosen.back();
+            if (c.entry.role != Role(p.role) && isAnchored(c.entry, o)) {
+                c.slot = noSlot;
+                std::erase_if(reserved, [&](const Reserved &r) {
+                    return r.role == c.entry.role;
+                });
+            }
         }
     } else {
-        // Grown from a ring of at most eight: its slices keep their places.
+        // Grown from a ring of at most eight: its slices keep their places,
+        // but for the one where More goes, and the one in the direction of a
+        // verb that comes with this opening. Those two go into More.
+        const std::size_t n = before.slots.size();
+        const auto inBefore = [&](const std::string &id) {
+            return std::any_of(before.slots.begin(), before.slots.end(), [&](const Entry &e) {
+                return e.slice.id == id;
+            });
+        };
+        const auto hadRole = [&](Role role) {
+            return std::any_of(before.slots.begin(), before.slots.end(), [&](const Entry &e) {
+                return e.role == role;
+            });
+        };
         const auto there = std::size_t(std::count_if(before.slots.begin(), before.slots.end(), [&](const Entry &e) {
             return indexOf(e.slice.id) >= 0;
         }));
-        const std::size_t n = before.slots.size();
         if (mostThere(there, n)) {
-            // In a full ring one slice gives its place to More.
-            std::size_t given = n;
-            if (n == ringSlots) {
-                given = std::size_t(moreSlotInRing);
-                while (o.anchor && o.shape == Shape::Fan && given > 0 && before.slots[given].role == Role::Destructive) {
-                    --given;
+            std::set<std::size_t> given;
+            std::vector<int> verbsNow; // the entries that take a direction
+            std::set<Role> taking;
+            for (std::size_t i = 0; i < entries.size(); ++i) {
+                const Entry &e = entries[i];
+                if (inBefore(e.slice.id) || !isAnchored(e, o)) {
+                    continue;
+                }
+                if (o.shape == Shape::Fan && e.role == Role::Destructive) {
+                    verbsNow.push_back(int(i));
+                } else if (!hadRole(e.role) && taking.insert(e.role).second) {
+                    verbsNow.push_back(int(i));
+                    if (n == ringSlots || o.shape == Shape::Fan) {
+                        given.insert(o.shape == Shape::Fan ? 0 : std::size_t(std::lround(*directionOf(e.role) / 45.0)));
+                    }
                 }
             }
+            if (o.anchor && o.shape == Shape::Fan) {
+                // Room for More and the new destructive ones before the old.
+                for (std::size_t s = n; s-- > 0 && n - given.size() + verbsNow.size() + 1 > ringSlots;) {
+                    if (before.slots[s].role != Role::Destructive) {
+                        given.insert(s);
+                    }
+                }
+            } else if (n == ringSlots) {
+                given.insert(std::size_t(moreSlotInRing));
+            }
             for (std::size_t s = 0; s < n; ++s) {
-                if (s == given) {
+                if (given.count(s)) {
                     continue;
                 }
                 const Entry &was = before.slots[s];
@@ -462,8 +603,21 @@ std::vector<Slice> commonFirst(std::vector<Entry> entries, const CommonFirstOpti
                     chosen.back().entry.rank = was.role == Role::Standard ? Rank::Plain : Rank::Verb;
                 }
             }
+            for (const int i : verbsNow) {
+                if (chosen.size() < maxEntries) {
+                    chosen.push_back(chooseEntry(i, noSlot));
+                }
+            }
+            for (const Reserved &r : reservedFor(entries, o)) {
+                if (chosen.size() + reserved.size() < maxEntries) { // only where there is room
+                    reserved.push_back(r);
+                }
+            }
+        } else {
+            reserved = reservedFor(entries, o);
         }
     }
+    const std::size_t room = maxEntries - reserved.size();
 
     // Named sections as groups (rule 2.25), where they save slices: not so
     // many that the pie has room left.
@@ -488,7 +642,7 @@ std::vector<Slice> commonFirst(std::vector<Entry> entries, const CommonFirstOpti
             const auto open = std::size_t(std::count_if(entries.begin(), entries.end(), [&](const Entry &e) {
                 return !isCovered(used, e);
             }));
-            if (open + used.size() >= maxEntries) {
+            if (open + used.size() >= room) {
                 break;
             }
             used.erase(std::min_element(used.begin(), used.end(), [](const Section *a, const Section *b) {
@@ -503,11 +657,6 @@ std::vector<Slice> commonFirst(std::vector<Entry> entries, const CommonFirstOpti
         }
     }
 
-    const auto isChosen = [&](const std::string &id) {
-        return std::any_of(chosen.begin(), chosen.end(), [&](const Chosen &c) {
-            return c.entry.slice.id == id;
-        });
-    };
     struct Candidate {
         int rank;
         int order;
@@ -516,48 +665,57 @@ std::vector<Slice> commonFirst(std::vector<Entry> entries, const CommonFirstOpti
     };
     std::vector<Candidate> candidates;
     for (std::size_t i = 0; i < entries.size(); ++i) {
-        if (!isChosen(entries[i].slice.id) && !isCovered(used, entries[i])) {
+        if (!isChosen(chosen, entries[i].slice.id) && !isCovered(used, entries[i])) {
             candidates.push_back({entries[i].rank, 2 * int(i) + 1, int(i), nullptr});
         }
     }
     for (const Section *s : used) {
-        if (!isChosen(s->id)) {
+        if (!isChosen(chosen, s->id)) {
             candidates.push_back({Rank::Group, 2 * int(s->members.front()), -1, s});
         }
     }
     std::sort(candidates.begin(), candidates.end(), [](const Candidate &a, const Candidate &b) {
         return a.rank != b.rank ? a.rank < b.rank : a.order < b.order;
     });
+    // What has a place keeps it: only a free one is filled. A verb whose
+    // direction is kept for it takes that; one that comes too late for a place
+    // is in More only.
     for (const Candidate &c : candidates) {
-        int slot = noSlot;
-        if (chosen.size() >= maxEntries) {
-            // A common action the menu did not have before takes the place of
-            // the least common slice, once; nothing else moves a slice out.
-            const auto least = std::max_element(chosen.begin(), chosen.end(), [](const Chosen &a, const Chosen &b) {
-                return a.entry.rank != b.entry.rank ? a.entry.rank < b.entry.rank : a.order < b.order;
-            });
-            if (c.rank > Rank::Important || least->entry.rank <= c.rank) {
-                break; // the candidates after it are less common still
+        Chosen added = c.section ? chooseSection(*c.section, noSlot) : chooseEntry(c.index, noSlot);
+        const auto kept = std::find_if(reserved.begin(), reserved.end(), [&](const Reserved &r) {
+            return r.role == added.entry.role;
+        });
+        if (kept != reserved.end()) {
+            reserved.erase(kept);
+        } else if (chosen.size() + reserved.size() >= maxEntries) {
+            continue;
+        } else if (layout && o.shape == Shape::Fan && isAnchored(added.entry, o) && added.entry.role == Role::Destructive) {
+            // At the far end it would push More, and what is there, inward.
+            const auto ends = int(std::count_if(chosen.begin(), chosen.end(), [](const Chosen &x) {
+                return x.entry.role == Role::Destructive;
+            }));
+            const int more = int(ringSlots) - 2 - ends;
+            if (std::any_of(chosen.begin(), chosen.end(), [more](const Chosen &x) {
+                    return x.entry.role != Role::Destructive && x.slot >= more;
+                })) {
+                continue;
             }
-            slot = least->slot;
-            chosen.erase(least);
-        }
-        Chosen added = c.section ? chooseSection(*c.section, slot) : chooseEntry(c.index, slot);
-        if (isAnchored(added.entry, o)) {
-            added.slot = noSlot; // its direction (rule 2.31), not just any free place
         }
         chosen.push_back(std::move(added));
     }
     std::stable_sort(chosen.begin(), chosen.end(), [](const Chosen &a, const Chosen &b) {
         return a.order < b.order;
     });
-    const int more = assignSlots(chosen, o);
+    const int more = assignSlots(chosen, reserved, o);
 
     if (layouts) {
         PlacedLayout placed;
         for (const Chosen &c : chosen) {
             const Slice &s = c.entry.slice;
             placed.push_back({s.id, s.label, s.icon, int(c.entry.role), int(c.entry.priority), c.slot, c.entry.rank});
+        }
+        for (const Reserved &r : reserved) {
+            placed.push_back({reservedPrefix + std::to_string(r.slot), {}, {}, int(r.role), int(Priority::Normal), r.slot, Rank::Plain});
         }
         if (layout) {
             layouts->erase(layouts->begin() + std::ptrdiff_t(*layout));
@@ -572,7 +730,7 @@ std::vector<Slice> commonFirst(std::vector<Entry> entries, const CommonFirstOpti
     // such entry fits where More would be.
     std::vector<std::size_t> left;
     for (std::size_t i = 0; i < entries.size(); ++i) {
-        if (!isChosen(entries[i].slice.id) && !isCovered(used, entries[i])) {
+        if (!isChosen(chosen, entries[i].slice.id) && !isCovered(used, entries[i])) {
             left.push_back(i);
         }
     }

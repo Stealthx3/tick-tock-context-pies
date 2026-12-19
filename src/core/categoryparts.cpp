@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <string_view>
 
 namespace ticktock::contextpies::detail
 {
@@ -50,7 +51,7 @@ std::string hubText(const std::string &text)
 
 bool showable(const SourceItem &item)
 {
-    return !item.children.empty() || item.label.find_first_not_of(" \t\n") != std::string::npos;
+    return !hiddenWindowMenu(item) && (!item.children.empty() || item.label.find_first_not_of(" \t\n") != std::string::npos);
 }
 
 /// The app's own action as a slice, with an id from its name or label
@@ -116,6 +117,15 @@ std::optional<Slice> group(const char *id, const char *label, const char *icon, 
     }
     if (flat.empty()) {
         return std::nullopt;
+    }
+    if (std::string_view(id) == "share-targets") {
+        // Purpose gives an upload (Pastebin, Imgur) the Paste icon. Nothing
+        // here pastes: it is one more place to share to.
+        for (auto &t : flat) {
+            if (t.icon == "tt-paste") {
+                t.icon = icon;
+            }
+        }
     }
     Slice g;
     g.id = id;

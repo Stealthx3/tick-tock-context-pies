@@ -5,6 +5,9 @@
 
 #include "menureaders.h"
 #include "appofaction.h"
+#include "quitwords.h"
+
+#include <quitentry.h>
 
 #include <algorithm>
 
@@ -12,6 +15,7 @@
 #include <QActionGroup>
 #include <QDBusArgument>
 #include <QDBusConnection>
+#include <QDBusConnectionInterface>
 #include <QDBusMessage>
 #include <QDBusObjectPath>
 #include <QDBusPendingCall>
@@ -124,6 +128,7 @@ SourceItem dbusItem(const DBusMenuNode &node)
     item.toggle = toggle == u"checkmark"_s ? Toggle::Check : toggle == u"radio"_s ? Toggle::Radio : Toggle::None;
     item.checked = p.value(u"toggle-state"_s).toInt() == 1;
     item.ref = std::to_string(node.id);
+    item.submenu = p.value(u"children-display"_s).toString() == u"submenu"_s;
     for (const DBusMenuNode &child : node.children) {
         item.children.push_back(dbusItem(child));
     }
@@ -154,6 +159,34 @@ std::optional<DBusMenuNode> layout(const QString &service, const QString &path, 
         return std::nullopt;
     }
     return readDBusMenuLayout(reply.arguments().at(1).value<QDBusArgument>());
+}
+
+/// The program that owns a bus name: its file's name and its process name.
+/// Tray items often have an Id and Title that say nothing of the app. Asks
+/// the bus itself, never the app.
+std::vector<std::string> programNames(const QString &service)
+{
+    const QDBusConnection bus = QDBusConnection::sessionBus();
+    if (!bus.isConnected() || service.isEmpty()) {
+        return {};
+    }
+    const QDBusReply<uint> pid = bus.interface()->servicePid(service);
+    if (!pid.isValid() || pid.value() == 0) {
+        return {};
+    }
+    const QString proc = u"/proc/%1/"_s.arg(pid.value());
+    std::vector<std::string> names;
+    QString program = QFile::symLinkTarget(proc + u"exe"_s);
+    if (program.endsWith(u" (deleted)"_s)) {
+        program.chop(10); // updated while it runs
+    }
+    if (const QString name = QFileInfo(program).fileName(); !name.isEmpty()) {
+        names.push_back(s(name));
+    }
+    if (QFile comm(proc + u"comm"_s); comm.open(QIODevice::ReadOnly)) {
+        names.push_back(comm.readAll().trimmed().toStdString());
+    }
+    return names;
 }
 
 SourceItem qmenuItem(QAction *a, const QString &ref, QMenu *menu)
@@ -187,6 +220,7 @@ SourceItem qmenuItem(QAction *a, const QString &ref, QMenu *menu)
     }
     item.ref = s(ref);
     if (QMenu *sub = a->menu()) {
+        item.submenu = true;
         Q_EMIT sub->aboutToShow(); // late content (rule 2.23)
         const auto actions = sub->actions();
         for (int i = 0; i < actions.size(); ++i) {
@@ -251,6 +285,10 @@ SourceMenu dbusMenuSource(const DBusMenuNode &root, const QString &service, cons
     m.link = s(root.properties.value(u"x-ticktock-link"_s).toString());
     for (const DBusMenuNode &child : root.children) {
         m.items.push_back(dbusItem(child));
+    }
+    m.quitWords = quitWords();
+    if (quitNeedsAppName(m.items, m.quitWords)) {
+        m.appNames = programNames(service);
     }
     return m;
 }

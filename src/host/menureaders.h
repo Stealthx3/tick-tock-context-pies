@@ -56,7 +56,9 @@ DBusMenuNode readDBusMenuLayout(const QDBusArgument &argument);
 /// shortcuts become Qt's text ("Ctrl+Q"), and every item's ref is its DBusMenu
 /// id, which the click goes back with. DBusMenu has no item names, so ids come
 /// from labels (docs/translation.md). Each leaf's action is "dbusmenu.event"
-/// with args service and path.
+/// with args service and path. It carries the person's words for Quit
+/// (quitwords.h) and, when an entry such as "Exit Foo" needs them to be told,
+/// the names of the program that owns the service.
 SourceMenu dbusMenuSource(const DBusMenuNode &root, const QString &service, const QString &path);
 
 /// Fetches a DBusMenu: AboutToShow, then the whole layout; submenus that fill

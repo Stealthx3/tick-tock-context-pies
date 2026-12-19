@@ -145,8 +145,9 @@ void chosenByWhatTheyAre()
     m.items.push_back(item("Einfügen", {}, "edit-paste"));
     m.items.push_back(item("Umbenennen", "renamefile"));
     m.items.push_back(item("Suchen", {}, "edit-find"));
+    // (Rename tells of a selection, so 6 o'clock waits for a Delete.)
     Slice pie = translate(m, {});
-    CHECK((ids(pie.items) == Ids{"eins", "zwei", "einfügen", "drei", "renamefile", "suchen", "edit-copy", moreId}));
+    CHECK((ids(pie.items) == Ids{"eins", "zwei", "einfügen", "renamefile", "-", "suchen", "edit-copy", moreId}));
 
     // The default action, then verbs, then what the app marks, then submenus,
     // then the app's order; what it marks as minor last.
@@ -406,23 +407,201 @@ void comingAndGoing()
     CHECK(ids(r.open(editor())) == ids(first));
 }
 
-void aCommonActionArrives()
+/// Dolphin's menu on a folder's empty space, as the Qt bridge exports it.
+SourceMenu emptySpace(bool paste)
 {
-    // Copy comes only with a selection: it takes its direction, the least
-    // common slice goes into More, and from then on the places hold.
+    SourceMenu m = menuOf({submenu("Create New", {"Folder", "Text File"}), submenu("Open With", {"A", "B"}), item("Paste", "edit_paste", "edit-paste"),
+                           item("Add to Places", "add_to_places", "bookmark-new"), submenu("Sort By", {"Name", "Size"}), submenu("View Mode", {"Icons", "Details"}),
+                           item("Open Terminal Here", "open_terminal_here"), submenu("Activities", {"All"}), submenu("Compress", {"Here"}),
+                           submenu("Assign Tags", {"New"}), item("Properties", "properties", "document-properties")});
+    m.items[0].name = "new_menu";
+    if (!paste) {
+        m.items.erase(m.items.begin() + 2);
+    }
+    return m;
+}
+
+void verbsThatComeAndGo()
+{
+    // Before anything was copied, Paste is not in the menu: 3 o'clock stays
+    // empty for it, since Create New says this is a place to paste into.
     Remembered r;
-    SourceMenu m = plain({"Open", "A", "B", "C", "D", "E", "F", "G", "H"});
-    const auto first = r.open(m);
-    CHECK((ids(first) == Ids{"open", "a", "b", "c", "d", "e", "f", moreId}));
-    SourceMenu with = m;
-    with.items.push_back(item("Copy"));
-    const auto second = r.open(with);
-    CHECK(second[6].id == "action:copy" && !find(second, "action:f"));
-    CHECK(std::equal(first.begin(), first.begin() + 6, second.begin(), [](const Slice &a, const Slice &b) {
+    const auto first = r.open(emptySpace(false));
+    CHECK((ids(first) == Ids{"new-menu", "open-with", "-", "sort-by", "view-mode", "activities", "properties", moreId}));
+    const auto copied = r.open(emptySpace(true));
+    CHECK((ids(copied) == Ids{"new-menu", "open-with", "edit-paste", "sort-by", "view-mode", "activities", "properties", moreId}));
+    // The clipboard is empty again: Paste dimmed, nothing else touched.
+    const auto cleared = r.open(emptySpace(false));
+    CHECK(ids(cleared) == ids(copied) && !cleared[2].enabled && cleared[2].label == "Paste");
+    // The other way round, it is the same pie.
+    Remembered other;
+    CHECK(ids(other.open(emptySpace(true))) == ids(copied) && ids(other.open(emptySpace(false))) == ids(copied));
+    // One that never has Paste keeps the empty place, and the same pie.
+    Remembered never;
+    for (int i = 0; i < 5; ++i) {
+        CHECK(ids(never.open(emptySpace(false))) == ids(first));
+    }
+    CHECK(accepted(translate(emptySpace(false), {})));
+
+    // Cut tells of a selection: Copy, Paste and Delete may come.
+    SourceMenu m = plain({"Cut", "A", "B", "C", "D", "E", "F", "G", "H"});
+    Remembered s;
+    CHECK((ids(s.open(m)) == Ids{"cut", "a", "-", "b", "-", "c", "-", moreId}));
+    for (const char *l : {"Delete", "Copy", "Paste"}) {
+        m.items.push_back(item(l));
+    }
+    CHECK((ids(s.open(m)) == Ids{"cut", "a", "paste", "b", "delete", "c", "copy", moreId}));
+
+    // No entry tells of them (a player's menu): a full pie. Copy, should it
+    // come after all, is in More only; nothing gives way to it.
+    m = plain({"Open", "A", "B", "C", "D", "E", "F", "G", "H"});
+    Remembered p;
+    const auto full = p.open(m);
+    CHECK((ids(full) == Ids{"open", "a", "b", "c", "d", "e", "f", moreId}));
+    m.items.push_back(item("Copy"));
+    const auto late = p.open(m);
+    CHECK(ids(late) == ids(full) && find(late[7].items, "action:copy"));
+    // "Copy link" alone tells of no Paste.
+    m = plain({"Open", "A", "B", "C", "D", "E", "F", "G"});
+    m.items.push_back(item("Copy link", {}, "edit-copy"));
+    const Slice links = translate(m, {});
+    CHECK(std::none_of(links.items.begin(), links.items.end(), [](const Slice &x) {
+        return x.gap;
+    }));
+
+    // Only a right-click menu's first level: a menu bar's menus and a tray
+    // menu list their verbs whether they can run or not.
+    SourceMenu bar = menuOf({item("File")});
+    bar.items[0].children = plain({"New", "A", "B", "C", "D", "E", "F", "G", "H"}).items;
+    TranslateOptions o;
+    o.targetKind = "menubar";
+    CHECK(translate(bar, o).items[0].items[2].id == "action:b");
+    o.targetKind = "tray";
+    CHECK(translate(plain({"New", "A", "B", "C", "D", "E", "F", "G", "H"}), o).items[2].id == "action:b");
+
+    // A ring of eight that Paste makes nine: Paste takes its direction, what
+    // was there goes into More, and nothing goes to another direction.
+    Remembered g;
+    SourceMenu ring = plain({"New", "A", "B", "C", "D", "E", "F", "G"});
+    Places places;
+    CHECK(places.hold(g.open(ring)));
+    ring.items.push_back(item("Paste"));
+    const auto nine = g.open(ring);
+    CHECK(places.hold(nine));
+    CHECK((ids(nine) == Ids{"new", "a", "paste", "c", "d", "e", "f", moreId}));
+}
+
+/// No order of openings moves a slice: menus that come with any of their
+/// entries, in any order, over and over.
+void nothingEverMoves()
+{
+    const std::vector<const char *> labels{"Undo", "Cut", "Copy", "Paste", "Delete", "Rename", "Select all", "New", "A", "B", "C", "D", "E", "F", "G", "H"};
+    unsigned seed = 7;
+    const auto next = [&seed] {
+        seed = seed * 1103515245u + 12345u;
+        return (seed >> 16) & 0x7fff;
+    };
+    for (const Shape shape : {Shape::Ring, Shape::Fan}) {
+        for (int run = 0; run < 300; ++run) {
+            Remembered r;
+            r.o.shape = shape;
+            SourceMenu start = plain({});
+            for (const char *l : labels) {
+                if (next() % 4) { // most of them, so it is the same menu each time
+                    start.items.push_back(item(l));
+                }
+            }
+            if (start.items.size() <= 8) {
+                continue;
+            }
+            Places places;
+            std::vector<Slice> last = translate(start, r.o).items;
+            CHECK(places.hold(last));
+            for (int opening = 0; opening < 12; ++opening) {
+                SourceMenu m = plain({});
+                for (const char *l : labels) {
+                    if (next() % 8) {
+                        m.items.push_back(item(l));
+                    }
+                }
+                const std::size_t layouts = r.memory.layouts(shape == Shape::Fan ? "org.example.app|qmenu||fan" : "org.example.app|qmenu||ring").size();
+                const std::vector<Slice> now = translate(m, r.o).items;
+                if (r.memory.layouts(shape == Shape::Fan ? "org.example.app|qmenu||fan" : "org.example.app|qmenu||ring").size() != layouts) {
+                    break; // taken for another menu: a pie of its own
+                }
+                if (!find(now, moreId)) {
+                    continue; // the one entry left over sits where More is
+                }
+                CHECK(places.hold(now));
+                for (const Slice &s : last) {
+                    CHECK(s.gap || find(now, s.id)); // and none leaves
+                }
+                last = now;
+            }
+        }
+    }
+}
+
+void quitOnAPieWithMore()
+{
+    // Quit in an app's own wording (quitentry.h): a fan's far end, after
+    // another destructive entry, and the bottom of a tray's ring.
+    SourceMenu m = plain({"Quit Harbor Sync", "Show", "Pause", "Recent", "Folder", "Account", "Help", "About", "Delete"});
+    m.title = "Harbor Sync";
+    Remembered r;
+    r.o.targetKind = "tray";
+    r.o.app = "harbor-sync";
+    const auto ring = r.open(m);
+    CHECK(ring[4].id == "action:quit-harbor-sync" && ring[4].control == "pull" && ring[4].icon == "tt-quit" && find(ring, "action:delete"));
+    r.o.shape = Shape::Fan;
+    const auto fan = r.open(m);
+    CHECK(fan[7].id == "action:quit-harbor-sync" && fan[6].id == "action:delete" && fan[5].id == moreId);
+    // Its wording changes: the new one is in its place, with no dimmed twin.
+    m.items[0].label = "Quit Harbor Sync 2.1";
+    const auto renamed = r.open(m);
+    CHECK(renamed[7].id == "action:quit-harbor-sync-2-1" && renamed[7].enabled && !find(renamed, "action:quit-harbor-sync"));
+    CHECK(std::equal(fan.begin(), fan.begin() + 7, renamed.begin(), [](const Slice &a, const Slice &b) {
         return a.id == b.id;
     }));
-    CHECK(ids(r.open(m)) == ids(second)); // Copy gone: dimmed
-    CHECK(ids(r.open(with)) == ids(second));
+    CHECK(!find(renamed[5].items, "action:quit-harbor-sync") && find(renamed[5].items, "action:quit-harbor-sync-2-1")->items.size() == 1);
+
+    // A memory from before that wording counted, of a ring of eight with Quit
+    // at the top: it is at the bottom in the pie that grows from it.
+    Remembered old;
+    old.o.targetKind = "tray";
+    old.o.app = "harbor-sync";
+    CHECK(old.memory.load("ticktock-context-pie-slots 1\n[harbor-sync|tray|]\naction:quit-harbor-sync\tQuit Harbor Sync\t\t0\t1\t0\t0\n"
+                          "action:show\tShow\t\t0\t1\t0\t0\naction:pause\tPause\t\t0\t1\t0\t0\naction:recent\tRecent\t\t0\t1\t0\t0\n"
+                          "action:folder\tFolder\t\t0\t1\t0\t0\naction:account\tAccount\t\t0\t1\t0\t0\naction:help\tHelp\t\t0\t1\t0\t0\n"
+                          "action:about\tAbout\t\t0\t1\t0\t0\n"));
+    m = plain({"Quit Harbor Sync", "Show", "Pause", "Recent", "Folder", "Account", "Help", "About", "Updates"});
+    m.title = "Harbor Sync";
+    CHECK(old.open(m)[4].id == "action:quit-harbor-sync");
+}
+
+void theHiddenMenuEntry()
+{
+    // KDE's hidden hamburger menu is no entry: nine with it are eight.
+    SourceItem hamburger = item("Menu", {}, "application-menu");
+    hamburger.visible = false;
+    SourceMenu m = plain({"Open", "A", "B", "C", "D", "E", "F", "G"});
+    m.items.push_back(hamburger);
+    CHECK(!find(translate(m, {}).items, moreId));
+    // On a pie with More remembered with it, its slot is free for the next.
+    Remembered r;
+    m.items.push_back(item("H"));
+    m.items.back().name = "h";
+    const auto pie = r.open(m);
+    CHECK(pie[7].id == moreId && pie[7].items.size() == 9 && !find(pie[7].items, "action:menu"));
+    std::string file = r.memory.save();
+    const std::string at = "action:e\tE\t\t0\t1\t";
+    for (std::size_t i = file.find(at); i != std::string::npos; i = file.find(at)) {
+        file.replace(i, at.size(), "action:menu\tMenu\tapplication-menu\t0\t1\t");
+    }
+    Remembered old;
+    CHECK(old.memory.load(file));
+    const auto freed = old.open(m);
+    CHECK(!find(freed, "action:menu") && freed[5].enabled && !freed[5].gap);
 }
 
 void otherMenusOfTheApp()
@@ -537,7 +716,10 @@ int main()
     theMenuBar();
     growingPastEight();
     comingAndGoing();
-    aCommonActionArrives();
+    verbsThatComeAndGo();
+    nothingEverMoves();
+    quitOnAPieWithMore();
+    theHiddenMenuEntry();
     otherMenusOfTheApp();
     rememberedAsAReel();
     theFile();

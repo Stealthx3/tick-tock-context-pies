@@ -60,6 +60,13 @@ click() { # label
     "$TT_FAKE" move "$(px "$p")" "$(py "$p")" sleep 150 click left sleep 600
 }
 
+outward() { # cx cy x y: fake-input moves from (x, y) straight away from (cx, cy), past the rim and the notch (rule 2.14)
+    awk -v cx="$1" -v cy="$2" -v x="$3" -v y="$4" 'BEGIN {
+        r = sqrt((x - cx) ^ 2 + (y - cy) ^ 2)
+        for (d = 20; d <= 300; d += 20)
+            printf " move %d %d sleep 20", x + (x - cx) / r * d, y + (y - cy) / r * d
+    }'
+}
 target() { # the open pie's target: its root's label
     prop MenuDocument | sed 's/.*"menu":{"id":"[^"]*","label":"\([^"]*\)".*/\1/'
 }
@@ -170,6 +177,27 @@ tray)
     ask Dismiss >/dev/null; sleep 0.5
     kwriteconfig6 --file ticktockrc --group ContextMenus --key ForgetSlices --delete
     kwriteconfig6 --file ticktockrc --group ContextMenus --key ForgetAfterOpenings --delete
+    # An app's own "Quit <its name>", with no icon and first in its menu, is
+    # pulled past the rim from the bottom (rule 2.29), also where the slot
+    # memory of an earlier version has it as an ordinary first slice; "Exit
+    # Nodes" is no Quit. A click on it runs nothing.
+    kill "$trayPid"; wait "$trayPid" 2>/dev/null
+    printf '[ticktock-test-tray-quit|tray|]\naction:quit-sample-player\tQuit Sample Player\t\t0\t1\t0\t0\naction:open\tOpen\t\t0\t1\t0\t0\n' \
+        >>"$XDG_STATE_HOME/tick-tock/context-pie-slots"
+    start_tray namedquit
+    check named-quit-opens "true" "$(ask ShowTrayMenu "string:$tray" string:/StatusNotifierItem "int32:$X" int32:250)"
+    check named-quit-at-the-bottom "action:open@0|action:quit-sample-player@120|action:exit-nodes@240" "$(prop SliceAngles)"
+    checkmatch named-quit-is-pulled '*"id":"action:quit-sample-player"*"icon":"tt-quit"*"control":{"type":"pull"}*' "$(prop MenuDocument)"
+    check only-quit-is-pulled 1 "$(prop MenuDocument | grep -o '"type":"pull"' | wc -l)"
+    ask Snapshot "string:$h/tray-named-quit.png" >/dev/null
+    click "Quit Sample Player"
+    check click-does-not-quit "" "$(grep -x quit "$h/tray.log")"
+    check click-leaves-the-pie "boolean true" "$(prop PieOpen)"
+    c=$(prop PieCenter); p=$(ask SlicePoint "string:Quit Sample Player"); info "Quit at $p, center $c"
+    "$TT_FAKE" move "$(px "$p")" "$(py "$p")" sleep 200 down left sleep 150 $(outward "$(px "$c")" "$(py "$c")" "$(px "$p")" "$(py "$p")") \
+        sleep 400 up left sleep 800
+    check pull-quits quit "$(grep -x quit "$h/tray.log")"
+    check pulled-pie-closed "boolean false" "$(prop PieOpen)"
     ;;
 menu)
     start_host
