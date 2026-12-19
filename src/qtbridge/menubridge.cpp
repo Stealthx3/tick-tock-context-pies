@@ -450,6 +450,30 @@ MenuExport::MenuExport(QMenu *menu, QObject *parent)
     : QObject(parent)
     , m_menu(menu)
 {
+    // What an app fills in or changes late (rule 2.23: Dolphin's Activities,
+    // "Loading…" until they are read) reaches the host, which has the pie open.
+    m_changed.setSingleShot(true);
+    m_changed.setInterval(30);
+    m_changed.callOnTimeout(this, [this] {
+        ++m_revision;
+        Q_EMIT LayoutUpdated(m_revision, 0);
+    });
+}
+
+bool MenuExport::eventFilter(QObject *watched, QEvent *event)
+{
+    switch (event->type()) {
+    case QEvent::ActionAdded:
+    case QEvent::ActionRemoved:
+    case QEvent::ActionChanged:
+        if (!m_changed.isActive()) {
+            m_changed.start();
+        }
+        break;
+    default:
+        break;
+    }
+    return QObject::eventFilter(watched, event);
 }
 
 QString MenuExport::textDirection() const
@@ -554,6 +578,7 @@ LayoutItem MenuExport::layoutOf(QMenu *menu, int id, int depth)
     if (!menu || depth == 0) {
         return item;
     }
+    menu->installEventFilter(this); // once: again only moves it
     for (QAction *a : menu->actions()) {
         const int childId = idFor(a);
         item.children << layoutOf(a->menu(), childId, depth < 0 ? -1 : depth - 1);

@@ -50,6 +50,10 @@ if(TICKTOCK_BUILD_HOST)
     endif()
     add_test(NAME tick-tock-context-pies.host.readers COMMAND contextpies_readers_test)
     set_tests_properties(tick-tock-context-pies.host.readers PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    # What an app puts into its menu after the pie opened.
+    add_executable(contextpies_latecontent_test latecontent_test.cpp)
+    target_link_libraries(contextpies_latecontent_test PRIVATE TickTock::ContextPiesHost)
+    add_test(NAME tick-tock-context-pies.host.latecontent COMMAND contextpies_latecontent_test)
     # What a menu is for, from a view that answers as Dolphin's does.
     add_executable(contextpies_viewselection_test viewselection_test.cpp
         ../src/qtbridge/viewselection.cpp ../src/qtbridge/viewselection.h)
