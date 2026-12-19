@@ -11,6 +11,9 @@
 #          another order and without Mute: every slice keeps its place, Mute
 #          dimmed in its slot, and Settings still reaches the app. Another
 #          app's "Quit <its name>", with no icon, is pulled the same way.
+#   traylive  a tray app changes its menu while its pie is open: labels, a
+#          check, an entry disabled, gone or new, many times a second; the pie
+#          follows with no slice moved, and reads it a few times a second.
 #   files  a file's pie as eight categories (Open, Share, Organize, Mark,
 #          Remove, Info, Edit, More) with KFileItemActions sorted in: Open with
 #          the preferred app at the top and a service menu action; choosing

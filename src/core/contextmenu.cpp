@@ -144,6 +144,29 @@ Slice leafFor(const SourceItem &item, const std::string &id, const std::string &
     return s;
 }
 
+/// What an item's key comes from: its name, else its label, the one it had when
+/// its pie opened (SourceItem::before).
+std::pair<std::string, std::string> namesOf(const SourceItem &item)
+{
+    return {item.name, item.before ? item.before->label : item.label};
+}
+
+/// Whether `test` holds for an item as it is, or as it was when its pie opened.
+template<typename Test>
+bool isOrWas(const SourceItem &item, const Test &test)
+{
+    if (test(item)) {
+        return true;
+    }
+    if (!item.before) {
+        return false;
+    }
+    SourceItem was = item;
+    was.label = item.before->label;
+    was.icon = item.before->icon;
+    return test(was);
+}
+
 std::vector<Slice> translateLevel(const std::vector<SourceItem> &items, const SourceMenu &menu, const TranslateOptions &o, const std::string &path, bool anchor);
 
 std::vector<Entry> entriesOf(const std::vector<SourceItem> &items, const SourceMenu &menu, const TranslateOptions &o, const std::string &path)
@@ -153,11 +176,12 @@ std::vector<Entry> entriesOf(const std::vector<SourceItem> &items, const SourceM
     std::vector<std::pair<std::string, std::string>> names;
     for (const Unit &u : units) {
         if (u.item) {
-            names.emplace_back(u.item->name, u.item->label);
+            names.push_back(namesOf(*u.item));
         } else {
             // A group is named by its section, else by its first option.
             const SourceItem &first = *u.radios.front();
-            names.emplace_back(u.section.empty() ? (first.name.empty() ? first.label : first.name) : u.section, std::string());
+            const auto [name, label] = namesOf(first);
+            names.emplace_back(u.section.empty() ? (name.empty() ? label : name) : u.section, std::string());
         }
     }
     const std::vector<std::string> keys = actionKeys(names);
@@ -183,12 +207,21 @@ std::vector<Entry> entriesOf(const std::vector<SourceItem> &items, const SourceM
         if (u.item) {
             const SourceItem &item = *u.item;
             e.role = item.role != Role::Standard ? item.role : guessRole(item);
+            if (item.before && isOrWas(item, [](const SourceItem &i) {
+                    return guessRole(i) == Role::Destructive;
+                })) {
+                e.role = Role::Destructive;
+            }
             bool erases = false;
             if (e.role == Role::Standard || e.role == Role::Destructive) {
-                e.quit = isQuitEntry(item, quits);
+                e.quit = isOrWas(item, [&quits](const SourceItem &i) {
+                    return isQuitEntry(i, quits);
+                });
                 // In a tray menu also what erases something (the maintainer,
                 // 2026-12-18).
-                erases = !e.quit && e.role == Role::Standard && o.targetKind == "tray" && isEraseEntry(item, menu.eraseWords);
+                erases = !e.quit && e.role == Role::Standard && o.targetKind == "tray" && isOrWas(item, [&menu](const SourceItem &i) {
+                    return isEraseEntry(i, menu.eraseWords);
+                });
                 if (e.quit || erases) {
                     e.role = Role::Destructive; // rule 2.29
                 }
@@ -237,7 +270,7 @@ std::vector<Entry> entriesOf(const std::vector<SourceItem> &items, const SourceM
             bool first = true;
             std::vector<std::pair<std::string, std::string>> optionNames;
             for (const SourceItem *r : u.radios) {
-                optionNames.emplace_back(r->name, r->label);
+                optionNames.push_back(namesOf(*r));
             }
             const std::vector<std::string> optionKeys = actionKeys(optionNames);
             for (std::size_t k = 0; k < u.radios.size(); ++k) {
@@ -267,7 +300,7 @@ std::vector<Entry> entriesOf(const std::vector<SourceItem> &items, const SourceM
             const SourceItem *current = nullptr;
             std::vector<std::pair<std::string, std::string>> optionNames;
             for (const SourceItem *r : u.radios) {
-                optionNames.emplace_back(r->name, r->label);
+                optionNames.push_back(namesOf(*r));
                 if (r->checked && !current) {
                     current = r;
                 }

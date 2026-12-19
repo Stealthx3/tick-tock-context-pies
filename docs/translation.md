@@ -16,6 +16,7 @@ An id must stay the same every time the same menu opens, including after the app
 - **Id:** `action:` + slug(key). The slug keeps lower-case ASCII letters and digits, turns other ASCII into single dashes and passes UTF-8 through. If two keys slug to the same id, the later one gets `-2`.
 - A radio group is `choice:` + slug of its section's name, or of its first option's key when it has no section.
 - **The same scheme as the Table's widget actions** (tick-tock-table#15, `ownActionKeys`), so a widget action "Ping" is `action:ping` in both.
+- **While a pie is open**, an item the app renames keeps its id: the host finds it by its DBusMenu id and gives the label and icon it had as `SourceItem::before`. A Quit or an entry that erases is still pulled then, whatever it says now.
 - Every leaf's action carries `args.action` = the key, and `args.ref` = the source's own handle for this opening (for example the DBusMenu item id, used to send the click back). The rest of `args` comes from the reader (`SourceMenu::actionArgs`).
 
 ## What becomes what

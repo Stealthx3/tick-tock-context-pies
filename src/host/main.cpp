@@ -23,6 +23,7 @@
 #include "pieinvoke.h"
 #include "formlayouts.h"
 #include "latecontent.h"
+#include "menuwatch.h"
 
 #include <classiclist.h>
 #include <slotmemory.h>
@@ -213,6 +214,37 @@ void flipsOf(const QJsonObject &args, const QJsonObject &menu, const QStringList
     }
 }
 
+/// The item of `menu` at `path` (ids from the root down).
+QJsonObject itemAt(QJsonObject menu, const QStringList &path)
+{
+    for (const QString &id : path) {
+        const QJsonArray items = menu.value(u"items"_s).toArray();
+        const auto it = std::find_if(items.begin(), items.end(), [&id](const QJsonValue &v) {
+            return v[u"id"_s].toString() == id;
+        });
+        menu = it == items.end() ? QJsonObject() : it->toObject();
+    }
+    return menu;
+}
+
+/// The switch at `path` in `menu`, flipped.
+void setCheckedAt(QJsonObject &menu, const QStringList &path, bool checked)
+{
+    if (path.isEmpty()) {
+        menu[u"checked"_s] = checked;
+        return;
+    }
+    QJsonArray items = menu.value(u"items"_s).toArray();
+    for (QJsonValueRef v : items) {
+        if (v[u"id"_s].toString() == path.first()) {
+            QJsonObject item = v.toObject();
+            setCheckedAt(item, path.mid(1), checked);
+            v = item;
+        }
+    }
+    menu[u"items"_s] = items;
+}
+
 /// A category pie's document, its categories arranged as `id` says.
 QString arrangedDocument(Slice pie, const char *id)
 {
@@ -320,6 +352,9 @@ public:
         if (actionType == u"dbusmenu.event"_s) {
             // A flip is a click as well: the app toggles its own check item.
             sendDBusMenuClicked(args.value(u"service"_s).toString(), args.value(u"path"_s).toString(), ref.toInt());
+            if (flip && followsMenu()) {
+                flipped(args, checked);
+            }
         } else if (actionType == u"qmenu.trigger"_s && m_files) {
             if (QAction *a = qmenuAction(m_files->menu(), ref)) {
                 a->trigger();
@@ -353,7 +388,11 @@ public:
         }
         // The home pie shows "← <target>" and can come back (ReopenLast), so
         // keep what this pie was, and do not tell its app "closed" yet.
-        m_last = Last{m_document, m_zoomKey, m_targetUrls, m_menuService, m_menuPath, m_list};
+        m_last = Last{m_document, m_zoomKey, m_targetUrls, m_menuService, m_menuPath, m_list, {}, {}};
+        if (followsMenu()) {
+            m_last->options = m_watched->options;
+            m_last->opened = m_watched->opened;
+        }
         m_goingHome = true;
         // In its place (motion study "From a context pie to the home pie",
         // 2026-12-16): this pie's slices fold into its hub now, the empty
@@ -615,7 +654,7 @@ public:
         }
         m_goingHome = false;
         if (m_watched && m_watched->open && m_watched->path == m_menuPath) {
-            unwatchMenu();
+            m_watched.reset();
         }
         m_menuService.clear();
     }
@@ -627,6 +666,8 @@ private:
         QStringList targetUrls;
         QString menuService, menuPath; ///< An app's menu, kept open for it.
         bool list = false;
+        TranslateOptions options; ///< To follow that menu again (Watched).
+        SourceMenu opened; ///< Empty: it was not followed.
     };
     static void sendClosed(const QString &service, const QString &path)
     {
@@ -692,6 +733,11 @@ public Q_SLOTS:
         if (ok) {
             m_menuService = last.menuService;
             m_menuPath = last.menuPath;
+            if (!last.opened.items.empty()) {
+                watchMenu(last.menuService, last.menuPath);
+                follow(last.opened, last.options);
+                m_watched->watch->menuChanged(); // what changed while home was open
+            }
         } else if (!last.menuService.isEmpty()) {
             sendClosed(last.menuService, last.menuPath);
         }
@@ -703,6 +749,7 @@ public Q_SLOTS:
         watchMenu(service, path);
         const auto node = fetchDBusMenu(service, path);
         if (!node) {
+            m_watched.reset();
             return false;
         }
         SourceMenu m = dbusMenuSource(*node, service, path);
@@ -711,6 +758,7 @@ public Q_SLOTS:
         o.app = (app.isEmpty() ? service : app).toStdString();
         o.targetKind = (targetKind.isEmpty() ? u"menu"_s : targetKind).toStdString();
         if (m.items.empty()) {
+            m_watched.reset();
             return false;
         }
         // The themed classic list instead of the pie (rule 2.41): the caller
@@ -959,8 +1007,10 @@ public Q_SLOTS:
         if (!item) {
             return false;
         }
+        watchMenu(service, item->menuPath);
         const auto node = fetchDBusMenu(service, item->menuPath);
         if (!node) {
+            m_watched.reset();
             return false;
         }
         SourceMenu m = dbusMenuSource(*node, service, item->menuPath);
@@ -971,10 +1021,9 @@ public Q_SLOTS:
         o.targetKind = "tray";
         // PLACEHOLDER: a ring at (x, y). Rule 2.37's fan from the tray icon is
         // The Timepiece's placement (Shape::Fan when it uses this translator).
-        const bool ok = open(m, o, x, y);
-        if (ok) {
-            m_menuService = service;
-            m_menuPath = item->menuPath;
+        const bool ok = openMenu(m, o, service, item->menuPath, x, y);
+        if (!ok) {
+            m_watched.reset();
         }
         return ok;
     }
@@ -1171,12 +1220,7 @@ private:
             m_menuService = service;
             m_menuPath = path;
             if (m_watched && m_watched->service == service && m_watched->path == path) {
-                m_watched->options = options;
-                m_watched->title = menu.title;
-                m_watched->open = true;
-                if (m_watched->changed) {
-                    QTimer::singleShot(0, this, &ContextPieHost::readAgain); // it filled in while the pie opened
-                }
+                follow(menu, options);
             }
         }
         return ok;
@@ -1186,74 +1230,110 @@ private:
     /// read until the pie closes (rule 2.23).
     void watchMenu(const QString &service, const QString &path)
     {
-        unwatchMenu();
-        m_watched = Watched{service, path, {}, {}, false, false, false, ++m_watchSerial};
-        QDBusConnection::sessionBus().connect(service, path, u"com.canonical.dbusmenu"_s, u"LayoutUpdated"_s, this, SLOT(menuChanged()));
+        m_watched.reset();
+        m_watched.emplace(Watched{service, path, {}, {}, false, std::make_unique<MenuWatch>(service, path, [this](const DBusMenuNode &menu) {
+                                      menuRead(menu);
+                                  })});
     }
-    void unwatchMenu()
+    /// Its pie is open now, with `menu`: what the app changes goes there, also
+    /// what it filled in while the pie opened.
+    void follow(const SourceMenu &menu, const TranslateOptions &options)
     {
-        if (m_watched) {
-            QDBusConnection::sessionBus().disconnect(m_watched->service, m_watched->path, u"com.canonical.dbusmenu"_s, u"LayoutUpdated"_s, this,
-                                                     SLOT(menuChanged()));
-            m_watched.reset();
-        }
+        m_watched->options = options;
+        m_watched->opened = menu;
+        m_watched->open = true;
+        m_watched->watch->start();
     }
-
-private Q_SLOTS:
-    void menuChanged()
+    bool followsMenu() const
     {
-        if (m_watched) {
-            m_watched->changed = true;
-            readAgain();
-        }
+        return m_watched && m_watched->open && m_menuPath == m_watched->path && pieOpen();
     }
-
-private:
-    /// Reads the open pie's menu again and gives the pie what changed.
-    void readAgain()
+    /// The app changed the open pie's menu to `node`: the pie gets the slices
+    /// that differ.
+    void menuRead(const DBusMenuNode &node)
     {
-        if (!m_watched || !m_watched->open || !m_watched->changed || m_watched->asking || m_menuPath != m_watched->path || !pieOpen()) {
+        if (!followsMenu()) {
             return;
         }
-        m_watched->changed = false;
-        m_watched->asking = true;
-        QDBusMessage m = QDBusMessage::createMethodCall(m_watched->service, m_watched->path, u"com.canonical.dbusmenu"_s, u"GetLayout"_s);
-        m << 0 << -1 << QStringList();
-        auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(m, 1000), this);
-        connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, serial = m_watched->serial](QDBusPendingCallWatcher *call) {
-            call->deleteLater();
-            if (!m_watched || m_watched->serial != serial) {
-                return;
-            }
-            m_watched->asking = false;
-            const QDBusMessage reply = call->reply();
-            QObject *pie = pieController();
-            if (reply.type() != QDBusMessage::ReplyMessage || reply.arguments().size() < 2 || !pie || !pieOpen()) {
-                return;
-            }
-            SourceMenu menu = dbusMenuSource(readDBusMenuLayout(reply.arguments().at(1).value<QDBusArgument>()), m_watched->service, m_watched->path);
-            menu.title = m_watched->title;
-            if (!menu.items.empty()) {
-                const Opening now = openingFor(menu, m_watched->options, m_list, false);
-                QJsonObject document = QJsonDocument::fromJson(m_document.toUtf8()).object();
-                QJsonObject root = document.value(u"menu"_s).toObject();
-                const QJsonObject nowRoot = QJsonDocument::fromJson(now.document.toUtf8()).object().value(u"menu"_s).toObject();
-                const auto changes = ticktock::contextpies::lateChanges(root, nowRoot);
-                for (const auto &change : changes) {
-                    bool placed = false;
-                    QMetaObject::invokeMethod(pie, "setItem", Q_RETURN_ARG(bool, placed), Q_ARG(QStringList, change.path),
-                                              Q_ARG(QString, QString::fromUtf8(QJsonDocument(change.item).toJson(QJsonDocument::Compact))));
-                    qInfo().noquote() << "tick-tock-context-pies: the app changed" << change.path.join(u'/') << (placed ? "" : "(not placed)");
-                }
-                if (root == nowRoot) {
-                    m_document = now.document; // as it would have opened
-                } else if (!changes.isEmpty()) {
-                    document[u"menu"_s] = root;
-                    m_document = QString::fromUtf8(QJsonDocument(document).toJson(QJsonDocument::Compact));
-                }
-            }
-            readAgain(); // it changed once more meanwhile
+        SourceMenu menu = dbusMenuSource(node, m_watched->service, m_watched->path);
+        if (menu.items.empty()) {
+            return;
+        }
+        QJsonObject root = openRoot();
+        const QJsonArray slices = root.value(u"items"_s).toArray();
+        const bool more = std::any_of(slices.begin(), slices.end(), [](const QJsonValue &v) {
+            return isMore(v.toObject());
         });
+        menu = asOpened(std::move(menu), m_watched->opened, root.value(u"id"_s).toString() == u"context"_s && !more);
+        const Opening now = openingFor(menu, m_watched->options, m_list, false);
+        const QJsonObject nowRoot = QJsonDocument::fromJson(now.document.toUtf8()).object().value(u"menu"_s).toObject();
+        const auto changes = ticktock::contextpies::lateChanges(root, nowRoot);
+        if (changes.isEmpty()) {
+            return;
+        }
+        if (root == nowRoot) {
+            m_document = now.document; // as it would have opened
+        } else {
+            setOpenRoot(root);
+        }
+        QList<QStringList> paths;
+        for (const auto &change : changes) {
+            const bool placed = placeItem(change.path, change.item);
+            paths << change.path;
+            qInfo().noquote() << "tick-tock-context-pies: the app changed" << change.path.join(u'/') << (placed ? "" : "(not placed)");
+        }
+        placeAround(paths);
+    }
+    /// The person flipped the switch that runs `args`: the pie shows it
+    /// already, and what the app says next is compared with that.
+    void flipped(const QVariantMap &args, bool checked)
+    {
+        QJsonObject root = openRoot();
+        QList<QStringList> paths;
+        flipsOf(QJsonObject::fromVariantMap(args), root, {}, paths);
+        for (const QStringList &path : std::as_const(paths)) {
+            setCheckedAt(root, path, checked);
+        }
+        setOpenRoot(root);
+        m_watched->watch->chosen();
+        QTimer::singleShot(0, this, [this, paths, document = m_document] {
+            if (followsMenu() && m_document == document) {
+                placeAround(paths);
+            }
+        });
+    }
+    QJsonObject openRoot() const
+    {
+        return QJsonDocument::fromJson(m_document.toUtf8()).object().value(u"menu"_s).toObject();
+    }
+    void setOpenRoot(const QJsonObject &root)
+    {
+        QJsonObject document = QJsonDocument::fromJson(m_document.toUtf8()).object();
+        document[u"menu"_s] = root;
+        m_document = QString::fromUtf8(QJsonDocument(document).toJson(QJsonDocument::Compact));
+    }
+    bool placeItem(const QStringList &path, const QJsonObject &item)
+    {
+        bool placed = false;
+        QMetaObject::invokeMethod(pieController(), "setItem", Q_RETURN_ARG(bool, placed), Q_ARG(QStringList, path),
+                                  Q_ARG(QString, QString::fromUtf8(QJsonDocument(item).toJson(QJsonDocument::Compact))));
+        return placed;
+    }
+    /// The submenus that hold `paths`, whole: the engine keeps one that is
+    /// open as it is until it is left, and may have an older one waiting.
+    void placeAround(const QList<QStringList> &paths)
+    {
+        const QJsonObject root = openRoot();
+        QSet<QStringList> done;
+        for (QStringList path : paths) {
+            while (path.size() > 1) {
+                path.removeLast();
+                if (!done.contains(path)) {
+                    done << path;
+                    placeItem(path, itemAt(root, path));
+                }
+            }
+        }
     }
 
     /// The window pie's actions (`window.*`, src/core/windowpie.h) are
@@ -2306,14 +2386,11 @@ private:
     struct Watched {
         QString service, path;
         TranslateOptions options;
-        std::string title;
+        SourceMenu opened; ///< The menu as the pie opened with it.
         bool open = false; ///< Its pie is open; before, changes wait.
-        bool changed = false;
-        bool asking = false; ///< It is being read.
-        quint64 serial = 0;
+        std::unique_ptr<MenuWatch> watch;
     };
     std::optional<Watched> m_watched;
-    quint64 m_watchSerial = 0;
 };
 
 /// org.ticktock.WindowPie at /WindowPie: what the KWin plugin ticktock-titlebar

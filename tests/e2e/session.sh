@@ -213,6 +213,81 @@ tray)
     check pull-quits quit "$(grep -x quit "$h/tray.log")"
     check pulled-pie-closed "boolean false" "$(prop PieOpen)"
     ;;
+traylive)
+    # A tray app changes its menu while its pie is open: the pie follows, and
+    # no slice moves, comes or goes.
+    start_host
+    start_watcher
+    start_tray live
+    tell() { # what: the app changes its menu; then the pie has had time
+        dbus-send --session --print-reply --dest=org.ticktock.TestTray /Test org.ticktock.TestTray.Do "string:$1" >/dev/null 2>&1
+        sleep "${2:-0.8}"
+    }
+    # Every reading of the menu, from here on.
+    dbus-monitor --session "type='method_call',interface='com.canonical.dbusmenu',member='GetLayout'" >"$h/reads.log" 2>/dev/null &
+    monitorPid=$!
+    reads() { grep -c 'member=GetLayout' "$h/reads.log"; }
+    sleep 0.5
+    check opens "true" "$(ask ShowTrayMenu "string:$tray" string:/StatusNotifierItem "int32:$X" "int32:$Y")"
+    opened=$(prop SliceAngles)
+    info "opened: $opened"
+    check opens-with "Open|Sync now|Clear history|Quit Sample Sync|Notifications|Settings" "$(prop Slices)"
+    # A label, with the pointer on its slice: the aim stays, the hub says it.
+    p=$(ask SlicePoint "string:Sync now")
+    "$TT_FAKE" move "$(px "$p")" "$(py "$p")" sleep 300
+    tell label
+    check label-follows "Open|Sync 3 files|Clear history|Quit Sample Sync|Notifications|Settings" "$(prop Slices)"
+    checkmatch label-in-the-hub "Sync 3 files*" "$(prop Hub)"
+    check label-moves-nothing "$opened" "$(prop SliceAngles)"
+    tell state
+    check checked-follows "action:notifications" "$(prop CheckedIds)"
+    check disabled-follows "$(echo "$opened" | sed 's/\(action:settings@[0-9]*\)/\1 dim/')" "$(prop SliceAngles)"
+    # An entry goes and another comes: the first is dimmed, the second waits.
+    tell swap
+    check gone-is-dimmed-new-waits "$(echo "$opened" | sed 's/\(action:settings@[0-9]*\)/\1 dim/')" "$(prop SliceAngles)"
+    ask Snapshot "string:$h/traylive.png" >/dev/null
+    # The person's own flip, and the app's answer: one state.
+    click Notifications
+    waitfor "$h/tray.log" "notifications off"
+    sleep 0.6
+    check flip-stays-flipped "" "$(prop CheckedIds)"
+    # Quit and Clear history say something else now: still pulled.
+    tell rename
+    check renamed "Open|Sync 3 files|History, 12 entries|Finishing 2 uploads|Notifications|Settings" "$(prop Slices)"
+    check renamed-still-pulled 2 "$(prop MenuDocument | grep -o '"type":"pull"' | wc -l)"
+    click "Finishing 2 uploads"
+    click "History, 12 entries"
+    check renamed-click-runs-nothing "" "$(grep -x 'quit\|clear' "$h/tray.log")"
+    check renamed-pie-stays "boolean true" "$(prop PieOpen)"
+    # A hundred changes a second: a few readings a second, and the aim stays.
+    p=$(ask SlicePoint "string:Sync 3 files")
+    "$TT_FAKE" move "$(px "$p")" "$(py "$p")" sleep 300
+    before=$(reads)
+    tell fast 3
+    during=$(($(reads) - before))
+    info "read $during times in 3 s"
+    check fast-is-collected yes "$([ "$during" -ge 4 ] && [ "$during" -le 13 ] && echo yes || echo "$during")"
+    checkmatch fast-follows "Sync [0-9]*" "$(prop Hub)"
+    check fast-moves-nothing "$(echo "$opened" | sed 's/\(action:settings@[0-9]*\)/\1 dim/')" "$(prop SliceAngles)"
+    # Pulled while the app goes on changing: what was pulled is what runs.
+    c=$(prop PieCenter); p=$(ask SlicePoint "string:Finishing 2 uploads")
+    "$TT_FAKE" move "$(px "$p")" "$(py "$p")" sleep 200 down left sleep 900 $(outward "$(px "$c")" "$(py "$c")" "$(px "$p")" "$(py "$p")") \
+        sleep 400 up left sleep 800
+    check pull-through-the-changes quit "$(grep -x quit "$h/tray.log")"
+    check pulled-pie-closed "boolean false" "$(prop PieOpen)"
+    # Closed: the app goes on, and nothing reads it.
+    before=$(reads)
+    sleep 1.5
+    check closed-reads-nothing 0 "$(($(reads) - before))"
+    tell still
+    info "$(grep changed "$h/tray.log")"
+    check changed-all-the-time yes "$([ "$(sed -n 's/^changed //p' "$h/tray.log")" -gt 300 ] && echo yes)"
+    # The next opening has what came.
+    check opens-again "true" "$(ask ShowTrayMenu "string:$tray" string:/StatusNotifierItem "int32:$X" "int32:$Y")"
+    checkmatch new-one-next-time "*Pair a device*" "$(prop Slices)"
+    ask Dismiss >/dev/null
+    kill "$monitorPid"
+    ;;
 menu)
     start_host
     start_watcher
