@@ -60,6 +60,16 @@ click() { # label
     "$TT_FAKE" move "$(px "$p")" "$(py "$p")" sleep 150 click left sleep 600
 }
 
+pick() { # label: turns the reel to it and clicks the hub
+    c=$(prop PieCenter)
+    i=0
+    while [ "$i" -lt 20 ] && [ "$(prop ReelMarker)" != "$1" ]; do
+        "$TT_FAKE" move "$(px "$c")" "$(py "$c")" sleep 50 scroll 11.25 sleep 350; i=$((i + 1))
+    done
+    check "marker-$2" "$1" "$(prop ReelMarker)"
+    "$TT_FAKE" move "$(px "$c")" "$(py "$c")" sleep 200 click left sleep 700
+}
+
 outward() { # cx cy x y: fake-input moves from (x, y) straight away from (cx, cy), past the rim and the notch (rule 2.14)
     awk -v cx="$1" -v cy="$2" -v x="$3" -v y="$4" 'BEGIN {
         r = sqrt((x - cx) ^ 2 + (y - cy) ^ 2)
@@ -479,15 +489,6 @@ longmenu)
     window=$2; px=$3; py=$4
     info "window $window at $px,$py; tray $tray"
     rightclick() { "$TT_FAKE" move "$px" "$py" sleep 200 click right; waitprop PieOpen "boolean true" 40; sleep 0.6; }
-    pick() { # label: turns the reel to it and clicks the hub
-        c=$(prop PieCenter)
-        i=0
-        while [ "$i" -lt 20 ] && [ "$(prop ReelMarker)" != "$1" ]; do
-            "$TT_FAKE" move "$(px "$c")" "$(py "$c")" sleep 50 scroll 11.25 sleep 350; i=$((i + 1))
-        done
-        check "marker-$2" "$1" "$(prop ReelMarker)"
-        "$TT_FAKE" move "$(px "$c")" "$(py "$c")" sleep 200 click left sleep 700
-    }
     shot() { ask Snapshot "string:$h/$1.png" >/dev/null; }
 
     # The right-click menu: fourteen entries. Open at the top, Paste at 3,
@@ -1214,11 +1215,14 @@ files)
     first=$(prop SliceAngles)
     info "first: $first"
     ask Snapshot "string:$h/files.png" >/dev/null
-    # More holds the service menu that fits nowhere else.
+    # More holds every entry, those of the categories too (the maintainer,
+    # 2026-12-18), and the service menu that fits nowhere else.
     click More
-    info "more: $(prop Slices)"
-    check more-holds-tt-hello "TT Hello" "$(prop Slices)"
-    click "TT Hello"
+    info "more: $(prop ReelNames)"
+    check more-is-the-reel "int32 4" "$(prop LevelForm)"
+    checkmatch more-holds-tt-hello "*|TT Hello" "$(prop ReelNames)"
+    checkmatch more-holds-the-categories-entries "*|Copy|*|Open|*|Properties|*" "$(prop ReelNames)"
+    pick "TT Hello" tt-hello
     waitfor "$h/files.log" "hello note.txt"
     check service-menu-ran "hello note.txt" "$(grep hello "$h/files.log")"
     check closed "boolean false" "$(prop PieOpen)"
@@ -1778,8 +1782,8 @@ app)
     ask Dismiss >/dev/null; sleep 0.5
     check launcher-opens true "$(ask ShowLauncherActions string:tt-app.desktop "int32:$X" "int32:$Y")"
     click More
-    check more-holds-widget-actions "Widget actions" "$(prop Slices)"
-    click "Widget actions"
+    checkmatch more-holds-widget-actions "Add to Table|*|Widget actions" "$(prop ReelNames)"
+    pick "Widget actions" widget-actions
     waitfor "$h/table.log" "widgetpie tt-app.desktop"
     check widget-pie-asked "widgetpie tt-app.desktop" "$(grep widgetpie "$h/table.log")"
     # Esc at the top of an app pie: back to the home pie's search it may have

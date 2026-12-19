@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "appiconpie.h"
+#include "categoryparts.h"
 
 #include <algorithm>
 #include <array>
@@ -123,6 +124,7 @@ Slice appIconPie(const AppTarget &t)
         });
         root.items.push_back(std::move(cat));
     }
+    detail::fillMore(root);
     return root;
 }
 

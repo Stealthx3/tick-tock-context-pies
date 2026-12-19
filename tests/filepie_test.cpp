@@ -127,8 +127,11 @@ int main()
     const Slice &edit = pie.items[6];
     CHECK((ids(edit) == std::vector<std::string>{"cut", "rename", "duplicate", "copy"}));
 
-    // More: what fits nowhere else.
-    CHECK((ids(pie.items[7]) == std::vector<std::string>{"action:tt-hello"}));
+    // More: every entry, those on the pie included, A to Z (the maintainer,
+    // 2026-12-18); the one that fits nowhere else is there only.
+    CHECK((ids(pie.items[7])
+           == std::vector<std::string>{"action:activities", "action:calculate-checksum", "compress", "copy", "copy-to", "cut", "duplicate", "trash", "move-to",
+                                       "open", "action:openwith-browse", "properties", "rename", "share-targets", "action:shred", "action:tt-hello"}));
     CHECK(engineAccepts(filePieDocument(note())));
 
     // A read-only folder with nothing to paste: same places, dimmed items.
@@ -146,7 +149,9 @@ int main()
     CHECK(f.items[4].items.empty() && f.items[4].label == "Move to trash" && f.items[4].control == "pull");
     const Slice *paste = find(f.items[6], "paste");
     CHECK(paste && !paste->enabled);
-    CHECK(!f.items[7].enabled && f.items[7].items.empty()); // More, empty: dimmed in its slot
+    CHECK(f.items[7].enabled && f.items[7].items.size() == 11); // More has them all, the dimmed ones dimmed
+    CHECK(find(f.items[7], "paste") && !find(f.items[7], "paste")->enabled && find(f.items[7], "trash")->items.size() == 1
+          && find(f.items[7], "trash")->items[0].control == "pull"); // in a reel: a pie to pull it from
     CHECK(engineAccepts(filePieDocument(folder)));
 
     // A category with one thing in it is that thing (the maintainer,
@@ -168,7 +173,7 @@ int main()
         CHECK(p.items[3].label == "Mark" && find(p.items[3], "favorite") && find(p.items[3], "favorite")->label == "Add to Places"
               && find(p.items[3], "favorite")->items.empty());
         CHECK(p.items[4].id == "remove" && p.items[4].label == "Move to trash" && p.items[4].control == "pull" && p.items[4].icon == "tt-delete");
-        CHECK(p.items[7].id == "more" && p.items[7].items.empty());
+        CHECK(p.items[7].id == "more" && find(p.items[7], "trash") && find(p.items[7], "properties") && find(p.items[7], "share-targets")->items.size() == 2);
         CHECK(engineAccepts(toMenuDocument(p)));
         // Delete, for good, beside the Trash only where KDE's setting asks for
         // it, or where there is no trash.
@@ -269,7 +274,7 @@ int main()
                      app("Move to Trash", {}, "trash-empty")};
         const Slice np = filePie(*fileItemMenu(now));
         CHECK(np.items[4].label == "Move to Trash" && np.items[4].items.empty() && np.items[4].icon == "tt-delete" && np.items[4].control == "pull");
-        CHECK(np.items[7].id == "more" && np.items[7].items.empty() && !np.items[7].enabled);
+        CHECK((ids(np.items[7]) == std::vector<std::string>{"copy", "trash", "rename"})); // no Menu
     }
     {
         SourceMenu notFiles; // Dolphin's menu on the view's background
@@ -305,7 +310,7 @@ int main()
     const Slice &ed = d.items[6];
     CHECK(ed.items.size() == 5 && ed.items[4].id == "copy" && find(ed, "action:copy-location") && find(ed, "rename") && find(ed, "duplicate"));
     // More: the rest, A to Z.
-    CHECK((ids(d.items[7]) == std::vector<std::string>{"action:alpha-tool", "action:zeta-tool"}));
+    CHECK(find(d.items[7], "action:alpha-tool") && find(d.items[7], "action:zeta-tool") && find(d.items[7], "rename"));
     CHECK(engineAccepts(filePieDocument(*target)));
 
     // The hub names the file when the bridge says what is selected, with
@@ -432,7 +437,7 @@ int main()
         folder.appActions = {blank, named};
         const Slice p = filePie(folder);
         CHECK(engineAccepts(filePieDocument(folder)));
-        CHECK(find(p.items[7], "action:zeta-tool") && p.items[7].items.size() == 1);
+        CHECK(find(p.items[7], "action:zeta-tool"));
     }
 
     if (failures) {

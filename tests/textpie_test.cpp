@@ -6,6 +6,7 @@
 // each default in line, and what cannot be done dimmed in place.
 
 #include "check.h"
+#include "morecheck.h"
 
 #include <textpie.h>
 
@@ -90,8 +91,8 @@ int main()
     CHECK(find(cut, "action:edit-delete")->control.empty());
     CHECK((ids(pie.items[5]) == std::vector<std::string>{"action:select-all"}));
     CHECK((ids(pie.items[6]) == std::vector<std::string>{"action:edit-copy"}));
-    // More: the rest, A to Z.
-    CHECK((ids(pie.items[7]) == std::vector<std::string>{"action:edit-redo", "action:edit-undo"}));
+    // More: every entry, A to Z, with those that fit nowhere else.
+    CHECK(moreHoldsEverything(pie, {"action:edit-redo", "action:edit-undo"}));
     CHECK(pie.items[6].items[0].actionType == "dbusmenu.event" && pie.items[6].items[0].actionArgs.at("ref") == "Copy");
     CHECK(engineAccepts(textPieDocument(*t)));
     // Every category, and the Share… group, carries an icon (the search shows them).
