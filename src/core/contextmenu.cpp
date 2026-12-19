@@ -867,9 +867,13 @@ std::string artbookIcon(const SourceItem &item)
     const auto startsWith = [](const std::string &s, const char *head) {
         return s.rfind(head, 0) == 0;
     };
-    // Copy To has no glyph in the artbook (round 33's list): it keeps the
-    // app's icon, even where that is Copy's (Gwenview's edit-copy).
-    if (n == "copyto_submenu" || n == "file_copy_to" || startsWith(v, "copy to")) {
+    // Copy to… (the maintainer's pick, 2026-12-18): KIO's Copy To menu (no
+    // icon) and Gwenview's (Copy's own edit-copy). By name, not by label: "Copy
+    // to Clipboard" is not it.
+    if (n == "copyto_submenu" || n == "file_copy_to") {
+        return "tt-copyto";
+    }
+    if (startsWith(v, "copy to")) {
         return i;
     }
     // Move to… (artbook p. 18): KIO's drop menu (edit-move, or go-jump in a
@@ -883,8 +887,14 @@ std::string artbookIcon(const SourceItem &item)
     if (n == "renamefile" || n == "file_rename" || i == "edit-rename") {
         return "tt-rename";
     }
+    // Delete for good (the maintainer's pick, 2026-12-18), only where the app
+    // says so: KStandardAction's and Gwenview's own names, the shred icon, or
+    // the words. Any other Delete may go to the trash: it keeps the bin.
+    if (n == "deletefile" || n == "file_delete" || i == "edit-delete-shred" || v == "delete permanently") {
+        return "tt-deleteforever";
+    }
     // Move to trash, and Delete: rule 2.22's delete icon.
-    if (n == "movetotrash" || n == "deletefile" || n == "file_trash" || i == "user-trash" || i == "trash-empty" || i == "edit-delete") {
+    if (n == "movetotrash" || n == "file_trash" || i == "user-trash" || i == "trash-empty" || i == "edit-delete") {
         return "tt-delete";
     }
     if (n == "open_in_new_window" || n == "file_open_in_new_window" || i == "window-new") {
