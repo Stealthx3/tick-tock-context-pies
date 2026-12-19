@@ -19,7 +19,10 @@
 // nothing it can do is dimmed as a whole. The app's own actions
 // (KFileItemActions: Open with… and service menus) go into the category they
 // belong to (categoryFor()); what fits none goes into More, A to Z (past
-// eight the engine makes it a reel, rule 2.21). On images, Plasma's Set as
+// eight the engine makes it a reel, rule 2.21). A category with one thing in
+// it is that thing (the maintainer, 2026-12-18): Info runs Properties, Remove
+// is the Trash, to be pulled, Share opens its targets. Its place stays, and
+// with a second thing in it, it opens again. On images, Plasma's Set as
 // Wallpaper is Organize's default.
 //
 // Share…, Compress and Favorite (decision 33 of 2026-12-01) are each one
@@ -86,6 +89,10 @@ struct FileTarget {
     bool image = false; ///< An image (the image pie: Set as wallpaper leads Organize).
     bool canWrite = true; ///< Rename, Cut, Move to…, Remove.
     bool canTrash = true; ///< The trash is there for these files.
+    /// Delete, for good, beside Move to trash: only where KDE's own setting
+    /// asks for it (kdeglobals [KDE] ShowDeleteCommand, as Dolphin), or where
+    /// there is no trash. An app's own menu (appOnly) brings its own.
+    bool showDelete = false;
     bool canPaste = false; ///< Folders: the clipboard has something to paste.
     /// The app's own actions, already read (qmenuSource of KFileItemActions'
     /// menu): Open with… and the service menus, sorted into categories by

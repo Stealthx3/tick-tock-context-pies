@@ -91,6 +91,22 @@ bool isFavoriteAction(const SourceItem &item)
     return lower(item.name) == "add_to_places" || hasWord(lower(item.label + " " + item.description), {"favorite", "favourite"});
 }
 
+// One of the groups of decision 33 (Share…, Compress, Favorite); with a single
+// entry the slice is that entry.
+std::optional<Slice> grouped(const char *id, const char *label, const char *icon, std::vector<Slice> targets, std::optional<double> direction)
+{
+    std::optional<Slice> g = group(id, label, icon, std::move(targets), direction);
+    if (g && g->items.size() == 1) {
+        Slice only = std::move(g->items.front());
+        only.id = id;
+        if (only.id != "favorite") {
+            only.icon = g->icon; // what it is, not which app does it
+        }
+        return only;
+    }
+    return g;
+}
+
 } // namespace
 
 FileCategory categoryFor(const SourceItem &item)
@@ -358,7 +374,7 @@ Slice filePie(const FileTarget &t)
     }
     // Share: Share… (default), a child pie of the share targets the app and
     // the service menus offer (Purpose, KDE Connect, Bluetooth), or nothing.
-    defaults[1] = group("share-targets", "Share\xe2\x80\xa6", "tt-share", std::move(shareTargets), slotAngle(1, categoryCount));
+    defaults[1] = grouped("share-targets", "Share\xe2\x80\xa6", "tt-share", std::move(shareTargets), slotAngle(1, categoryCount));
     // Organize: Move to… (default; on images Set as wallpaper, with Move
     // to… next), Copy to…, Compress, then archive actions.
     defaults[2] = builtin("move-to", "Move to\xe2\x80\xa6", "tt-moveto", fileactions::MoveTo, w);
@@ -370,17 +386,21 @@ Slice filePie(const FileTarget &t)
     // Its own icon, not Copy's (audit F-13); PLACEHOLDER until the theme has
     // one, the slice shows its label.
     add(items[2], builtin("copy-to", "Copy to\xe2\x80\xa6", "tt-copyto", fileactions::CopyTo, true));
-    add(items[2], group("compress", "Compress", "tt-archive", std::move(compressTargets), std::nullopt));
+    add(items[2], grouped("compress", "Compress", "tt-archive", std::move(compressTargets), std::nullopt));
     for (auto &s : take(FileCategory::Organize)) {
         items[2].push_back(std::move(s));
     }
     // Mark: Favorite (default), a child pie with Add to Places as its own
     // default until a favorites store exists, then tags and activities.
-    defaults[3] = group("favorite", "Favorite", "tt-favorite", std::move(favoriteTargets), slotAngle(3, categoryCount));
+    defaults[3] = grouped("favorite", "Favorite", "tt-favorite", std::move(favoriteTargets), slotAngle(3, categoryCount));
     items[3] = take(FileCategory::Mark);
     // Remove: Move to trash (default), Delete; all pulled past the rim.
     defaults[4] = builtin("trash", "Move to trash", "tt-delete", fileactions::Trash, w && t.canTrash);
-    add(items[4], builtin("delete", "Delete", "tt-delete", fileactions::Delete, w));
+    if (t.appOnly || t.showDelete || !t.canTrash) {
+        add(items[4], builtin("delete", "Delete", "tt-delete", fileactions::Delete, w));
+    } else {
+        own.erase("delete"); // as Dolphin leaves it out
+    }
     for (auto &s : take(FileCategory::Remove)) {
         items[4].push_back(std::move(s));
     }
@@ -434,6 +454,7 @@ Slice filePie(const FileTarget &t)
             cat.icon = "tt-picture";
         }
         const double direction = slotAngle(c, categoryCount);
+        const bool ownDefault = defaults[c].has_value();
         if (categories[c].category == FileCategory::More) {
             cat.items = std::move(more);
         } else if (defaults[c]) {
@@ -453,6 +474,9 @@ Slice filePie(const FileTarget &t)
             cat.enabled = false;
         } else {
             cat.enabled = any;
+            if (cat.items.size() == 1 && categories[c].category != FileCategory::More) {
+                becomeOnly(cat, ownDefault);
+            }
         }
         root.items.push_back(std::move(cat));
     }
