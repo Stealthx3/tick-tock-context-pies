@@ -146,7 +146,7 @@ int main()
     }
 
     // Purpose's upload plugins carry the Paste icon: in the share pie nothing
-    // pastes, so they draw Share's glyph; the other targets keep theirs.
+    // pastes, so they draw Upload's glyph; the other targets keep theirs.
     {
         SourceMenu dolphin;
         dolphin.title = "notes.txt";
@@ -159,7 +159,7 @@ int main()
         const auto target = fileItemMenu(dolphin);
         CHECK(target.has_value());
         const Slice pie = filePie(*target);
-        CHECK(iconOf(pie, "Upload Publicly to Pastebin.com") == "tt-share");
+        CHECK(iconOf(pie, "Upload Publicly to Pastebin.com") == "tt-upload");
         CHECK(iconOf(pie, "Send via Email...") == "mail-message");
         CHECK(iconOf(pie, "Paste") == "tt-paste"); // a real one is untouched
     }
