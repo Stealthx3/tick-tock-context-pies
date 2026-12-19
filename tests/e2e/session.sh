@@ -668,6 +668,16 @@ qtbridge)
     i=0; while [ "$i" -lt 30 ] && [ "$(grep -c chose "$h/qt.log")" = "$before" ]; do sleep 0.1; i=$((i + 1)); done
     waitprop PieOpen "boolean false" 30
     sleep 0.5
+    # The mouse, left alone low on the right, aims nothing there: the first
+    # step with the arrows goes to the first slice, Open. All in one call: the
+    # pointer goes with the tool that made it.
+    before=$(grep -c chose "$h/qt.log")
+    "$TT_FAKE" move $((qx + 520)) $((qy + 360)) sleep 300 key 127 sleep 2500 key 106 sleep 400
+    checkmatch keyboard-starts-at-the-first-slice "Open*" "$(prop Hub)"
+    ask Dismiss >/dev/null
+    i=0; while [ "$i" -lt 30 ] && [ "$(grep -c chose "$h/qt.log")" = "$before" ]; do sleep 0.1; i=$((i + 1)); done
+    waitprop PieOpen "boolean false" 30
+    sleep 0.5
     # Shift+F10 is the keyboard's context menu key too (rule 2.18): the same
     # pie at the same focused item, though Qt itself makes no context menu
     # event of it (audit F-03; 42 = left Shift, 68 = F10), and not the list.
