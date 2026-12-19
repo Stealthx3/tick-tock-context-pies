@@ -163,7 +163,14 @@ struct Slice {
     /// One option of a radio group as its own row (the classic list, rule
     /// 2.42): a radio dot, filled when `checked`.
     bool radio = false;
+    /// Menu format 2 `gap`: an empty slot, so the others keep their
+    /// directions (rule 2.30). Nothing else is written for it.
+    bool gap = false;
 };
+
+/// The id of the More slice a level of more than eight gets (rule 2.21): its
+/// items are all of the level's entries, the ones on the pie too.
+inline constexpr const char *moreId = "more:all";
 
 /// How the pie is shaped, which decides where anchored verbs go.
 enum class Shape {
