@@ -1979,7 +1979,7 @@ menubartoggle)
     checkmatch own-item-offered '"id":"menu-bar","label":"Menu bar"*' "$(barItem)"
     checkmatch own-item-in-maximize '*"id":"no-border"*"id":"menu-bar"*"id":"keep-on-top"*' "$(prop MenuDocument)"
     check own-item-checked '"checked":true' "$(barChecked)"
-    check own-item-no-icon "" "$(barItem | grep -o '"icon"')"
+    check own-item-icon '"icon":"tt-menubar"' "$(barItem | grep -o '"icon":"[^"]*"' | head -n 1)"
     toggle window-pie-menu-bar
     waitfor "$h/bar1.log" "show-menubar action off"
     check own-action-hides "show-menubar action off" "$(grep show-menubar "$h/bar1.log" | tail -n 1)"

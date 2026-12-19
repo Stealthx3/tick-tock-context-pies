@@ -98,6 +98,14 @@ int main()
         CHECK(artbookIcon(app("Stop", {}, "process-stop")) == "process-stop");
         // go-jump on anything but a move is not a move.
         CHECK(artbookIcon(app("Go to Line", {}, "go-jump")) == "go-jump");
+        // Copying to the clipboard is not Copy to….
+        CHECK(artbookIcon(app("Copy to Clipboard", {}, "edit-copy-symbolic")) == "edit-copy-symbolic");
+        // Delete for good only where the app says so.
+        CHECK(artbookIcon(app("Delete", "file_delete", "edit-delete")) == "tt-deleteforever");
+        CHECK(artbookIcon(app("Shred", {}, "edit-delete-shred")) == "tt-deleteforever");
+        CHECK(artbookIcon(app("Delete Permanently", {}, "edit-delete")) == "tt-deleteforever");
+        CHECK(artbookIcon(app("Delete", {}, "edit-delete")) == "tt-delete");
+        CHECK(artbookIcon(app("Move to Trash", "file_trash", "user-trash")) == "tt-delete");
         // An app keeps its own icon.
         SourceItem kate = app("Kate", {}, "kate");
         kate.app = "org.kde.kate";
@@ -127,7 +135,7 @@ int main()
         CHECK(iconOf(pie, "Copy") == "tt-copy");
         CHECK(iconOf(pie, "Rename\xe2\x80\xa6") == "tt-rename");
         CHECK(iconOf(pie, "Move to Trash") == "tt-delete");
-        CHECK(iconOf(pie, "Delete") == "tt-delete");
+        CHECK(iconOf(pie, "Delete") == "tt-deleteforever"); // not the trash's bin
         CHECK(iconOf(pie, "Set as Wallpaper") == "tt-picture");
         CHECK(iconOf(pie, "Open With") == "tt-openwith");
         CHECK(iconOf(pie, "Other Application\xe2\x80\xa6") == "tt-openwith");
@@ -138,9 +146,9 @@ int main()
         CHECK(category(pie, "organize").icon == "tt-picture");
         CHECK(category(pie, "edit").icon == "tt-copy");
         CHECK(category(pie, "more").icon == "tt-more");
-        // No glyph in the artbook: Copy To keeps Dolphin's. Cut has one since
-        // edition 5.17 (p. 18). Properties, alone in Info, wears Info's.
-        CHECK(iconOf(pie, "Copy To").empty());
+        // Copy To: picked 2026-12-18. Cut has a glyph since edition 5.17
+        // (p. 18). Properties, alone in Info, wears Info's.
+        CHECK(iconOf(pie, "Copy To") == "tt-copyto");
         CHECK(iconOf(pie, "Cut") == "tt-cut");
         CHECK(iconOf(pie, "Properties") == "tt-info");
     }
@@ -164,8 +172,8 @@ int main()
         CHECK(iconOf(pie, "Paste") == "tt-paste"); // a real one is untouched
     }
 
-    // Gwenview: its Copy To… asks for edit-copy, Copy's own name; it keeps it
-    // (Copy To is not in the artbook), and its Move To… is a move.
+    // Gwenview: its Copy To… asks for edit-copy, Copy's own name, and draws
+    // Copy to…'s glyph; its Move To… is a move.
     {
         SourceMenu gwenview;
         gwenview.actionType = "dbusmenu.event";
@@ -176,7 +184,7 @@ int main()
         CHECK(target);
         const Slice pie = filePie(*target);
         CHECK(iconOf(pie, "Move To\xe2\x80\xa6") == "tt-moveto");
-        CHECK(iconOf(pie, "Copy To\xe2\x80\xa6") == "edit-copy");
+        CHECK(iconOf(pie, "Copy To\xe2\x80\xa6") == "tt-copyto");
         CHECK(iconOf(pie, "Open in New Window") == "tt-newwindow");
     }
 
