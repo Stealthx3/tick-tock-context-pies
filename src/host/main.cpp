@@ -733,6 +733,13 @@ public Q_SLOTS:
             Pending pending{m, o, service, path, message(), ++m_pendingSerial, std::nullopt, std::nullopt, 0, list, asked};
             pending.anchor = rectProperty(node->properties, u"x-ticktock-anchor"_s);
             pending.target = rectProperty(node->properties, u"x-ticktock-target"_s);
+            // The right-press that asked for it is still down: what it does
+            // comes with Stroke(), maybe before the pie is open.
+            m_stroke.reset();
+            const QStringList held = node->properties.value(u"x-ticktock-held"_s).toString().split(u',');
+            if (held.size() == 2) {
+                m_stroke = HeldStroke{service, path, QPoint(held.at(0).toInt(), held.at(1).toInt()), {}, {}, false, false, false};
+            }
             if (QDBusConnectionInterface *bus = QDBusConnection::sessionBus().interface()) {
                 pending.pid = bus->servicePid(service).value();
             }
@@ -870,6 +877,22 @@ public Q_SLOTS:
     }
 
     /// The pointer, from the script askPointer() loads into KWin.
+    /// The right-press that opened the menu exported at `path` (which had
+    /// x-ticktock-held) is at (x, y) in its window; `moved` once it has gone
+    /// further than a click shakes; `released`: let go there. From the Qt
+    /// bridge, since the app gets the press's events (rule 2.17, one stroke).
+    Q_SCRIPTABLE void Stroke(const QString &path, int x, int y, bool moved, bool released)
+    {
+        if (!m_stroke || m_stroke->path != path || (calledFromDBus() && message().service() != m_stroke->service)) {
+            return;
+        }
+        m_stroke->at = QPoint(x, y);
+        m_stroke->moved = moved;
+        m_stroke->released = released;
+        if (m_stroke->window) {
+            passStroke();
+        }
+    }
     Q_SCRIPTABLE void PointerIs(const QString &x, const QString &y)
     {
         openPending(QPoint(qRound(x.toDouble()), qRound(y.toDouble())), std::nullopt);
@@ -1378,8 +1401,14 @@ private:
         if (p.target && window) {
             m_content = p.target->translated(*window);
         }
+        // Not without its window's place: the press then counts as let go.
+        const bool stroke = m_stroke && window && m_stroke->service == p.service && m_stroke->path == p.path && !(m_stroke->released && !m_stroke->moved);
+        m_summonHeld = stroke;
+        if (stroke) {
+            at = *window + m_stroke->press; // the stroke's directions start there, wherever the pointer is by now
+        }
         m_listForm = p.list;
-        m_listHeld = p.held;
+        m_listHeld = p.held && (stroke || !m_stroke);
         // The menu the Context slice asked for opens in the home pie's place,
         // which folded into its hub as it handed over (audit F-04).
         m_swapInNext = m_context && p.pid != 0 && p.pid == m_context->pid;
@@ -1388,6 +1417,15 @@ private:
         m_content.reset();
         m_listForm = false;
         m_listHeld = false;
+        m_summonHeld = false;
+        if (stroke && ok) {
+            m_stroke->window = *window;
+            if (m_stroke->at) {
+                passStroke(); // it went on, or was let go, while the pie opened
+            }
+        } else {
+            m_stroke.reset();
+        }
         QDBusConnection::sessionBus().send(p.call.createReply(ok));
         contextAnswered(p.pid, ok);
     }
@@ -1491,6 +1529,36 @@ private:
     bool m_list = false;
     QStringList m_targetUrls; ///< The open pie's files (ShowFileActions), for the search.
     QStringList m_nextTargetUrls; ///< ... for the pie about to open.
+    /// The right-press that opened the menu and may go on as a stroke.
+    struct HeldStroke {
+        QString service, path; ///< The menu it opened.
+        QPoint press; ///< Where it was made, in its window.
+        std::optional<QPoint> window; ///< Its window's place, once the pie is open.
+        std::optional<QPoint> at; ///< Where it is now, in that window.
+        bool moved = false, released = false;
+        bool passed = false; ///< The pie has had a move of it.
+    };
+    std::optional<HeldStroke> m_stroke;
+    bool m_summonHeld = false; ///< For openDocument(): the pie is summoned by a press still down.
+    /// Gives the pie what the held press did since the last time.
+    void passStroke()
+    {
+        QObject *pie = m_window ? m_window->property("contextPie").value<QObject *>() : nullptr;
+        if (pie && m_stroke->moved) {
+            const QPointF p = *m_stroke->window + *m_stroke->at - m_origin;
+            // Let go at once: the pie first learns where, as from any pointer.
+            if (m_stroke->released && !m_stroke->passed) {
+                QMetaObject::invokeMethod(pie, "stroke", Q_ARG(qreal, p.x()), Q_ARG(qreal, p.y()), Q_ARG(bool, false));
+            }
+            m_stroke->passed = true;
+            QMetaObject::invokeMethod(pie, "stroke", Q_ARG(qreal, p.x()), Q_ARG(qreal, p.y()), Q_ARG(bool, m_stroke->released));
+        } else if (pie && m_stroke->released) {
+            QMetaObject::invokeMethod(pie, "strokeEnds");
+        }
+        if (m_stroke && (m_stroke->released || !pie)) {
+            m_stroke.reset();
+        }
+    }
     struct Pending {
         SourceMenu menu;
         TranslateOptions options;
@@ -1919,6 +1987,7 @@ public:
         if (QObject *controller = pieController(); controller && (swapped || m_swapInNext)) {
             controller->setProperty("swapIn", true);
         }
+        pie->setProperty("summonHeld", m_summonHeld);
         const ticktock::contextpies::PieOpenResult opened = list ? ticktock::contextpies::openContextList(pie, m_document, x, y, zoomKey, held)
                                                                  : ticktock::contextpies::openContextPie(pie, m_document, x, y, zoomKey, ring);
         bool ok = opened.opened;

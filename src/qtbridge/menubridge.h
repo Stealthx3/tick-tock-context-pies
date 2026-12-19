@@ -22,7 +22,10 @@
 
 #pragma once
 
+#include "heldstroke.h"
+
 #include <functional>
+#include <optional>
 
 #include <QDBusArgument>
 #include <QDBusVariant>
@@ -107,11 +110,16 @@ public:
     {
         m_anchor = anchor;
     }
-    /// As the themed classic list (classicListAsked()): x-ticktock-form "list".
-    void setList(bool list)
+    /// The right button that asked for the menu is still down, pressed at this
+    /// point of its window: x-ticktock-held ("x,y"). The pie opens there,
+    /// and the host gets what the pointer does with it (heldstroke.h).
+    void setHeld(std::optional<QPoint> held)
     {
-        m_list = list;
+        m_held = held;
     }
+    /// As the themed classic list (classicListAsked()): x-ticktock-form "list".
+    /// The menu then shows what it shows without Shift. Before it is read.
+    void setList(bool list);
 
 public Q_SLOTS:
     uint GetLayout(int parentId, int recursionDepth, const QStringList &propertyNames, ticktock::qtbridge::LayoutItem &layout);
@@ -142,6 +150,7 @@ private:
     QRect m_anchor;
     QRect m_item;
     bool m_list = false;
+    std::optional<QPoint> m_held;
     int m_selectionCount = 0;
     QHash<int, QPointer<QAction>> m_actions;
     QHash<QAction *, int> m_ids;
@@ -174,6 +183,8 @@ private:
     QPointer<QWidget> m_keyboardTarget;
     QPointer<QWidget> m_askedOf; ///< The widget a pointer's context menu event went to, while it is handled.
     QPoint m_askedAt; ///< Its point, in global coordinates.
+
+    HeldStroke m_stroke; ///< The right-press that asked for the menu, while it is down.
 
     /// The QMenu context menu open as a pie now; null when there is none.
     QPointer<MenuExport> m_openMenu;

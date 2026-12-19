@@ -52,8 +52,43 @@ Item {
         }
     }
 
+    /// A shortcut without Ctrl, Alt or Meta, which the input layer does not
+    /// offer to the pie (F2, Delete, Shift+Delete; the others are its
+    /// quick-selects): the slice that has it, also further in (rule 1.11).
+    function shortcutKeyPressed(event) {
+        if (event.accepted || event.isAutoRepeat || !pie.open || (event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))) {
+            return
+        }
+        const name = event.key >= Qt.Key_F1 && event.key <= Qt.Key_F35 ? "F" + (event.key - Qt.Key_F1 + 1)
+                   : event.key === Qt.Key_Delete ? "Del" : event.key === Qt.Key_Insert ? "Ins" : ""
+        if (name.length > 0 && controls.quickSelect((event.modifiers & Qt.ShiftModifier ? "Shift+" : "") + name)) {
+            event.accepted = true
+        }
+    }
+
     /// A key the search takes (isSearchKey) was typed into the open pie.
     signal typed(string text)
+    /// The press that asks for the next pie is still down (a right-click not
+    /// let go yet): set it before openMenu() or openRing(). Its moves and its
+    /// release come through stroke(), since the app it went to gets them.
+    property bool summonHeld: false
+    /// What the held press does (rule 2.17, one stroke): the pointer at (x, y),
+    /// and let go there when `released`: over a slice that chooses it, pulls
+    /// included; in the middle, without having left it, the pie stays open.
+    function stroke(x: real, y: real, released: bool) {
+        if (!pie.open) {
+            return
+        }
+        if (released) {
+            controls.pointerReleased(x, y)
+        } else {
+            controls.pointerMoved(x, y)
+        }
+    }
+    /// The held press was let go where it was made: an ordinary right-click.
+    function strokeEnds() {
+        controls.pointerCancelled()
+    }
     /// Gives the keyboard back to the pie (after the search overlay had it).
     function focusInput() {
         input.forceActiveFocus()
@@ -88,7 +123,7 @@ Item {
     function openMenu(json: string, x: real, y: real, zoomKey): bool {
         input.forceActiveFocus()
         const key = zoomKey === undefined || zoomKey === null ? "" : String(zoomKey)
-        return pie.summonJson(json, x, y, PieController.NodeChain, false, false, key)
+        return pie.summonJson(json, x, y, PieController.NodeChain, false, root.summonHeld, key)
     }
     /// Opens the menu document as a hollow ring (rule 2.32) around content
     /// that stays in view, the rectangle (x, y, width, height): a file's
@@ -98,7 +133,7 @@ Item {
     function openRing(json: string, x, y, width, height, zoomKey): bool {
         input.forceActiveFocus()
         const key = zoomKey === undefined || zoomKey === null ? "" : String(zoomKey)
-        return pie.summonRingJson(json, Number(x), Number(y), Number(width), Number(height), true, PieController.NodeChain, false, false, key)
+        return pie.summonRingJson(json, Number(x), Number(y), Number(width), Number(height), true, PieController.NodeChain, false, root.summonHeld, key)
     }
     /// Opens the menu document as the themed classic list (rule 2.41,
     /// tick-tock-pie-engine's List form): just right of and below (x, y),
@@ -172,6 +207,10 @@ Item {
         // Before the input layer sees the key: a letter or number typed into
         // the open pie starts the search (rule 2.44); combinations with Ctrl,
         // Alt or Meta go on to the pie as quick-selects (rule 2.35).
-        Keys.onPressed: (event) => root.searchKeyPressed(event)
+        Keys.onPressed: (event) => {
+            event.accepted = false
+            root.searchKeyPressed(event)
+            root.shortcutKeyPressed(event)
+        }
     }
 }

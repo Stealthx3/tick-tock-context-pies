@@ -135,7 +135,7 @@ tray)
     # opening a pie logs no "Skipped method" (live walk LW-31, audit F-10).
     methods=$(gdbus introspect --session --dest org.ticktock.ContextPies --object-path /ContextPies 2>/dev/null \
         | awk '/interface org.ticktock.ContextPies /{f=1} f && /methods:/{m=1; next} m && /(signals|properties):/{exit} m && /\(/ && !/^ *@/{sub(/^ */, ""); sub(/\(.*/, ""); print}' | sort | tr '\n' ' ')
-    check only-the-interface "ContextWindowIs ContextWindowIs CrashForTest Dismiss PlaceIs PointerIs ReopenLast ShowAppActions ShowContextAt ShowFileActions ShowFileActionsAround ShowLauncherActions ShowMenu ShowMenuBar ShowTrayMenu SlicePoint Snapshot " "$methods"
+    check only-the-interface "ContextWindowIs ContextWindowIs CrashForTest Dismiss PlaceIs PointerIs ReopenLast ShowAppActions ShowContextAt ShowFileActions ShowFileActionsAround ShowLauncherActions ShowMenu ShowMenuBar ShowTrayMenu SlicePoint Snapshot Stroke " "$methods"
     check no-skipped-methods 0 "$(grep -c 'Skipped method' "$h/app.log")"
     first=$(prop SliceAngles)
     info "first run: $first"
@@ -612,6 +612,37 @@ qtbridge)
     waitfor "$h/qt.log" "chose file_open"
     check exec-returned-the-choice "chose file_open" "$(grep chose "$h/qt.log" | tail -n 1)"
     check closed "boolean false" "$(prop PieOpen)"
+    # One stroke (rule 2.17): the right button pressed, dragged onto a slice
+    # and let go there chooses it. The app has the press, so its moves and its
+    # release come over the bridge. Open is at the top.
+    chosen=$(grep -c "chose file_open" "$h/qt.log")
+    "$TT_FAKE" move $((px - 5)) "$py" sleep 60 move "$px" "$py" sleep 200 down right sleep 900 move "$px" $((py - 40)) sleep 30 move "$px" $((py - 100)) sleep 200 up right sleep 900
+    check one-stroke-chooses "$((chosen + 1))" "$(grep -c "chose file_open" "$h/qt.log")"
+    check one-stroke-closes "boolean false" "$(prop PieOpen)"
+    # A flick, let go before the pie is open: its direction counts.
+    "$TT_FAKE" move $((px - 5)) "$py" sleep 60 move "$px" "$py" sleep 200 down right sleep 10 move "$px" $((py - 60)) sleep 10 move "$px" $((py - 100)) sleep 5 up right sleep 1500
+    check flick-chooses "$((chosen + 2))" "$(grep -c "chose file_open" "$h/qt.log")"
+    # Onto a slice with more inside: it opens there, under the pointer.
+    "$TT_FAKE" move $((px - 5)) "$py" sleep 60 move "$px" "$py" sleep 200 down right sleep 900 move $((px - 30)) $((py + 40)) sleep 30 move $((px - 59)) $((py + 81)) sleep 200 up right sleep 900
+    checkmatch stroke-opens-a-submenu "*action:recent-notes*" "$(prop SliceIds)"
+    ask Dismiss >/dev/null; sleep 0.8
+    # The shake of a click is no stroke: the pie stays open, nothing chosen.
+    "$TT_FAKE" move $((px - 5)) "$py" sleep 60 move "$px" "$py" sleep 200 down right sleep 60 move $((px + 6)) $((py - 8)) sleep 60 up right sleep 1000
+    check a-click-that-shakes-stays-open "boolean true" "$(prop PieOpen)"
+    check a-click-that-shakes-chooses-nothing "$((chosen + 2))" "$(grep -c "chose file_open" "$h/qt.log")"
+    ask Dismiss >/dev/null; sleep 0.8
+    # The app's shortcuts (rules 1.11, 2.34): the aimed slice's shows in the
+    # hub, and pressing one runs its slice, also one inside a submenu (F2,
+    # which has no Ctrl, Alt or Meta). The app's own window has none of them.
+    "$TT_FAKE" move "$px" "$py" sleep 200 click right sleep 1200
+    checkmatch shortcut-in-the-menu '*"id":"action:edit-copy"*"shortcut":"Ctrl+Shift+C"*' "$(prop MenuDocument)"
+    aimed_hub shortcut-in-the-hub "Open"
+    checkmatch shortcut-in-the-hub-line "Open*Ctrl+O*" "$(prop Hub)"
+    "$TT_FAKE" keydown 29 sleep 40 key 24 sleep 60 keyup 29 sleep 700
+    check ctrl-o-runs-open "chose file_open" "$(grep chose "$h/qt.log" | tail -n 1)"
+    "$TT_FAKE" move "$px" "$py" sleep 200 click right sleep 1200 key 60 sleep 700
+    check f2-runs-inside-a-submenu "chose recent_notes" "$(grep chose "$h/qt.log" | tail -n 1)"
+    check f2-closes-the-pie "boolean false" "$(prop PieOpen)"
     # Dismissing the pie returns nothing from exec(), and the app goes on.
     "$TT_FAKE" move "$px" "$py" sleep 200 click right sleep 1200
     check opens-again "boolean true" "$(prop PieOpen)"
@@ -1066,6 +1097,14 @@ bridgesession)
             checkmatch dolphin-right-click-file-pie '*"id":"file","label":"a.txt"*' "$(prop MenuDocument)"
             check dolphin-right-click-hollow-ring "boolean true" "$(prop PieHollow)"
             ask Snapshot "string:$h/dolphin-ring.png" >/dev/null
+            ask Dismiss >/dev/null
+            # Shift asks for the list, not for Dolphin's Delete: it offers the
+            # Trash, as Dolphin's menu does without Shift.
+            sleep 1
+            "$TT_FAKE" move $((cx - 4)) "$cy" sleep 60 move "$cx" "$cy" sleep 300 keydown 42 sleep 150 click right sleep 300 keyup 42 sleep 1500
+            check dolphin-shift-is-the-list "boolean true" "$(prop ListForm)"
+            checkmatch dolphin-shift-list-has-the-trash "*|Move to Trash|*" "$(prop Slices)"
+            check dolphin-shift-list-has-no-delete "" "$(prop Slices | tr '|' '\n' | grep -x Delete)"
             ask Dismiss >/dev/null
         fi
     else

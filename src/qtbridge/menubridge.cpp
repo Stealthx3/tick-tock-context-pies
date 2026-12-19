@@ -27,6 +27,7 @@
 #include <QMouseEvent>
 #include <QInputMethodQueryEvent>
 #include <QKeyEvent>
+#include <QKeySequence>
 #include <QLoggingCategory>
 #include <QMenu>
 #include <QMenuBar>
@@ -438,6 +439,7 @@ bool classicListAsked()
 void registerTypes()
 {
     qDBusRegisterMetaType<LayoutItem>();
+    qDBusRegisterMetaType<QList<QStringList>>(); // aas: an item's shortcut
     qDBusRegisterMetaType<ItemProperties>();
     qDBusRegisterMetaType<QList<ItemProperties>>();
 }
@@ -489,6 +491,20 @@ QVariantMap MenuExport::propertiesOf(QAction *a) const
     if (const QString app = contextpies::desktopIdOf(contextpies::appOfAction(a)); !app.isEmpty()) {
         p[u"x-ticktock-app"_s] = app;
     }
+    // Its shortcut, as DBusMenu has it: the pie shows it in the hub, the list
+    // on the right, and it works while they are open (rules 1.11, 2.34, 2.42).
+    if (const QKeySequence keys = a->shortcut(); !keys.isEmpty() && keys.count() == 1) {
+        const QKeyCombination c = keys[0];
+        QStringList combination;
+        for (const auto &[modifier, name] : {std::pair{Qt::ControlModifier, u"Control"_s}, {Qt::AltModifier, u"Alt"_s}, {Qt::ShiftModifier, u"Shift"_s},
+                                             {Qt::MetaModifier, u"Super"_s}}) {
+            if (c.keyboardModifiers() & modifier) {
+                combination << name;
+            }
+        }
+        combination << QKeySequence(c.key()).toString(QKeySequence::PortableText);
+        p[u"shortcut"_s] = QVariant::fromValue(QList<QStringList>{combination});
+    }
     if (!a->isEnabled()) {
         p[u"enabled"_s] = false;
     }
@@ -524,6 +540,9 @@ LayoutItem MenuExport::layoutOf(QMenu *menu, int id, int depth)
         if (m_list) {
             item.properties[u"x-ticktock-form"_s] = u"list"_s;
         }
+        if (m_held) {
+            item.properties[u"x-ticktock-held"_s] = u"%1,%2"_s.arg(m_held->x()).arg(m_held->y());
+        }
         if (!m_link.isEmpty()) {
             item.properties[u"x-ticktock-link"_s] = m_link;
         }
@@ -551,6 +570,21 @@ uint MenuExport::GetLayout(int parentId, int recursionDepth, const QStringList &
         layout = layoutOf(a ? a->menu() : nullptr, parentId, recursionDepth);
     }
     return m_revision;
+}
+
+void MenuExport::setList(bool list)
+{
+    m_list = list;
+    if (list && m_menu) {
+        // Shift asks for the list here, but an app may have its own meaning
+        // for it: Dolphin shows Delete, for good, in place of Move to Trash
+        // while Shift is down, and changes it back as it is let go, which its
+        // menu hears from its own key events. The list is the menu as it is
+        // without Shift (the maintainer, 2026-12-18), so the menu hears that
+        // now. Delete stays where KDE's setting puts it beside the Trash.
+        QKeyEvent released(QEvent::KeyRelease, Qt::Key_Shift, Qt::NoModifier);
+        QCoreApplication::sendEvent(m_menu, &released);
+    }
 }
 
 QList<ItemProperties> MenuExport::GetGroupProperties(const QList<int> &ids, const QStringList &)
@@ -878,6 +912,7 @@ bool MenuBridge::eventFilter(QObject *watched, QEvent *event)
         return true;
     }
     noteInput(event);
+    m_stroke.note(watched, event);
     if (event->type() == QEvent::Drop) {
         noteDrop(watched, static_cast<const QDropEvent *>(event));
     }
@@ -989,6 +1024,8 @@ void MenuBridge::catchShownMenu()
     exported->setSelection(selection.names, selection.count, selection.item);
     exported->setList(classicListAsked());
     const QString path = u"/org/ticktock/qtbridge/menu%1"_s.arg(++m_count);
+    exported->setHeld(m_stroke.pressedAt());
+    m_stroke.follow(path);
     QDBusConnection bus = QDBusConnection::sessionBus();
     bus.registerObject(path, exported, QDBusConnection::ExportAllSlots | QDBusConnection::ExportScriptableSignals);
     m_openMenu = exported;
@@ -1059,8 +1096,13 @@ void MenuBridge::aboutToShow(QMenu *menu)
         exported->setAnchor(keyboardAnchor(m_keyboardTarget));
         qCInfo(lcBridge, "tick-tock Qt bridge: opened from the keyboard, at the focused item");
     }
+    const std::optional<QPoint> held = m_keyboardTarget ? std::nullopt : m_stroke.pressedAt();
     m_keyboardTarget.clear();
     const QString path = u"/org/ticktock/qtbridge/menu%1"_s.arg(++m_count);
+    exported->setHeld(held);
+    if (held) {
+        m_stroke.follow(path);
+    }
     QDBusConnection bus = QDBusConnection::sessionBus();
     bus.registerObject(path, exported, QDBusConnection::ExportAllSlots | QDBusConnection::ExportAllProperties | QDBusConnection::ExportScriptableSignals);
     m_openMenu = exported;
