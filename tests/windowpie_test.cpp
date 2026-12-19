@@ -5,6 +5,7 @@
 // slices in their clockwise order, Keep on top a flip slice, Close pulled past
 // the rim, Move to… with its eight items, and dimming that keeps every slot.
 
+#include <algorithm>
 #include <functional>
 #include "check.h"
 
@@ -83,6 +84,25 @@ int main()
         }
     }
 
+    // Every slice wears a glyph of Ember's, and no two side by side the same:
+    // the quarters left and right did, and No border had none (icon audit,
+    // 2026-12-18). A maximized window's Restore too.
+    WindowState full = editor();
+    full.maximized = true;
+    full.hasMenuBar = true;
+    for (const Slice &p : {pie, windowPie(full)}) {
+        for (const Slice &cat : p.items) {
+            CHECK(cat.icon.rfind("tt-", 0) == 0);
+            std::vector<std::string> seen;
+            for (const Slice &s : cat.items) {
+                CHECK(s.icon.rfind("tt-", 0) == 0);
+                CHECK(std::find(seen.begin(), seen.end(), s.icon) == seen.end());
+                seen.push_back(s.icon);
+            }
+        }
+    }
+    CHECK(windowPie(full).items[0].icon == "tt-restore");
+
     const Slice &moveTo = pie.items[3];
     CHECK((ids(moveTo) == std::vector<std::string>{"all-desktops", "other-screen", "next-desktop", "new-desktop", "ungroup", "group-with", "previous-desktop", "choose-desktop"}));
     // Every slice of Move to… draws the icon set's glyph (edition 5.17, p. 18,
@@ -98,8 +118,8 @@ int main()
     CHECK(engineAccepts(windowPieDocument(editor())));
 
     // The menu bar (the maintainer's decision of 2026-12-17): only for a
-    // window whose app can show and hide it, a flip slice in Maximize with
-    // no icon (the artbook has no glyph for it); elsewhere no item at all.
+    // window whose app can show and hide it, a flip slice in Maximize;
+    // elsewhere no item at all.
     for (const auto &s : pie.items[0].items) {
         CHECK(s.id != "menu-bar");
     }
@@ -110,7 +130,7 @@ int main()
         const Slice p = windowPie(withBar);
         CHECK((ids(p.items[0]) == std::vector<std::string>{"maximize", "fullscreen", "no-border", "menu-bar"}));
         const Slice &bar = p.items[0].items[3];
-        CHECK(bar.control == "flip" && !bar.checked && bar.enabled && bar.icon.empty() && bar.label == "Menu bar");
+        CHECK(bar.control == "flip" && !bar.checked && bar.enabled && bar.icon == "tt-menubar" && bar.label == "Menu bar");
         CHECK(bar.actionType == windowactions::MenuBar && bar.actionArgs.at("window") == "{9f3c}");
         withBar.menuBarShown = true;
         CHECK(windowPie(withBar).items[0].items[3].checked);

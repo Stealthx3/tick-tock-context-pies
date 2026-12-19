@@ -121,10 +121,10 @@ std::optional<Slice> group(const char *id, const char *label, const char *icon, 
     }
     if (std::string_view(id) == "share-targets") {
         // Purpose gives an upload (Pastebin, Imgur) the Paste icon. Nothing
-        // here pastes: it is one more place to share to.
+        // here pastes: it is an upload.
         for (auto &t : flat) {
             if (t.icon == "tt-paste") {
-                t.icon = icon;
+                t.icon = "tt-upload";
             }
         }
     }
