@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include <contextmenu.h>
+
 #include <QLocale>
 
 #include <string>
@@ -19,5 +21,13 @@ const std::vector<std::string> &quitWords();
 
 /// Qt's part of them for a language, by its qtbase translation.
 std::vector<std::string> qtQuitWords(const QLocale &locale);
+
+/// How apps say Delete, Clear and Reset in the person's language
+/// (SourceMenu::eraseWords): KDE's standard buttons and GTK's stock items.
+/// Without the English. Read once per process.
+const EraseWords &eraseWords();
+
+/// KDE's part of them for a language, by KWidgetsAddons' translation.
+EraseWords kdeEraseWords(const QLocale &locale);
 
 } // namespace ticktock::contextpies
