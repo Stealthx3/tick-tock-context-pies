@@ -283,14 +283,18 @@ std::optional<QRect> takeDrop()
     return lastDrop.item;
 }
 
-Selection menuSelection(bool fromKeyboard)
+/// `askedOf` and `askedAt`: the widget the context menu event went to and its
+/// point, in global coordinates. Not always where the pointer is: the home
+/// pie's Context slice asks for the menu at a point (contextservice.h). With
+/// no such event (an app that opens its menu on a press), the pointer's.
+Selection menuSelection(bool fromKeyboard, QWidget *askedOf, QPoint askedAt)
 {
     const std::optional<QRect> drop = takeDrop();
     QWidget *focus = QApplication::focusWidget();
-    QWidget *under = QApplication::widgetAt(QCursor::pos());
+    QWidget *under = askedOf ? askedOf : QApplication::widgetAt(QCursor::pos());
     std::optional<QPoint> pointer;
     if (!fromKeyboard && !drop) {
-        pointer = QCursor::pos();
+        pointer = askedOf ? askedAt : QCursor::pos();
         // A menu asked for with the pointer is about what is under it: the
         // selection of a view it is not over (a right-click on the location
         // bar, with a file selected) says nothing about it.
@@ -919,6 +923,10 @@ bool MenuBridge::eventFilter(QObject *watched, QEvent *event)
         // (as copies) to its parents, which must not replace it.
         if (e->reason() != QContextMenuEvent::Keyboard) {
             m_keyboardTarget.clear();
+            if (w && !m_askedOf) { // its parents get copies of the event
+                m_askedOf = w;
+                m_askedAt = e->globalPos();
+            }
         } else if (w && (w == QApplication::focusWidget() || !QApplication::focusWidget())) {
             m_keyboardTarget = w;
         }
@@ -926,6 +934,7 @@ bool MenuBridge::eventFilter(QObject *watched, QEvent *event)
         // through aboutToShow() (live walk, Kate's text area) is caught here.
         QTimer::singleShot(0, this, [this] {
             catchShownMenu();
+            m_askedOf.clear();
         });
     }
     // Every QMenu, once, before it can show: at its first action (KTextEditor
@@ -976,7 +985,7 @@ void MenuBridge::catchShownMenu()
     const QPoint at = menu->pos();
     menu->hide();
     auto *exported = new MenuExport(menu, this);
-    const Selection selection = menuSelection(!m_keyboardTarget.isNull());
+    const Selection selection = menuSelection(!m_keyboardTarget.isNull(), m_askedOf, m_askedAt);
     exported->setSelection(selection.names, selection.count, selection.item);
     exported->setList(classicListAsked());
     const QString path = u"/org/ticktock/qtbridge/menu%1"_s.arg(++m_count);
@@ -1038,7 +1047,7 @@ void MenuBridge::aboutToShow(QMenu *menu)
     }
 
     auto *exported = new MenuExport(menu, this);
-    const Selection selection = menuSelection(!m_keyboardTarget.isNull());
+    const Selection selection = menuSelection(!m_keyboardTarget.isNull(), m_askedOf, m_askedAt);
     exported->setSelection(selection.names, selection.count, selection.item);
     exported->setList(classicListAsked());
     QString link = linkOf(QApplication::widgetAt(QCursor::pos()));
