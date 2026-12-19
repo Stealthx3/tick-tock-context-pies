@@ -198,6 +198,7 @@ Slice linkPie(const LinkTarget &t)
         });
         root.items.push_back(std::move(cat));
     }
+    fillMore(root);
     return root;
 }
 

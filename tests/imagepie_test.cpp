@@ -7,6 +7,7 @@
 // Copy image leading Edit, Remove dimmed when nothing deletes.
 
 #include "check.h"
+#include "morecheck.h"
 
 #include <imagepie.h>
 #include <linkpie.h>
@@ -62,7 +63,7 @@ int main()
     CHECK(!pie.items[4].enabled && pie.items[4].items.empty());
     // Edit at 270: Copy image leads, nearest 270 of two (0, 180: tie, the first).
     CHECK(pie.items[6].items.size() == 2 && pie.items[6].items[0].id == "action:copy-image");
-    CHECK((ids(pie.items[7]) == std::vector<std::string>{"action:inspect"}));
+    CHECK(moreHoldsEverything(pie, {"action:inspect"}));
     CHECK(!pie.items[1].enabled && !pie.items[3].enabled && !pie.items[5].enabled);
     CHECK(engineAccepts(imagePieDocument(*t)));
 
