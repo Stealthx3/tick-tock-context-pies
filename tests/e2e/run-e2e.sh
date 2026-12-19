@@ -9,7 +9,8 @@
 #          a pie: Mute flips and the pie stays open, Open reaches the app,
 #          Quit is pulled past the rim. The app runs again with its menu in
 #          another order and without Mute: every slice keeps its place, Mute
-#          dimmed in its slot, and Settings still reaches the app.
+#          dimmed in its slot, and Settings still reaches the app. Another
+#          app's "Quit <its name>", with no icon, is pulled the same way.
 #   files  a file's pie as eight categories (Open, Share, Organize, Mark,
 #          Remove, Info, Edit, More) with KFileItemActions sorted in: Open with
 #          the preferred app at the top and a service menu action; choosing
