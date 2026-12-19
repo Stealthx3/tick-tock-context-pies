@@ -572,6 +572,21 @@ uint MenuExport::GetLayout(int parentId, int recursionDepth, const QStringList &
     return m_revision;
 }
 
+void MenuExport::setList(bool list)
+{
+    m_list = list;
+    if (list && m_menu) {
+        // Shift asks for the list here, but an app may have its own meaning
+        // for it: Dolphin shows Delete, for good, in place of Move to Trash
+        // while Shift is down, and changes it back as it is let go, which its
+        // menu hears from its own key events. The list is the menu as it is
+        // without Shift (the maintainer, 2026-12-18), so the menu hears that
+        // now. Delete stays where KDE's setting puts it beside the Trash.
+        QKeyEvent released(QEvent::KeyRelease, Qt::Key_Shift, Qt::NoModifier);
+        QCoreApplication::sendEvent(m_menu, &released);
+    }
+}
+
 QList<ItemProperties> MenuExport::GetGroupProperties(const QList<int> &ids, const QStringList &)
 {
     QList<ItemProperties> out;

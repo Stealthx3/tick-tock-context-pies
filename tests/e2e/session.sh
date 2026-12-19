@@ -1113,6 +1113,14 @@ bridgesession)
             check dolphin-right-click-hollow-ring "boolean true" "$(prop PieHollow)"
             ask Snapshot "string:$h/dolphin-ring.png" >/dev/null
             ask Dismiss >/dev/null
+            # Shift asks for the list, not for Dolphin's Delete: it offers the
+            # Trash, as Dolphin's menu does without Shift.
+            sleep 1
+            "$TT_FAKE" move $((cx - 4)) "$cy" sleep 60 move "$cx" "$cy" sleep 300 keydown 42 sleep 150 click right sleep 300 keyup 42 sleep 1500
+            check dolphin-shift-is-the-list "boolean true" "$(prop ListForm)"
+            checkmatch dolphin-shift-list-has-the-trash "*|Move to Trash|*" "$(prop Slices)"
+            check dolphin-shift-list-has-no-delete "" "$(prop Slices | tr '|' '\n' | grep -x Delete)"
+            ask Dismiss >/dev/null
         fi
     else
         info "no dolphin here: the Dolphin check is left out"

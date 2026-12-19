@@ -118,10 +118,8 @@ public:
         m_held = held;
     }
     /// As the themed classic list (classicListAsked()): x-ticktock-form "list".
-    void setList(bool list)
-    {
-        m_list = list;
-    }
+    /// The menu then shows what it shows without Shift. Before it is read.
+    void setList(bool list);
 
 public Q_SLOTS:
     uint GetLayout(int parentId, int recursionDepth, const QStringList &propertyNames, ticktock::qtbridge::LayoutItem &layout);
