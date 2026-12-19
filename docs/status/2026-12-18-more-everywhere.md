@@ -1,6 +1,6 @@
 # More holds every entry, in every built-in pie (2026-12-18, branch `feat/more-everywhere`)
 
-The maintainer's answer to the open point of `feat/common-actions-first` (`docs/decisions.md` 27).
+The maintainer's answer to the open point of `feat/common-actions-first` (`docs/decisions.md` 28).
 
 - **Before:** More in a category pie held only what fits no category, so on most files it was a dead slice.
 - **Now** it holds every entry of the pie, those in its categories included, A to Z: `fillMore()` in `src/core/categoryparts.h`, for the file, folder, image, text-selection, link, app-icon and game-tile pies (the pie on empty space does the same itself). An entry with entries of its own, such as Compress or Share…, is one entry.
