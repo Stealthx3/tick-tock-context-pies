@@ -114,31 +114,6 @@ std::optional<Slice> grouped(const char *id, const char *label, const char *icon
     return g;
 }
 
-// One thing in a category: the slice is that thing, in the category's place
-// and with its id, so places and edited layouts stay. One of our own groups
-// (Share…, Compress) or an app's submenu gives the slice its entries. With its
-// own default the category keeps its glyph; another lone thing brings its own.
-void becomeOnly(Slice &category, bool ownDefault)
-{
-    Slice only = std::move(category.items.front());
-    const std::string ellipsis = "\xe2\x80\xa6";
-    if (only.label != category.label + ellipsis) { // "Share…" in Share is Share
-        category.label = only.label;
-    }
-    if (!ownDefault && !only.icon.empty()) {
-        category.icon = only.icon;
-        category.appId = only.appId;
-    }
-    category.description = only.description;
-    category.enabled = only.enabled;
-    category.actionType = only.actionType;
-    category.actionArgs = std::move(only.actionArgs);
-    category.control = only.control;
-    category.checked = only.checked;
-    category.shortcut = only.shortcut;
-    category.items = std::move(only.items);
-}
-
 } // namespace
 
 FileCategory categoryFor(const SourceItem &item)

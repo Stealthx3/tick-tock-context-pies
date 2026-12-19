@@ -145,4 +145,25 @@ std::optional<Slice> group(const char *id, const char *label, const char *icon, 
     return g;
 }
 
+void becomeOnly(Slice &category, bool ownDefault)
+{
+    Slice only = std::move(category.items.front());
+    const std::string ellipsis = "\xe2\x80\xa6";
+    if (only.label != category.label + ellipsis) { // "Share…" in Share is Share
+        category.label = only.label;
+    }
+    if (!ownDefault && !only.icon.empty()) {
+        category.icon = only.icon;
+        category.appId = only.appId;
+    }
+    category.description = only.description;
+    category.enabled = only.enabled;
+    category.actionType = only.actionType;
+    category.actionArgs = std::move(only.actionArgs);
+    category.control = only.control;
+    category.checked = only.checked;
+    category.shortcut = only.shortcut;
+    category.items = std::move(only.items);
+}
+
 } // namespace ticktock::contextpies::detail
