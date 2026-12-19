@@ -515,6 +515,18 @@ qtbridge)
     check a-click-that-shakes-stays-open "boolean true" "$(prop PieOpen)"
     check a-click-that-shakes-chooses-nothing "$((chosen + 2))" "$(grep -c "chose file_open" "$h/qt.log")"
     ask Dismiss >/dev/null; sleep 0.8
+    # The app's shortcuts (rules 1.11, 2.34): the aimed slice's shows in the
+    # hub, and pressing one runs its slice, also one inside a submenu (F2,
+    # which has no Ctrl, Alt or Meta). The app's own window has none of them.
+    "$TT_FAKE" move "$px" "$py" sleep 200 click right sleep 1200
+    checkmatch shortcut-in-the-menu '*"id":"action:edit-copy"*"shortcut":"Ctrl+Shift+C"*' "$(prop MenuDocument)"
+    aimed_hub shortcut-in-the-hub "Open"
+    checkmatch shortcut-in-the-hub-line "Open*Ctrl+O*" "$(prop Hub)"
+    "$TT_FAKE" keydown 29 sleep 40 key 24 sleep 60 keyup 29 sleep 700
+    check ctrl-o-runs-open "chose file_open" "$(grep chose "$h/qt.log" | tail -n 1)"
+    "$TT_FAKE" move "$px" "$py" sleep 200 click right sleep 1200 key 60 sleep 700
+    check f2-runs-inside-a-submenu "chose recent_notes" "$(grep chose "$h/qt.log" | tail -n 1)"
+    check f2-closes-the-pie "boolean false" "$(prop PieOpen)"
     # Dismissing the pie returns nothing from exec(), and the app goes on.
     "$TT_FAKE" move "$px" "$py" sleep 200 click right sleep 1200
     check opens-again "boolean true" "$(prop PieOpen)"

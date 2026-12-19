@@ -52,6 +52,20 @@ Item {
         }
     }
 
+    /// A shortcut without Ctrl, Alt or Meta, which the input layer does not
+    /// offer to the pie (F2, Delete, Shift+Delete; the others are its
+    /// quick-selects): the slice that has it, also further in (rule 1.11).
+    function shortcutKeyPressed(event) {
+        if (event.accepted || event.isAutoRepeat || !pie.open || (event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))) {
+            return
+        }
+        const name = event.key >= Qt.Key_F1 && event.key <= Qt.Key_F35 ? "F" + (event.key - Qt.Key_F1 + 1)
+                   : event.key === Qt.Key_Delete ? "Del" : event.key === Qt.Key_Insert ? "Ins" : ""
+        if (name.length > 0 && controls.quickSelect((event.modifiers & Qt.ShiftModifier ? "Shift+" : "") + name)) {
+            event.accepted = true
+        }
+    }
+
     /// A key the search takes (isSearchKey) was typed into the open pie.
     signal typed(string text)
     /// The press that asks for the next pie is still down (a right-click not
@@ -193,6 +207,10 @@ Item {
         // Before the input layer sees the key: a letter or number typed into
         // the open pie starts the search (rule 2.44); combinations with Ctrl,
         // Alt or Meta go on to the pie as quick-selects (rule 2.35).
-        Keys.onPressed: (event) => root.searchKeyPressed(event)
+        Keys.onPressed: (event) => {
+            event.accepted = false
+            root.searchKeyPressed(event)
+            root.shortcutKeyPressed(event)
+        }
     }
 }

@@ -282,8 +282,9 @@ protected:
             a->setObjectName(QString::fromLatin1(name));
             return a;
         };
-        named(menu.addAction(QStringLiteral("&Open")), "file_open");
-        named(menu.addAction(QIcon::fromTheme(QStringLiteral("edit-copy")), QStringLiteral("&Copy")), "edit_copy");
+        named(menu.addAction(QStringLiteral("&Open")), "file_open")->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_O));
+        named(menu.addAction(QIcon::fromTheme(QStringLiteral("edit-copy")), QStringLiteral("&Copy")), "edit_copy")
+            ->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_C));
         QAction *wrap = named(menu.addAction(QStringLiteral("&Wrap lines")), "view_wrap");
         wrap->setCheckable(true);
         wrap->setChecked(m_wrap);
@@ -295,7 +296,9 @@ protected:
         recent->menuAction()->setObjectName(QStringLiteral("file_open_recent"));
         QObject::connect(recent, &QMenu::aboutToShow, recent, [recent] {
             if (recent->isEmpty()) {
-                recent->addAction(QStringLiteral("notes.md"))->setObjectName(QStringLiteral("recent_notes"));
+                QAction *notes = recent->addAction(QStringLiteral("notes.md"));
+                notes->setObjectName(QStringLiteral("recent_notes"));
+                notes->setShortcut(QKeySequence(Qt::Key_F2));
             }
         });
         menu.addSeparator();

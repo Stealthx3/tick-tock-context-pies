@@ -54,6 +54,13 @@ Slice leaf(const std::string &id, const std::string &label, const std::string &i
     s.actionType = type;
     s.actionArgs = {{"urls", joinUrls(t)}};
     s.enabled = enabled;
+    // KDE's standard shortcuts for them, as a file manager's own menu brings.
+    static const std::map<std::string, std::string> shortcuts{{"copy", "Ctrl+C"},  {"cut", "Ctrl+X"},           {"paste", "Ctrl+V"},
+                                                              {"rename", "F2"},     {"trash", "Del"},            {"delete", "Shift+Del"},
+                                                              {"duplicate", "Ctrl+D"}, {"properties", "Alt+Return"}};
+    if (const auto it = shortcuts.find(id); it != shortcuts.end()) {
+        s.shortcut = it->second;
+    }
     return s;
 }
 
