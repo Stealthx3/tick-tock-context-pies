@@ -84,6 +84,13 @@ struct SourceItem {
     std::vector<SourceItem> children;
 };
 
+/// KDE's hamburger menu in a context menu (KHamburgerMenu: "Menu", icon
+/// application-menu, no name). The app shows it only while the window has
+/// neither a menu bar nor the toolbar button, and then with its submenu;
+/// hidden, it is no item of this menu, in no pie and in no slot (rule 2.30:
+/// what that kind of target never offers is left out).
+bool hiddenWindowMenu(const SourceItem &item);
+
 /// A whole menu as read from its source.
 struct SourceMenu {
     std::string title; ///< What the pie was opened on: the hub's label (rule 2.19).

@@ -187,6 +187,21 @@ int main()
         CHECK(!fileItemMenu(openOnly));
     }
     {
+        // Dolphin 26.08: its Move to Trash has the icon trash-empty, and its
+        // hamburger menu comes along hidden while the toolbar has the button.
+        SourceMenu now;
+        now.actionType = "dbusmenu.event";
+        now.selection = {"a.txt"};
+        SourceItem window = app("Menu", {}, "application-menu");
+        window.visible = false;
+        now.items = {window, app("Copy", "edit_copy", "edit-copy"), app("Rename\xe2\x80\xa6", "renamefile", "edit-rename"),
+                     app("Move to Trash", {}, "trash-empty")};
+        const Slice np = filePie(*fileItemMenu(now));
+        CHECK(np.items[4].items.size() == 1 && np.items[4].items[0].id == "trash" && np.items[4].items[0].icon == "tt-delete");
+        CHECK(np.items[4].items[0].control == "pull");
+        CHECK(np.items[7].id == "more" && np.items[7].items.empty() && !np.items[7].enabled);
+    }
+    {
         SourceMenu notFiles; // Dolphin's menu on the view's background
         notFiles.items = {app("Paste", "edit_paste"), app("Properties", "properties")};
         CHECK(!fileItemMenu(notFiles));
