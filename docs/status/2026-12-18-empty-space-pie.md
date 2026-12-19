@@ -8,7 +8,7 @@ Change 3 of the file pie proposal, option B, approved by the maintainer: Dolphin
 - **Known by** Dolphin's Sort By and Change View Mode, which no menu on a file has (`isFolderViewMenu()`). Any other background menu stays with the general rule.
 - **In System Settings:** the descriptor `folder-view`; its places can be rearranged as the other category pies'. Its size is the folder pie's.
 - `becomeOnly()` moved from the file pie to `categoryparts.h`.
-- **Tests:** `core.viewpie`.
+- **Tests:** `core.viewpie`; e2e `bridgesession` opens it in the real Dolphin.
 
 ## Open points
 
