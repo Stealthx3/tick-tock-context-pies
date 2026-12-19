@@ -4,10 +4,6 @@ The maintainer's picks from the icon audit's contact sheet, for the actions this
 
 - **Tests:** `core.filepie`.
 
-## Open points
-
-- Sort by and View on a folder's empty space keep Breeze's drawings until theirs are picked.
-
 ## Interface needs
 
 None: the glyphs are in since tick-tock-themes#185.
