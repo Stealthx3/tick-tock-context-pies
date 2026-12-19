@@ -1237,15 +1237,17 @@ private:
                 const Opening now = openingFor(menu, m_watched->options, m_list, false);
                 QJsonObject document = QJsonDocument::fromJson(m_document.toUtf8()).object();
                 QJsonObject root = document.value(u"menu"_s).toObject();
-                const auto changes =
-                    ticktock::contextpies::lateChanges(root, QJsonDocument::fromJson(now.document.toUtf8()).object().value(u"menu"_s).toObject());
+                const QJsonObject nowRoot = QJsonDocument::fromJson(now.document.toUtf8()).object().value(u"menu"_s).toObject();
+                const auto changes = ticktock::contextpies::lateChanges(root, nowRoot);
                 for (const auto &change : changes) {
                     bool placed = false;
                     QMetaObject::invokeMethod(pie, "setItem", Q_RETURN_ARG(bool, placed), Q_ARG(QStringList, change.path),
                                               Q_ARG(QString, QString::fromUtf8(QJsonDocument(change.item).toJson(QJsonDocument::Compact))));
                     qInfo().noquote() << "tick-tock-context-pies: the app changed" << change.path.join(u'/') << (placed ? "" : "(not placed)");
                 }
-                if (!changes.isEmpty()) {
+                if (root == nowRoot) {
+                    m_document = now.document; // as it would have opened
+                } else if (!changes.isEmpty()) {
                     document[u"menu"_s] = root;
                     m_document = QString::fromUtf8(QJsonDocument(document).toJson(QJsonDocument::Compact));
                 }
