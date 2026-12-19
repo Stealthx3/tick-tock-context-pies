@@ -135,7 +135,7 @@ tray)
     # opening a pie logs no "Skipped method" (live walk LW-31, audit F-10).
     methods=$(gdbus introspect --session --dest org.ticktock.ContextPies --object-path /ContextPies 2>/dev/null \
         | awk '/interface org.ticktock.ContextPies /{f=1} f && /methods:/{m=1; next} m && /(signals|properties):/{exit} m && /\(/ && !/^ *@/{sub(/^ */, ""); sub(/\(.*/, ""); print}' | sort | tr '\n' ' ')
-    check only-the-interface "ContextWindowIs ContextWindowIs CrashForTest Dismiss PlaceIs PointerIs ReopenLast ShowAppActions ShowContextAt ShowFileActions ShowFileActionsAround ShowLauncherActions ShowMenu ShowMenuBar ShowTrayMenu SlicePoint Snapshot " "$methods"
+    check only-the-interface "ContextWindowIs ContextWindowIs CrashForTest Dismiss PlaceIs PointerIs ReopenLast ShowAppActions ShowContextAt ShowFileActions ShowFileActionsAround ShowLauncherActions ShowMenu ShowMenuBar ShowTrayMenu SlicePoint Snapshot Stroke " "$methods"
     check no-skipped-methods 0 "$(grep -c 'Skipped method' "$h/app.log")"
     first=$(prop SliceAngles)
     info "first run: $first"
@@ -496,6 +496,25 @@ qtbridge)
     waitfor "$h/qt.log" "chose file_open"
     check exec-returned-the-choice "chose file_open" "$(grep chose "$h/qt.log" | tail -n 1)"
     check closed "boolean false" "$(prop PieOpen)"
+    # One stroke (rule 2.17): the right button pressed, dragged onto a slice
+    # and let go there chooses it. The app has the press, so its moves and its
+    # release come over the bridge. Open is at the top.
+    chosen=$(grep -c "chose file_open" "$h/qt.log")
+    "$TT_FAKE" move $((px - 5)) "$py" sleep 60 move "$px" "$py" sleep 200 down right sleep 900 move "$px" $((py - 40)) sleep 30 move "$px" $((py - 100)) sleep 200 up right sleep 900
+    check one-stroke-chooses "$((chosen + 1))" "$(grep -c "chose file_open" "$h/qt.log")"
+    check one-stroke-closes "boolean false" "$(prop PieOpen)"
+    # A flick, let go before the pie is open: its direction counts.
+    "$TT_FAKE" move $((px - 5)) "$py" sleep 60 move "$px" "$py" sleep 200 down right sleep 10 move "$px" $((py - 60)) sleep 10 move "$px" $((py - 100)) sleep 5 up right sleep 1500
+    check flick-chooses "$((chosen + 2))" "$(grep -c "chose file_open" "$h/qt.log")"
+    # Onto a slice with more inside: it opens there, under the pointer.
+    "$TT_FAKE" move $((px - 5)) "$py" sleep 60 move "$px" "$py" sleep 200 down right sleep 900 move $((px - 30)) $((py + 40)) sleep 30 move $((px - 59)) $((py + 81)) sleep 200 up right sleep 900
+    checkmatch stroke-opens-a-submenu "*action:recent-notes*" "$(prop SliceIds)"
+    ask Dismiss >/dev/null; sleep 0.8
+    # The shake of a click is no stroke: the pie stays open, nothing chosen.
+    "$TT_FAKE" move $((px - 5)) "$py" sleep 60 move "$px" "$py" sleep 200 down right sleep 60 move $((px + 6)) $((py - 8)) sleep 60 up right sleep 1000
+    check a-click-that-shakes-stays-open "boolean true" "$(prop PieOpen)"
+    check a-click-that-shakes-chooses-nothing "$((chosen + 2))" "$(grep -c "chose file_open" "$h/qt.log")"
+    ask Dismiss >/dev/null; sleep 0.8
     # Dismissing the pie returns nothing from exec(), and the app goes on.
     "$TT_FAKE" move "$px" "$py" sleep 200 click right sleep 1200
     check opens-again "boolean true" "$(prop PieOpen)"
