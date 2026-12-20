@@ -2290,9 +2290,14 @@ newwindow)
     check keyboard-ready "boolean true" "$(prop KeyboardReady)"
     sleep 1
     check menu-key-opens-once 1 "$(grep -cx menu "$h/qt.log")"
+    # That KWin activated it is read from the pie, which logs that it lost the
+    # keyboard. The window itself may never know: on a busy machine the pie has
+    # the keyboard back before the window has read that it was active.
+    lost='tick-tock-context-pies: the open pie lost the keyboard; asking for it back'
+    before=$(grep -cF "$lost" "$h/app.log")
     "$TT_TRAYAPP" "$h/new.log" newwindow >>"$h/app.log" 2>&1 &
-    waitfor "$h/new.log" active 150
-    check new-window-activated active "$(head -n 1 "$h/new.log")"
+    i=0; while [ "$i" -lt 150 ] && [ "$(grep -cF "$lost" "$h/app.log")" -le "$before" ]; do sleep 0.1; i=$((i + 1)); done
+    check new-window-activated yes "$([ "$(grep -cF "$lost" "$h/app.log")" -gt "$before" ] && echo yes || echo no)"
     # KWin activates a full-screen overlay surface without a token from
     # Plasma 6.6 on (Workspace::mayActivate); before, the pie cannot take
     # the keyboard back from a window that opens.
@@ -2302,9 +2307,8 @@ newwindow)
         echo "check keyboard-back skipped (KWin $kwin)" >>"$r"
         ask Dismiss >/dev/null
     else
-        # The pie takes the keyboard back: the window is inactive again.
-        waitfor "$h/new.log" inactive 150
-        waitprop KeyboardReady "boolean true" 50
+        # The pie takes the keyboard back.
+        waitprop KeyboardReady "boolean true" 150
         check keyboard-back "boolean true" "$(prop KeyboardReady)"
         "$TT_FAKE" key 1
         waitprop PieOpen "boolean false" 50
