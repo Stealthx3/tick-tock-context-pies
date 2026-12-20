@@ -579,7 +579,7 @@ longmenu)
     check more-has-every-entry "Add note…|Assign to|Copy|Copy reference|Cut|Delete|Due date…|Duplicate|Label|Open|Paste|Pin to top|Print…|Watch" "$(prop ReelNames)"
     shot longmenu-card-more
     # Delete from the reel: a pie of its own, where a click runs nothing and
-    # the pull past the rim, to the notch 110 px out, does (rule 2.14).
+    # the pull past the rim, to the notch 150 px out, does (rule 2.14).
     pick Delete delete
     check delete-opens-a-pie "action:edit-delete" "$(prop SliceIds)"
     shot longmenu-card-delete
@@ -589,7 +589,7 @@ longmenu)
     check delete-pie-stays "boolean true" "$(prop PieOpen)"
     c=$(prop PieCenter); p=$(ask SlicePoint string:Delete)
     set -- $(awk -v c="$c" -v p="$p" 'BEGIN { split(c, a, ","); split(p, b, ","); dx = b[1] - a[1]; dy = b[2] - a[2]; l = sqrt(dx * dx + dy * dy)
-        for (r = l; r <= 300; r += 6) printf "move %d %d sleep 16 ", a[1] + dx * r / l, a[2] + dy * r / l }')
+        for (r = l; r <= 340; r += 6) printf "move %d %d sleep 16 ", a[1] + dx * r / l, a[2] + dy * r / l }')
     "$TT_FAKE" move "$(px "$p")" "$(py "$p")" sleep 200 down left sleep 150 "$@" sleep 200 up left sleep 600
     waitfor "$h/long.log" "chose edit_delete"
     check delete-on-the-pull "chose edit_delete" "$(grep 'chose edit_delete' "$h/long.log")"
