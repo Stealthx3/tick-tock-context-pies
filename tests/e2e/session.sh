@@ -1428,6 +1428,36 @@ files)
     check around-large-at-its-middle "600,350" "$(prop PieCenter)"
     ask Dismiss >/dev/null
     sleep 0.5
+    # The host started the activity manager before any pie: the first search
+    # started it otherwise (KRunner's runners), and KWin, learning the first
+    # activity, took the keyboard from the open pie while keys were typed
+    # (the 26.04 CI failure). No pie loses the keyboard while typed into
+    # (search-kept-the-keyboard, below); the first search is the next one.
+    info "$(grep -m 1 'activity manager' "$h/app.log")"
+    lost=$(grep -c 'lost the keyboard' "$h/app.log")
+    # A modal window of the host ("Open With…" shows KIO's Choose
+    # Application) blocked Qt's input to every pie opened while it was up:
+    # no key and no click reached it, yet KeyboardReady said yes (in
+    # tick-tock-shell's CI on Plasma 6.6 a key lost in the search below made
+    # Enter open Choose Application, and every later key check failed). The
+    # pie is now the dialog's transient child, which Qt does not block.
+    choose Open "Open With…"
+    i=0; while [ "$i" -lt 20 ] && ! windows | grep -q "Choose Application"; do sleep 0.2; i=$((i + 1)); done
+    checkmatch modal-dialog-up "*Choose Application*" "$(windows "")"
+    ask ShowFileActions "array:string:$url" "int32:$X" "int32:$Y" >/dev/null
+    waitprop KeyboardReady "boolean true"
+    check modal-pie-keyboard-ready "boolean true" "$(prop KeyboardReady)"
+    "$TT_FAKE" key 20
+    waitprop SearchActive "boolean true" 20
+    check modal-pie-takes-a-key "boolean true" "$(prop SearchActive)"
+    "$TT_FAKE" key 1
+    waitprop SearchActive "boolean false"
+    click Organize
+    check modal-pie-takes-a-click "Copy to…|Move to…|Compress with TT" "$(prop Slices)"
+    ask Dismiss >/dev/null; sleep 0.6
+    windows "Choose Application" >/dev/null; sleep 0.5
+    i=0; while [ "$i" -lt 20 ] && windows | grep -q "Choose Application"; do sleep 0.2; i=$((i + 1)); done
+    check modal-dialog-closed no "$(windows "" | grep -q 'Choose Application' && echo yes || echo no)"
     # Typing into the pie (rules 2.44, 2.48): tick-tock-home-search's overlay
     # takes its place, the file as the chip; Esc brings the pie back (rule
     # 2.49); the target's own actions come first, so "tt h" and Enter run the
@@ -1458,6 +1488,7 @@ files)
         ask Dismiss >/dev/null; sleep 0.6
     done
     check first-key-after-keyboard-ready-lands 3 "$landed"
+    check search-kept-the-keyboard "$lost" "$(grep -c 'lost the keyboard' "$h/app.log")"
     # Turned off (ticktockrc [Home] TypeToSearch): typing stays with the pie.
     kwriteconfig6 --file ticktockrc --group Home --key TypeToSearch false
     # The keyboard is the pie's first: a lost key would pass this check for
