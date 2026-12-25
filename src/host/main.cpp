@@ -222,6 +222,34 @@ bool ownsActivePie()
     return owner.isValid() && owner.value() == bus.baseService();
 }
 
+/// kactivitymanagerd, started now if it is not running, before this host
+/// takes calls. KWin picks a window to focus anew when the current activity
+/// changes, and also when kactivitymanagerd starts and KWin learns of the
+/// first activity. The open pie, a utility window, is not in KWin's focus
+/// chain, so it loses the keyboard until it asks for it back, and keys typed
+/// in between reach nothing. A Plasma login starts kactivitymanagerd before
+/// anything of ours. Where it was not running, the first search typed into a
+/// pie started it (KRunner's runners) while the user typed: a key was lost,
+/// "tt h" became "t h", and Enter ran another result (tick-tock-home-search#120
+/// found the same for the home pie). Up to 3 s; the answer is logged.
+void startActivityManager(const QDBusConnection &bus)
+{
+    if (!bus.isConnected()) {
+        return;
+    }
+    QDBusMessage call = QDBusMessage::createMethodCall(u"org.freedesktop.DBus"_s, u"/org/freedesktop/DBus"_s, u"org.freedesktop.DBus"_s,
+                                                       u"StartServiceByName"_s);
+    call << u"org.kde.ActivityManager"_s << 0u;
+    const QDBusMessage reply = bus.call(call, QDBus::Block, 3000);
+    if (reply.type() == QDBusMessage::ErrorMessage) {
+        qInfo("tick-tock-context-pies: no activity manager: %s", qPrintable(reply.errorMessage()));
+    } else {
+        // DBUS_START_REPLY_SUCCESS 1, DBUS_START_REPLY_ALREADY_RUNNING 2
+        const uint result = reply.arguments().value(0).toUInt();
+        qInfo("tick-tock-context-pies: the activity manager %s", result == 1 ? "started" : "was running");
+    }
+}
+
 /// Activates the pie's surface again. QWindow::requestActivate() goes through
 /// layer-shell-qt, which asks KWin for an activation token only once the app
 /// has had a press or a key of its own: a pie opened over D-Bus or by another
@@ -265,9 +293,9 @@ class ContextPieHost : public QObject, protected QDBusContext
     Q_PROPERTY(bool SwappedIn READ swappedIn) ///< The open pie took another's place without a bloom (tests).
     Q_PROPERTY(bool ListForm READ listForm) ///< The open menu shows as the themed classic list (rule 2.41; tests).
     Q_PROPERTY(double MotionScale READ motionScale) ///< The open pie's animation speed (AnimationSpeed; tests).
-    /// The open pie has the keyboard: its surface is active and the pie's
-    /// input item has the focus. A key sent before that is lost (tests wait
-    /// on this, not on PieOpen; audit F-08).
+    /// The open pie has the keyboard: its surface is active, no modal window
+    /// of this host blocks it, and the pie's input item has the focus. A key
+    /// sent before that is lost (tests wait on this, not on PieOpen; audit F-08).
     Q_PROPERTY(bool KeyboardReady READ keyboardReady)
 
 public:
@@ -2004,6 +2032,14 @@ public:
             qWarning().noquote() << m_component.errorString();
             return false;
         }
+        // A modal window of this host (KIO's "Choose Application", which
+        // "Open With…" shows) blocks Qt's input to every other window of the
+        // host: a pie opened while one was up took no key and no click, yet
+        // it covered the screen and held the keyboard. Qt never blocks a
+        // modal window's transient child: the pie becomes one.
+        if (QWindow *modal = QGuiApplication::modalWindow()) {
+            m_window->setTransientParent(modal);
+        }
         // An open pie keeps the keyboard (rule 1.11). Its surface is a
         // "utility" window (the scope below), which KWin leaves out of its
         // focus chain: when KWin picks a window to focus anew (the activity
@@ -2218,6 +2254,12 @@ private:
     bool keyboardReady() const
     {
         if (!m_window || !m_window->isActive() || !pieOpen()) {
+            return false;
+        }
+        // A modal window of this host that the pie is not a transient child
+        // of takes the keys first: Qt drops them for the pie.
+        const QWindow *modal = QGuiApplication::modalWindow();
+        if (modal && modal != m_window && modal->modality() == Qt::ApplicationModal && !modal->isAncestorOf(m_window, QWindow::IncludeTransients)) {
             return false;
         }
         auto *input = m_window->findChild<QQuickItem *>(u"pieInput"_s);
@@ -2601,6 +2643,8 @@ int main(int argc, char **argv)
     QQmlEngine engine;
     ContextPieHost host(&engine);
     QDBusConnection bus = QDBusConnection::sessionBus();
+    // Before the first pie can open (startActivityManager()).
+    startActivityManager(bus);
     // After a crash KCrash starts this run while the crashed one still owns
     // the name for a moment: wait for it to go, up to 10 s.
     // Only the D-Bus interface (the Q_SCRIPTABLE slots, docs/dbus-api.md), not
