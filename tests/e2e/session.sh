@@ -16,8 +16,33 @@ prop() {
 }
 ask() { # method [args...]: its reply, without the type word
     m="$1"; shift
+    case "$m" in Show*) summon_pointer "$m" "$@" ;; esac
     dbus-send --session --print-reply=literal --dest=org.ticktock.ContextPies /ContextPies "org.ticktock.ContextPies.$m" "$@" 2>/dev/null \
         | sed 's/^ *//; s/ *$//; s/^boolean //'
+}
+# A pie that a click or a right-click summons opens where the pointer is
+# (rule 2.17), and the session holds one pointer (below), which rests where
+# the last call left it: over a slice, the new pie would open with that slice
+# aimed and its hub naming it. So ask() puts the pointer at the point a Show*
+# call asks for first, as the click that opens the pie would (for
+# ShowFileActionsAround, the icon's middle). Not for the keyboard
+# (ShowContextAt's "keyboard"), nor for a point below 0 (the host asks KWin
+# where the pointer is), nor while $pointer_stays is set: a check of a pie
+# asked for away from the pointer.
+summon_pointer() { # method args...
+    [ -z "${pointer_stays:-}" ] || return 0
+    sp_m="$1"; shift
+    [ "$sp_m" = ShowContextAt ] && [ "${3:-}" = string:keyboard ] && return 0
+    sp_x=""; sp_y=""; sp_w=0; sp_h=0; sp_i=0
+    for sp_a in "$@"; do
+        case "$sp_a" in
+            int32:*)
+                sp_i=$((sp_i + 1))
+                case "$sp_i" in 1) sp_x=${sp_a#int32:} ;; 2) sp_y=${sp_a#int32:} ;; 3) sp_w=${sp_a#int32:} ;; 4) sp_h=${sp_a#int32:} ;; esac ;;
+        esac
+    done
+    [ -n "$sp_y" ] && [ "$sp_x" -ge 0 ] && [ "$sp_y" -ge 0 ] || return 0
+    "$TT_FAKE" move $((sp_x + sp_w / 2)) $((sp_y + sp_h / 2)) sleep 200
 }
 px() { echo "$1" | cut -d, -f1; }
 py() { echo "$1" | cut -d, -f2; }
@@ -54,13 +79,25 @@ waitprop() { # property want [tenths]: until the host's property reads want (bou
     done
     return 1
 }
+# A person clicks a pie they see. A Show* call answers once the pie opened,
+# before KWin shows its surface (the first pie of a new host can take most of
+# a second on a slow runner), and the session's held pointer adds no delay of
+# its own any more: a click sent before the surface is up goes to whatever is
+# below. So a click, a pick and an aim wait for the open pie's surface first:
+# it has the keyboard then (KeyboardReady), which KWin gives a shown surface
+# only. Bounded: a pie that never takes the keyboard waits 3 s.
+ready() {
+    waitprop KeyboardReady "boolean true" 30
+}
 click() { # label
+    ready
     p=$(ask SlicePoint "string:$1")
     if [ -z "$p" ]; then info "no slice $1"; return 1; fi
     "$TT_FAKE" move "$(px "$p")" "$(py "$p")" sleep 150 click left sleep 600
 }
 
 pick() { # label: turns the reel to it and clicks the hub
+    ready
     c=$(prop PieCenter)
     i=0
     while [ "$i" -lt 20 ] && [ "$(prop ReelMarker)" != "$1" ]; do
@@ -84,6 +121,7 @@ target() { # the open pie's target: its root's label
 # out from the hub in two moves, as a mouse does: a pie that opens under the
 # held pointer can learn where it is from the first one only.
 aimed_hub() { # check name, slice label
+    ready
     p=$(ask SlicePoint "string:$2"); c=$(prop PieCenter)
     "$TT_FAKE" move $((($(px "$c") + $(px "$p")) / 2)) $((($(py "$c") + $(py "$p")) / 2)) sleep 100 move "$(px "$p")" "$(py "$p")" sleep 400
     checkmatch "$1" "$2*" "$(prop Hub)"
@@ -330,10 +368,7 @@ menu)
     write_notify Animation AllEffects --delete
     # One pie opening over another takes its place (audit F-04): the first
     # folds away on its own surface (SwappingOut), the new one opens with no
-    # bloom (SwappedIn), and the folded surface goes. Both open at the
-    # pointer, as a click on the tray icon does (the session's held pointer
-    # rests where the click on Open left it, over the new pie's Open).
-    "$TT_FAKE" move "$X" "$Y" sleep 200
+    # bloom (SwappedIn), and the folded surface goes.
     sleep 0.5
     ask ShowMenu "string:$tray" "string:$menu" string:ticktock-test-tray "string:Test element" string:element "int32:$X" "int32:$Y" >/dev/null
     check first-not-swapped-in "boolean false" "$(prop SwappedIn)"
@@ -1466,8 +1501,12 @@ files)
     check modal-pie-takes-a-key "boolean true" "$(prop SearchActive)"
     "$TT_FAKE" key 1
     waitprop SearchActive "boolean false"
+    # Esc gave the pie back (a click into a search still up would be lost).
+    check modal-esc-ends-the-search "boolean false" "$(prop SearchActive)"
     click Organize
-    check modal-pie-takes-a-click "Copy to…|Move to…|Compress with TT" "$(prop Slices)"
+    # Organize's own entries first; the machine's own plugins (Dolphin's Move
+    # to New Folder…) may follow, as for default-in-its-direction above.
+    checkmatch modal-pie-takes-a-click "Copy to…|Move to…|Compress with TT*" "$(prop Slices)"
     ask Dismiss >/dev/null; sleep 0.6
     windows "Choose Application" >/dev/null; sleep 0.5
     i=0; while [ "$i" -lt 20 ] && windows | grep -q "Choose Application"; do sleep 0.2; i=$((i + 1)); done
@@ -1997,7 +2036,9 @@ context)
     sleep 1
     # The pointer is elsewhere: the pie opens at the asked point anyway.
     "$TT_FAKE" move 20 20 sleep 100
+    pointer_stays=1
     check mouse-opens true "$(ask ShowContextAt "int32:$px" "int32:$py" string:mouse)"
+    pointer_stays=
     check mouse-pie-open "boolean true" "$(prop PieOpen)"
     checkmatch mouse-the-apps-menu "*action:file-open*" "$(prop SliceIds)"
     check mouse-at-the-point "$px,$py" "$(prop PieCenter)"
@@ -2007,7 +2048,7 @@ context)
     # stand-in takes over as the active pie. The app is not told "closed",
     # so ReopenLast brings the same pie back and its action still runs.
     before=$(grep -c chose "$h/qt.log")
-    "$TT_FAKE" move "$px" "$py" sleep 200 click left sleep 800
+    ready; "$TT_FAKE" move "$px" "$py" sleep 200 click left sleep 800
     waitfor "$h/home.log" "from $px $py TT Qt app"
     checkmatch hub-leads-home "from $px $py *" "$(grep '^from' "$h/home.log" | tail -n 1)"
     check home-took-over "boolean false" "$(prop PieOpen)"
@@ -2033,7 +2074,7 @@ context)
         ask ShowContextAt "int32:$px" "int32:$py" string:mouse >/dev/null
         before=$(grep -c chose "$h/qt.log")
         : >"$h/home.log.refuse"
-        "$TT_FAKE" move "$px" "$py" sleep 200 click left sleep 1200
+        ready; "$TT_FAKE" move "$px" "$py" sleep 200 click left sleep 1200
         rm "$h/home.log.refuse"
         check home-refused-pie-back "boolean true" "$(prop PieOpen)"
         checkmatch home-refused-same-pie "*action:file-open*" "$(prop SliceIds)"
@@ -2044,7 +2085,7 @@ context)
     # Home closing without coming back tells the app "closed".
     ask ShowContextAt "int32:$px" "int32:$py" string:mouse >/dev/null
     before=$(grep -c chose "$h/qt.log")
-    "$TT_FAKE" move "$px" "$py" sleep 200 click left sleep 800
+    ready; "$TT_FAKE" move "$px" "$py" sleep 200 click left sleep 800
     dbus-send --session --print-reply --dest=org.ticktock.Home /Home org.ticktock.Home.Done >/dev/null 2>&1
     i=0; while [ "$i" -lt 30 ] && [ "$(grep -c chose "$h/qt.log")" = "$before" ]; do sleep 0.1; i=$((i + 1)); done
     check app-hears-closed-after-home "chose none" "$(grep chose "$h/qt.log" | tail -n 1)"
@@ -2053,7 +2094,7 @@ context)
     echo x >"$h/gone.txt"
     ask ShowFileActions "array:string:file://$h/gone.txt" "int32:$X" "int32:$Y" >/dev/null
     sleep 0.5
-    "$TT_FAKE" move "$X" "$Y" sleep 200 click left sleep 800
+    ready; "$TT_FAKE" move "$X" "$Y" sleep 200 click left sleep 800
     rm "$h/gone.txt"
     check deleted-file-no-way-back false "$(ask ReopenLast "int32:$X" "int32:$Y")"
     dbus-send --session --print-reply --dest=org.ticktock.Home /Home org.ticktock.Home.Done >/dev/null 2>&1
@@ -2090,8 +2131,6 @@ context)
     geo=$(grep -o 'tt-plain client .*' "$h/kwin.log" | tail -n 1)
     wx=$(echo "$geo" | sed 's/.*"x":\([0-9]*\).*/\1/'); wy=$(echo "$geo" | sed 's/.*"y":\([0-9]*\).*/\1/')
     wx=$((wx + 300)); wy=$((wy + 200))
-    # A right-click there: the session's held pointer is where it opens.
-    "$TT_FAKE" move "$wx" "$wy" sleep 200
     check no-bridge-opens true "$(ask ShowContextAt "int32:$wx" "int32:$wy" string:mouse)"
     check no-bridge-is-the-window-pie window "$(prop ZoomKey)"
     checkmatch no-bridge-hub-names-the-window "TT Window*" "$(prop Hub)"
