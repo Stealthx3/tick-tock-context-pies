@@ -80,10 +80,12 @@ outward() { # cx cy x y: fake-input moves from (x, y) straight away from (cx, cy
 target() { # the open pie's target: its root's label
     prop MenuDocument | sed 's/.*"menu":{"id":"[^"]*","label":"\([^"]*\)".*/\1/'
 }
-# The hub with a slice aimed names that slice (rule 1.3).
+# The hub with a slice aimed names that slice (rule 1.3). The pointer goes
+# out from the hub in two moves, as a mouse does: a pie that opens under the
+# held pointer can learn where it is from the first one only.
 aimed_hub() { # check name, slice label
-    p=$(ask SlicePoint "string:$2")
-    "$TT_FAKE" move "$(px "$p")" "$(py "$p")" sleep 400
+    p=$(ask SlicePoint "string:$2"); c=$(prop PieCenter)
+    "$TT_FAKE" move $((($(px "$c") + $(px "$p")) / 2)) $((($(py "$c") + $(py "$p")) / 2)) sleep 100 move "$(px "$p")" "$(py "$p")" sleep 400
     checkmatch "$1" "$2*" "$(prop Hub)"
 }
 start_host() {
@@ -130,6 +132,15 @@ start_tray() { # first|second
     done
     info "tray item $tray"
 }
+
+# One fake input device for the whole session, as a computer keeps its
+# mouse: the nested KWin has none of its own, and each $TT_FAKE call adds one
+# and takes it away again, so the seat would gain and lose its pointer with
+# every call (tick-tock-table#141, tick-tock-home-search#130). Every case
+# starts its programs after it.
+"$TT_FAKE" sleep 600000 &
+input_holder=$!
+trap 'kill $input_holder 2>/dev/null' EXIT
 
 case "$TT_CASE" in
 tray)
@@ -319,7 +330,10 @@ menu)
     write_notify Animation AllEffects --delete
     # One pie opening over another takes its place (audit F-04): the first
     # folds away on its own surface (SwappingOut), the new one opens with no
-    # bloom (SwappedIn), and the folded surface goes.
+    # bloom (SwappedIn), and the folded surface goes. Both open at the
+    # pointer, as a click on the tray icon does (the session's held pointer
+    # rests where the click on Open left it, over the new pie's Open).
+    "$TT_FAKE" move "$X" "$Y" sleep 200
     sleep 0.5
     ask ShowMenu "string:$tray" "string:$menu" string:ticktock-test-tray "string:Test element" string:element "int32:$X" "int32:$Y" >/dev/null
     check first-not-swapped-in "boolean false" "$(prop SwappedIn)"
@@ -2076,6 +2090,8 @@ context)
     geo=$(grep -o 'tt-plain client .*' "$h/kwin.log" | tail -n 1)
     wx=$(echo "$geo" | sed 's/.*"x":\([0-9]*\).*/\1/'); wy=$(echo "$geo" | sed 's/.*"y":\([0-9]*\).*/\1/')
     wx=$((wx + 300)); wy=$((wy + 200))
+    # A right-click there: the session's held pointer is where it opens.
+    "$TT_FAKE" move "$wx" "$wy" sleep 200
     check no-bridge-opens true "$(ask ShowContextAt "int32:$wx" "int32:$wy" string:mouse)"
     check no-bridge-is-the-window-pie window "$(prop ZoomKey)"
     checkmatch no-bridge-hub-names-the-window "TT Window*" "$(prop Hub)"
