@@ -1371,6 +1371,28 @@ files)
     waitfor "$h/files.log" "hello note.txt"
     check service-menu-ran "hello note.txt" "$(grep hello "$h/files.log")"
     check closed "boolean false" "$(prop PieOpen)"
+    # By the screen's top-left corner the file pie opens as a quarter fan in
+    # the corner, away from the pointer, which then rests over one of its
+    # slices: moved to fit, the pie aims nothing until the pointer moves (the
+    # maintainer, 2026-12-25; the pie engine's aimWaitsForMotion()). The
+    # first open finds where Properties' slice is (the middle of its band);
+    # the second is summoned there, so the pointer rests on that slice. Then
+    # a few pixels' motion aims it, and the hub names it.
+    check corner-opens "true" "$(ask ShowFileActions "array:string:$url" int32:100 int32:100)"
+    ready
+    check corner-is-moved-to-fit "0,0" "$(prop PieCenter)"
+    corner=$(ask SlicePoint string:id:info)
+    ask Dismiss >/dev/null
+    waitprop PieOpen "boolean false" 30
+    check corner-opens-on-a-slice "true" "$(ask ShowFileActions "array:string:$url" "int32:$(px "$corner")" "int32:$(py "$corner")")"
+    ready; sleep 0.5
+    check corner-is-moved-again "0,0" "$(prop PieCenter)"
+    checkmatch corner-aims-nothing-at-rest "note.txt*" "$(prop Hub)"
+    "$TT_FAKE" move $(($(px "$corner") + 3)) $(($(py "$corner") + 2)) sleep 400
+    checkmatch corner-aims-once-moved "Properties*" "$(prop Hub)"
+    info "corner: rested at $corner; $(prop SliceAngles)"
+    ask Dismiss >/dev/null
+    waitprop PieOpen "boolean false" 30
     # Organize: Move to… nearest 3 o'clock (of three slots, 120), in its
     # category's own direction; Compress opens a child pie of the archive
     # actions (decision 33), here the service menu's.
