@@ -63,6 +63,15 @@ write_notify() { # group key value|--delete
     kwriteconfig6 --file ticktockrc --group "$g" --key "$k" "$@"
     gdbus emit --session --object-path /ticktockrc --signal org.kde.kconfig.notify.ConfigChanged "{'$g': [b'$k']}"
 }
+# Plasma's global animation speed (kdeglobals [KDE] AnimationDurationFactor),
+# the shared speed since the settings moved into System Settings: written and
+# announced as Plasma's Animations page does; --delete is 1x, as Plasma stores
+# it. [Animation] AllEffects is only the old key now, copied into this one once
+# by tick-tock-themes and then ignored (its docs/settings-conventions.md).
+plasma_speed() { # factor|--delete
+    kwriteconfig6 --file kdeglobals --group KDE --key AnimationDurationFactor "$@"
+    gdbus emit --session --object-path /kdeglobals --signal org.kde.kconfig.notify.ConfigChanged "{'KDE': [b'AnimationDurationFactor']}"
+}
 waitfor() { # file line [tenths]
     i=0
     while [ "$i" -lt "${3:-50}" ]; do
@@ -356,7 +365,7 @@ menu)
     # The close motion (PieView.closeFinished): at standard speed twice slower
     # the surface stays up after the pie closes, then goes.
     sleep 1
-    write_notify Animation AllEffects slower
+    plasma_speed 2
     sleep 0.3
     ask ShowMenu "string:$tray" "string:$menu" string:ticktock-test-tray "string:Test element" string:element "int32:$X" "int32:$Y" >/dev/null
     sleep 1
@@ -365,7 +374,7 @@ menu)
     check fold-surface-still-up "boolean true" "$(prop SurfaceClosing)"
     sleep 2.5
     check fold-surface-gone "boolean false" "$(prop SurfaceClosing)"
-    write_notify Animation AllEffects --delete
+    plasma_speed --delete
     # One pie opening over another takes its place (audit F-04): the first
     # folds away on its own surface (SwappingOut), the new one opens with no
     # bloom (SwappedIn), and the folded surface goes.
@@ -418,17 +427,17 @@ menu)
     ask Dismiss >/dev/null
     sleep 0.5
     # The shared animation speed (tick-tock-controls' AnimationSpeed, from
-    # ticktockrc): standard is 1, slower 2; ControlsSpeed wins over it.
-    # Written and then announced, as the shell's settings page does, so it
-    # applies to the running host.
+    # Plasma's AnimationDurationFactor): standard (no key) is 1, slower 2;
+    # ControlsSpeed wins over it. Written and then announced, as the settings
+    # pages do, so it applies to the running host.
     sleep 0.5
     for speed in "standard 1" "slower 2" "faster 0.5"; do
         set -- $speed
-        if [ "$1" = faster ]; then
-            write_notify Controls ControlsSpeed faster
-        else
-            write_notify Animation AllEffects "$1"
-        fi
+        case "$1" in
+            faster) write_notify Controls ControlsSpeed faster ;;
+            standard) plasma_speed --delete ;;
+            *) plasma_speed "$2" ;;
+        esac
         ask ShowMenu "string:$tray" "string:$menu" string:ticktock-test-tray "string:Test element" string:element "int32:$X" "int32:$Y" >/dev/null
         # The change arrives over D-Bus (KConfigWatcher), and the open pie's
         # binding follows it live: wait for it.
@@ -438,6 +447,7 @@ menu)
         sleep 0.5
     done
     rm -f "$XDG_CONFIG_HOME/ticktockrc"
+    plasma_speed --delete
     # KWin's "Scale" effect leaves every pie alone (maintainer decision,
     # 2026-12-17): it grew a pie's whole-screen surface about the middle, so
     # one near a corner slid in from there. Each pie's surface is a "utility"

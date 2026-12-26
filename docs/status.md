@@ -104,7 +104,7 @@ The tests run only when the container has the render node (Lab finding below). P
 ## The shared animation speed (tick-tock-controls#24): branch `m5-animation-speed`
 
 - **Renderer:** `ContextPie` has a plain `motionScale` property (1 is the standard speed, 0 instant) and passes it to its `ControlLayer`. The renderer doesn't import `org.ticktock.controls.desktop`, which is controls' host layer, so the build without Plasma keeps working (layering agreed with the integration session).
-- **Host:** `ContextPieSurface.qml` binds the property to `AnimationSpeed.motionScale`, which comes from ticktockrc: `[Animation] AllEffects`, or `[Controls] ControlsSpeed` when that is set. Changes written with notify, as the shell's settings page writes them, apply live. Without that module installed, the host logs that and keeps the standard speed.
+- **Host:** `ContextPieSurface.qml` binds the property to `AnimationSpeed.motionScale`, which comes from Plasma's global animation speed (kdeglobals `[KDE] AnimationDurationFactor`; the old `[Animation] AllEffects` only until tick-tock-themes moves it there), or `[Controls] ControlsSpeed` when that is set. Changes written with notify, as the shell's settings page writes them, apply live. Without that module installed, the host logs that and keeps the standard speed.
 - **Tests:** e2e `menu` checks standard (1), slower (2) and `ControlsSpeed=faster` over slower (0.5), each written with `kwriteconfig6 --notify` to the running host. Test property: `MotionScale`. `tests/e2e/lab-deps.sh` now builds tick-tock-controls with its host layer.
 
 ## One pie at a time (tick-tock-pie-engine#35): branch `m5-one-pie`
