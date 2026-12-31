@@ -58,6 +58,10 @@
 #          Qt app with the bridge): the pie takes the keyboard back, Esc closes
 #          it, and the new window is active again after; the Menu key opened
 #          one pie, once.
+#   paste  Paste, Cut and Copy chosen in a Qt app's pie (the Qt bridge) reach
+#          the clipboard: the choice runs once the app has the keyboard back,
+#          as Wayland offers an app the clipboard only then; also in Konsole's
+#          terminal where Konsole is installed.
 #   titlebar  the title bar's context trigger (KWin plugin ticktock-titlebar):
 #          a right-click on a window's title bar, and Alt+F3, open the window
 #          pie naming the window, in place of KWin's window menu.
