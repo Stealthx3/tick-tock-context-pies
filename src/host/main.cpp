@@ -24,6 +24,7 @@
 #include "formlayouts.h"
 #include "latecontent.h"
 #include "menuwatch.h"
+#include "keyboardhandover.h"
 #include "onscreenkeyboard.h"
 
 #include <classiclist.h>
@@ -117,6 +118,9 @@ using namespace ticktock::contextpies;
 
 namespace
 {
+/// Where the Qt bridge (src/qtbridge) puts the menus it exports in an app.
+constexpr QLatin1StringView qtBridgePath("/org/ticktock/qtbridge/");
+
 /// A fixed pie's arrangement (ticktockrc [Layouts] <pie id>), read at each
 /// opening so a change in System Settings applies to the next pie.
 std::vector<std::string> layoutEntries(const char *id)
@@ -324,6 +328,7 @@ public:
         const QString kwin = qEnvironmentVariableIsEmpty("TICKTOCK_TEST_HOOKS") || qEnvironmentVariableIsEmpty("TICKTOCK_TEST_KWIN_SERVICE")
             ? u"org.kde.KWin"_s
             : qEnvironmentVariable("TICKTOCK_TEST_KWIN_SERVICE");
+        m_handover = new KeyboardHandover(this);
         m_keyboard = new OnScreenKeyboard(QDBusConnection::sessionBus(), kwin, this);
 #if TICKTOCK_HAVE_TASKMANAGER
         // The windows and their app menus (the appmenu protocol, as Plasma's
@@ -342,8 +347,19 @@ public:
         m_lastAction = u"%1 %2%3"_s.arg(actionType, args.value(u"action"_s).toString(), flip ? (checked ? u" on"_s : u" off"_s) : QString());
         const QString ref = args.value(u"ref"_s).toString();
         if (actionType == u"dbusmenu.event"_s) {
-            // A flip is a click as well: the app toggles its own check item.
-            sendDBusMenuClicked(args.value(u"service"_s).toString(), args.value(u"path"_s).toString(), ref.toInt());
+            const QString service = args.value(u"service"_s).toString();
+            const QString menuPath = args.value(u"path"_s).toString();
+            const auto click = [service, menuPath, id = ref.toInt()] {
+                sendDBusMenuClicked(service, menuPath, id);
+            };
+            if (!flip && menuPath.startsWith(qtBridgePath)) {
+                // A Qt app's own menu: what it runs may need the clipboard,
+                // which the app is offered only with the keyboard
+                // (src/qtbridge/keyboardback.h).
+                afterKeyboardLeft(click);
+            } else {
+                click(); // a flip is a click as well: the app toggles its own check item
+            }
             if (flip && followsMenu()) {
                 flipped(args, checked);
             }
@@ -547,19 +563,28 @@ public:
     }
     /// The text pie's Show keyboard and Hide keyboard (textpie.h). KWin
     /// shows the keyboard for the window that has the keyboard focus as it
-    /// is asked, and the open pie has it now: so once the pie has given it
-    /// back to the app (pieClosed() lets go of it), the keyboard comes up
-    /// for the app's field (onscreenkeyboard.h).
+    /// is asked, and the pie has it until its surface is gone: only then the
+    /// keyboard comes up for the app's field (onscreenkeyboard.h).
     void showKeyboard(bool show)
     {
         if (!show) {
             m_keyboard->hide();
             return;
         }
-        afterKeyboardLeft(m_keyboard, [keyboard = m_keyboard] {
+        afterKeyboardLeft([keyboard = m_keyboard] {
             qInfo("tick-tock-context-pies: the on-screen keyboard, for the app's field");
             keyboard->show();
         });
+    }
+    /// Runs `run` once the pie the choice was made in no longer has the
+    /// keyboard, and KWin has moved it on (keyboardhandover.h).
+    void afterKeyboardLeft(std::function<void()> run)
+    {
+        if (m_window) {
+            m_handover->then(std::move(run));
+        } else {
+            run();
+        }
     }
     /// `surface` (a ContextPieSurface) closed its pie: chosen, dismissed, or
     /// dismissed because another pie opened (one pie at a time,
@@ -582,7 +607,9 @@ public:
             }
         }
         // What the close means is settled at once; the surface stays up for
-        // the look's close motion, taking no more input.
+        // the look's close motion, taking no more input. KWin leaves the
+        // keyboard on it until it is gone, although the surface asks for
+        // none here (keyboardhandover.h).
         settleClosed();
         m_folding = true;
         LayerShellQt::Window::get(m_window)->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityNone);
@@ -643,6 +670,7 @@ public:
             m_window->hide();
             m_window->deleteLater();
             m_window = nullptr;
+            m_handover->surfaceGone();
         }
         // The file actions stay until the next opening: a chosen QAction may
         // still be starting its app.
@@ -1852,6 +1880,7 @@ private:
     std::unique_ptr<TaskManager::WaylandTasksModel> m_tasks;
 #endif
     OnScreenKeyboard *m_keyboard = nullptr;
+    KeyboardHandover *m_handover = nullptr; ///< What waits until the closing pie has given the keyboard back.
     /// ... asked for by a right-press with Shift held, whose release is still to come.
     bool m_listHeld = false;
 

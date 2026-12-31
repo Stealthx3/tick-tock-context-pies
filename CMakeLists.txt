@@ -62,6 +62,7 @@ if(TICKTOCK_BUILD_HOST)
     find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Core DBus Widgets Qml Quick)
     find_package(KF6 ${KF_MIN_VERSION} REQUIRED COMPONENTS KIO Config WindowSystem)
     find_package(LayerShellQt REQUIRED)
+    find_package(Wayland REQUIRED COMPONENTS Client) # wl_display.sync (keyboardhandover.h)
     find_package(LibTaskManager QUIET) # plasma-workspace: the menu-bar pie
     add_subdirectory(src/host)
     # The Qt platform theme bridge (prototype), when Qt's private Gui headers are installed.

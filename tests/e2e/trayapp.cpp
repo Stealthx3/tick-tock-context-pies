@@ -156,6 +156,8 @@
 
 #include <KStatusNotifierItem>
 
+#include <wayland-client.h>
+
 class Watcher : public QObject
 {
     Q_OBJECT
@@ -604,6 +606,21 @@ private:
     QString m_log;
 };
 
+// Reads all that KWin has sent this app so far. KWin gives the keyboard to a
+// window over the Wayland socket, and the host's call comes over D-Bus: the
+// call may be read first, although KWin moved the keyboard before it was made.
+// The real KWin has no such gap: it is asked and moves the keyboard itself.
+// The answer to a round trip comes after everything KWin sent before it; while
+// the pie still has the keyboard, there is nothing to read and the window stays
+// without it.
+void catchUpWithKWin()
+{
+    if (auto *wayland = qGuiApp->nativeInterface<QNativeInterface::QWaylandApplication>()) {
+        wl_display_roundtrip(wayland->display());
+        QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents | QEventLoop::ExcludeSocketNotifiers);
+    }
+}
+
 // A stand-in for KWin's on-screen keyboard (org.kde.kwin.VirtualKeyboard at
 // /VirtualKeyboard), as KWin 6.6 has it: `enabled` turns it on and off,
 // forceActivate() shows it while it is on, `active` false hides it. The
@@ -665,6 +682,7 @@ public:
 public Q_SLOTS:
     void forceActivate()
     {
+        catchUpWithKWin();
         log(QGuiApplication::focusWindow() == m_field->windowHandle() ? "forceActivate focused" : "forceActivate unfocused");
         if (shows()) {
             show(true);

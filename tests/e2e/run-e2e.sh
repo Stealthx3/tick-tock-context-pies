@@ -60,14 +60,15 @@
 #          one pie, once.
 #   paste  Paste, Cut and Copy chosen in a Qt app's pie (the Qt bridge) reach
 #          the clipboard: the choice runs once the app has the keyboard back,
-#          as Wayland offers an app the clipboard only then; also in Konsole's
-#          terminal where Konsole is installed.
+#          as Wayland offers an app the clipboard only then; also with the
+#          animations at half speed (the pie takes longer to go), and in
+#          Konsole's terminal where Konsole is installed.
 #   keyboard  the text pie's Show keyboard: in More where KWin has an
 #          on-screen keyboard (a stand-in for KWin's /VirtualKeyboard), not
 #          without one; it asks for the keyboard once the app's window has the
 #          keyboard back, turns it on first where it was off (KWin 6.6's
 #          shape) or sets mode 2 (6.7's), and puts that back when Hide
-#          keyboard hides it.
+#          keyboard hides it; also with the animations at half speed.
 #   titlebar  the title bar's context trigger (KWin plugin ticktock-titlebar):
 #          a right-click on a window's title bar, and Alt+F3, open the window
 #          pie naming the window, in place of KWin's window menu.

@@ -643,7 +643,8 @@ void MenuExport::Event(int id, const QString &eventId, const QDBusVariant &, uin
             return;
         }
         // Once the app has the keyboard back from the pie, or the clipboard
-        // is not offered to it (keyboardback.h).
+        // is not offered to it (keyboardback.h). The host sends the click
+        // when KWin has given it back; the app may not have read that yet.
         afterKeyboardBack(this, [this, action = QPointer<QAction>(a)] {
             if (action && action->isEnabled() && onChosen) {
                 onChosen(action);

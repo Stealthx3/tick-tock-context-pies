@@ -80,6 +80,14 @@ waitfor() { # file line [tenths]
     done
     return 1
 }
+waitlast() { # file pattern line [tenths]: until the last line that matches pattern is line
+    i=0
+    while [ "$i" -lt "${4:-50}" ]; do
+        [ "$(grep "$2" "$1" 2>/dev/null | tail -n 1)" = "$3" ] && return 0
+        sleep 0.1; i=$((i + 1))
+    done
+    return 1
+}
 waitprop() { # property want [tenths]: until the host's property reads want (bounded)
     i=0
     while [ "$i" -lt "${3:-50}" ]; do
@@ -2457,6 +2465,7 @@ paste)
         "$TT_FAKE" move "$fx" "$fy" sleep 200 click right
         waitprop PieOpen "boolean true" 30
         info "$1 from: $(prop Slices)"
+        motion=$(prop MotionScale)
         click "$1"
         if [ "$(prop PieOpen)" = "boolean true" ]; then
             info "$1 then from: $(prop Slices)"
@@ -2467,6 +2476,7 @@ paste)
     QT_QPA_PLATFORMTHEME=ticktock QT_PLUGIN_PATH="$TT_QTPLUGINS" QT_LOGGING_RULES="ticktock.qtbridge.info=true" "$TT_TRAYAPP" "$h/paste.log" paste >>"$h/app.log" 2>&1 &
     waitfor "$h/paste.log" ready
     "$TT_TRAYAPP" "$h/clip.log" clipboard "tt pasted" >>"$h/app.log" 2>&1 &
+    clip_pid=$!
     sleep 1
     activate "TT Clipboard" 1
     waitfor "$h/clip.log" copied 50
@@ -2477,17 +2487,17 @@ paste)
     fx=$(echo "$geo" | sed 's/.*{"x":\([0-9]*\).*/\1/'); fy=$(echo "$geo" | sed 's/.*,"y":\([0-9]*\).*/\1/')
     fx=$((fx + 300)); fy=$((fy + 150))
     choose Paste
-    waitfor "$h/paste.log" "text tt pasted"
+    waitlast "$h/paste.log" '^text' "text tt pasted"
     check paste-fires-with-the-keyboard "paste fired active" "$(grep 'paste fired' "$h/paste.log" | tail -n 1)"
     check paste-pastes "text tt pasted" "$(grep '^text' "$h/paste.log" | tail -n 1)"
     # Cut: the field's text, with an x typed after it, goes to the clipboard;
     # Paste brings it back.
     "$TT_FAKE" key 45 sleep 200 keydown 29 sleep 40 key 30 sleep 40 keyup 29 sleep 300
     choose Cut
-    waitfor "$h/paste.log" "text "
+    waitlast "$h/paste.log" '^text' "text "
     check cut-empties "text " "$(grep '^text' "$h/paste.log" | tail -n 1)"
     choose Paste
-    waitfor "$h/paste.log" "text tt pastedx"
+    waitlast "$h/paste.log" '^text' "text tt pastedx"
     check cut-then-paste "text tt pastedx" "$(grep '^text' "$h/paste.log" | tail -n 1)"
     # Copy: with a y typed after it, copied, the field emptied, pasted back.
     "$TT_FAKE" key 21 sleep 200 keydown 29 sleep 40 key 30 sleep 40 keyup 29 sleep 300
@@ -2495,8 +2505,34 @@ paste)
     "$TT_FAKE" keydown 29 sleep 40 key 30 sleep 40 keyup 29 sleep 100 key 111 sleep 300
     check emptied "text " "$(grep '^text' "$h/paste.log" | tail -n 1)"
     choose Paste
-    waitfor "$h/paste.log" "text tt pastedxy"
+    waitlast "$h/paste.log" '^text' "text tt pastedxy"
     check copy-then-paste "text tt pastedxy" "$(grep '^text' "$h/paste.log" | tail -n 1)"
+    # With Plasma's animations at half speed, the closing pie stays up, with
+    # the keyboard, for longer than the app ever waits for it: Paste and Cut
+    # still run once the app has it back. Another app's text again: an app
+    # needs no offer to read what it copied itself.
+    kill "$clip_pid" 2>/dev/null
+    plasma_speed 2
+    : >"$h/clip.log"
+    "$TT_TRAYAPP" "$h/clip.log" clipboard "tt slow" >>"$h/app.log" 2>&1 &
+    clip_pid=$!
+    sleep 1
+    activate "TT Clipboard" 3
+    waitfor "$h/clip.log" copied 50
+    activate "TT Paste app" 4
+    "$TT_FAKE" keydown 29 sleep 40 key 30 sleep 40 keyup 29 sleep 300
+    choose Paste
+    waitlast "$h/paste.log" '^text' "text tt slow"
+    check paste-slow-motion-scale "double 2" "$motion"
+    check paste-slow-fires-with-the-keyboard "paste fired active" "$(grep 'paste fired' "$h/paste.log" | tail -n 1)"
+    check paste-slow-pastes "text tt slow" "$(grep '^text' "$h/paste.log" | tail -n 1)"
+    "$TT_FAKE" keydown 29 sleep 40 key 30 sleep 40 keyup 29 sleep 300
+    choose Cut
+    waitlast "$h/paste.log" '^text' "text "
+    choose Paste
+    waitlast "$h/paste.log" '^text' "text tt slow"
+    check cut-slow-then-paste "text tt slow" "$(grep '^text' "$h/paste.log" | tail -n 1)"
+    plasma_speed --delete
     # Konsole's terminal, where it is installed: its own menu, through the
     # bridge, pastes into the program in it (cat, writing what it reads).
     if command -v konsole >/dev/null 2>&1; then
@@ -2516,7 +2552,7 @@ paste)
             fx=$((fx + 200)); fy=$((fy + 150))
             choose Paste
             sleep 1
-            check konsole-pastes "tt pastedxy" "$(cat "$h/konsole.out")"
+            check konsole-pastes "tt slow" "$(cat "$h/konsole.out")"
         else
             check konsole-window found "not found"
         fi
@@ -2627,6 +2663,19 @@ keyboard)
     waitprop PieOpen "boolean false" 30
     waitfor "$h/kbd67.log" "mode 1" 30
     check keyboard-67-mode-put-back "active false|mode 1" "$(grep -E '^(active|mode)' "$h/kbd67.log" | tail -n 2 | paste -sd '|')"
+    # With Plasma's animations at half speed, the closing pie keeps the
+    # keyboard longer: it is still asked for only once the app has it back.
+    plasma_speed 2
+    sleep 0.3
+    : >"$h/kbd67.log"
+    textpie
+    check keyboard-slow-motion-scale "double 2" "$(prop MotionScale)"
+    click More
+    choose_in_more "Show keyboard" show-keyboard-slow
+    waitprop PieOpen "boolean false" 30
+    waitfor "$h/kbd67.log" "forceActivate focused" 30
+    check keyboard-slow-asked-with-the-app-focused "mode 2|forceActivate focused" "$(grep -E '^(mode|forceActivate|enabled)' "$h/kbd67.log" | head -n 2 | paste -sd '|')"
+    plasma_speed --delete
     ;;
 esac
 echo done >>"$r"
