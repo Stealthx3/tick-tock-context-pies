@@ -3,6 +3,7 @@
 
 #include "menubridge.h"
 #include "contextservice.h"
+#include "keyboardback.h"
 #include "appofaction.h"
 #include "viewselection.h"
 
@@ -641,9 +642,13 @@ void MenuExport::Event(int id, const QString &eventId, const QDBusVariant &, uin
             a->trigger();
             return;
         }
-        if (onChosen) {
-            onChosen(a);
-        }
+        // Once the app has the keyboard back from the pie, or the clipboard
+        // is not offered to it (keyboardback.h).
+        afterKeyboardBack(this, [this, action = QPointer<QAction>(a)] {
+            if (action && action->isEnabled() && onChosen) {
+                onChosen(action);
+            }
+        });
     } else if (eventId == u"closed"_s && id == 0) {
         if (onDismissed) {
             onDismissed();

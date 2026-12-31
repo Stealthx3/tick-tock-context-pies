@@ -2438,5 +2438,92 @@ newwindow)
         check new-window-active-after "active" "$(tail -n 1 "$h/new.log")"
     fi
     ;;
+paste)
+    # Paste, Cut and Copy chosen in a Qt app's pie (the Qt bridge). On Wayland
+    # an app is offered the clipboard only while it has the keyboard, and the
+    # open pie has it: a choice runs in the app once its window has the
+    # keyboard back, or Paste finds the clipboard empty (Konsole's terminal,
+    # 2026-12-31). Another app, the clipboard's owner, copies first.
+    start_host
+    : >"$h/paste.log"; : >"$h/clip.log"
+    activate() { # caption
+        printf 'for (const w of workspace.windowList()) { if (w.caption === "%s") { workspace.activeWindow = w; print("tt-geo " + JSON.stringify(w.clientGeometry)); } }\n' "$1" >"$h/act.js"
+        a_id=$(dbus-send --session --print-reply=literal --dest=org.kde.KWin /Scripting org.kde.kwin.Scripting.loadScript "string:$h/act.js" "string:tt-act$2" 2>/dev/null | awk '{print $2}')
+        dbus-send --session --print-reply --dest=org.kde.KWin "/Scripting/Script$a_id" org.kde.kwin.Script.run >/dev/null 2>&1
+        sleep 0.5
+    }
+    choose() { # label: right-click in the field, then the slice (in the text
+        # pie a category of that name, then the entry in it)
+        "$TT_FAKE" move "$fx" "$fy" sleep 200 click right
+        waitprop PieOpen "boolean true" 30
+        info "$1 from: $(prop Slices)"
+        click "$1"
+        if [ "$(prop PieOpen)" = "boolean true" ]; then
+            info "$1 then from: $(prop Slices)"
+            click "$1"
+        fi
+        waitprop PieOpen "boolean false" 30
+    }
+    QT_QPA_PLATFORMTHEME=ticktock QT_PLUGIN_PATH="$TT_QTPLUGINS" QT_LOGGING_RULES="ticktock.qtbridge.info=true" "$TT_TRAYAPP" "$h/paste.log" paste >>"$h/app.log" 2>&1 &
+    waitfor "$h/paste.log" ready
+    "$TT_TRAYAPP" "$h/clip.log" clipboard "tt pasted" >>"$h/app.log" 2>&1 &
+    sleep 1
+    activate "TT Clipboard" 1
+    waitfor "$h/clip.log" copied 50
+    check copied copied "$(cat "$h/clip.log")"
+    activate "TT Paste app" 2
+    geo=$(grep -o 'tt-geo .*' "$h/kwin.log" | tail -n 1)
+    # KWin's geometry may have fractions: the whole pixels.
+    fx=$(echo "$geo" | sed 's/.*{"x":\([0-9]*\).*/\1/'); fy=$(echo "$geo" | sed 's/.*,"y":\([0-9]*\).*/\1/')
+    fx=$((fx + 300)); fy=$((fy + 150))
+    choose Paste
+    waitfor "$h/paste.log" "text tt pasted"
+    check paste-fires-with-the-keyboard "paste fired active" "$(grep 'paste fired' "$h/paste.log" | tail -n 1)"
+    check paste-pastes "text tt pasted" "$(grep '^text' "$h/paste.log" | tail -n 1)"
+    # Cut: the field's text, with an x typed after it, goes to the clipboard;
+    # Paste brings it back.
+    "$TT_FAKE" key 45 sleep 200 keydown 29 sleep 40 key 30 sleep 40 keyup 29 sleep 300
+    choose Cut
+    waitfor "$h/paste.log" "text "
+    check cut-empties "text " "$(grep '^text' "$h/paste.log" | tail -n 1)"
+    choose Paste
+    waitfor "$h/paste.log" "text tt pastedx"
+    check cut-then-paste "text tt pastedx" "$(grep '^text' "$h/paste.log" | tail -n 1)"
+    # Copy: with a y typed after it, copied, the field emptied, pasted back.
+    "$TT_FAKE" key 21 sleep 200 keydown 29 sleep 40 key 30 sleep 40 keyup 29 sleep 300
+    choose Copy
+    "$TT_FAKE" keydown 29 sleep 40 key 30 sleep 40 keyup 29 sleep 100 key 111 sleep 300
+    check emptied "text " "$(grep '^text' "$h/paste.log" | tail -n 1)"
+    choose Paste
+    waitfor "$h/paste.log" "text tt pastedxy"
+    check copy-then-paste "text tt pastedxy" "$(grep '^text' "$h/paste.log" | tail -n 1)"
+    # Konsole's terminal, where it is installed: its own menu, through the
+    # bridge, pastes into the program in it (cat, writing what it reads).
+    if command -v konsole >/dev/null 2>&1; then
+        : >"$h/konsole.out"
+        QT_QPA_PLATFORMTHEME=ticktock QT_PLUGIN_PATH="$TT_QTPLUGINS" konsole --separate --hide-menubar --hide-tabbar \
+            -e sh -c "stty -icanon; exec cat >'$h/konsole.out'" >>"$h/apps.log" 2>&1 &
+        konsole_pid=$!
+        sleep 3
+        printf 'for (const w of workspace.windowList()) { if (w.resourceClass === "konsole" || w.resourceClass === "org.kde.konsole") { workspace.activeWindow = w; print("tt-konsole " + JSON.stringify(w.clientGeometry)); } }\n' >"$h/act.js"
+        k_id=$(dbus-send --session --print-reply=literal --dest=org.kde.KWin /Scripting org.kde.kwin.Scripting.loadScript "string:$h/act.js" string:tt-konsole 2>/dev/null | awk '{print $2}')
+        dbus-send --session --print-reply --dest=org.kde.KWin "/Scripting/Script$k_id" org.kde.kwin.Script.run >/dev/null 2>&1
+        sleep 0.5
+        geo=$(grep -o 'tt-konsole .*' "$h/kwin.log" | tail -n 1)
+        info "konsole $geo"
+        if [ -n "$geo" ]; then
+            fx=$(echo "$geo" | sed 's/.*{"x":\([0-9]*\).*/\1/'); fy=$(echo "$geo" | sed 's/.*,"y":\([0-9]*\).*/\1/')
+            fx=$((fx + 200)); fy=$((fy + 150))
+            choose Paste
+            sleep 1
+            check konsole-pastes "tt pastedxy" "$(cat "$h/konsole.out")"
+        else
+            check konsole-window found "not found"
+        fi
+        kill "$konsole_pid" 2>/dev/null
+    else
+        info "no Konsole here: its terminal is not checked"
+    fi
+    ;;
 esac
 echo done >>"$r"

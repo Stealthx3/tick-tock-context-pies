@@ -2,12 +2,14 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "platformmenu.h"
+#include "keyboardback.h"
 
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDBusPendingCall>
 #include <QGuiApplication>
 #include <QLoggingCategory>
+#include <QPointer>
 #include <QWindow>
 
 using namespace Qt::StringLiterals;
@@ -258,9 +260,12 @@ void PlatformMenuExport::Event(int id, const QString &eventId, const QDBusVarian
         if (!item || !item->isEnabled() || item->menu()) {
             return;
         }
-        if (onChosen) {
-            onChosen(item);
-        }
+        // Once the app has the keyboard back from the pie (keyboardback.h).
+        afterKeyboardBack(this, [this, item = QPointer<PlatformMenuItem>(item)] {
+            if (item && item->isEnabled() && onChosen) {
+                onChosen(item);
+            }
+        });
     } else if (eventId == u"closed"_s && id == 0) {
         dismissed();
     }

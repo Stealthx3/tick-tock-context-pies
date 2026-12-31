@@ -71,6 +71,15 @@
 // and "inactive" as it gains and loses the activation, and "key <name>" for
 // each key it gets.
 //
+// contextpies-test-trayapp <log file> clipboard <text>: a window titled "TT
+// Clipboard" that puts <text> on the clipboard once it is active, and keeps
+// it there. Logs "copied".
+//
+// contextpies-test-trayapp <log file> paste: a text field as its own window,
+// titled "TT Paste app", with QLineEdit's standard context menu. Logs
+// "ready", "paste fired active|inactive" (whether its window had the keyboard
+// as Paste ran) and "text <text>" as the field changes.
+//
 // contextpies-test-trayapp <log file> long: "Harbor Planner", an app whose
 // menus have more than eight entries each (rule 2.21): a right-click menu
 // (LongWindow below), a menu bar of nine menus with a long Edit menu, and a
@@ -101,6 +110,7 @@
 #include <functional>
 #include <memory>
 #include <QContextMenuEvent>
+#include <QClipboard>
 #include <QCursor>
 #include <QIcon>
 #include <QKeyEvent>
@@ -506,6 +516,82 @@ private:
             f.write(line + '\n');
         }
     }
+    QString m_log;
+};
+
+// The clipboard's owner for the paste case: once its window has the keyboard
+// (a Wayland client may set the selection then only), it puts its text on the
+// clipboard and stays, as the app that copied does.
+class ClipboardWindow : public QWidget
+{
+public:
+    ClipboardWindow(QString logPath, QString text)
+        : m_log(std::move(logPath))
+        , m_text(std::move(text))
+    {
+        setWindowTitle(QStringLiteral("TT Clipboard"));
+        resize(300, 200);
+    }
+
+protected:
+    void changeEvent(QEvent *event) override
+    {
+        if (event->type() == QEvent::ActivationChange && isActiveWindow() && !m_copied) {
+            m_copied = true;
+            QGuiApplication::clipboard()->setText(m_text);
+            QFile f(m_log);
+            if (f.open(QIODevice::Append)) {
+                f.write("copied\n");
+            }
+        }
+        QWidget::changeEvent(event);
+    }
+
+private:
+    QString m_log, m_text;
+    bool m_copied = false;
+};
+
+// A text field with its own context menu (QLineEdit's standard one, shown with
+// popup() as QLineEdit does): Paste reads the clipboard when it fires. Logs
+// "paste fired active|inactive" as it fires (whether the window had the
+// keyboard back then) and "text <text>" as the field changes.
+class PasteField : public QLineEdit
+{
+public:
+    explicit PasteField(QString logPath)
+        : m_log(std::move(logPath))
+    {
+        setWindowTitle(QStringLiteral("TT Paste app"));
+        resize(600, 300);
+        connect(this, &QLineEdit::textChanged, this, [this](const QString &text) {
+            log("text " + text.toUtf8());
+        });
+    }
+    void log(const QByteArray &line) const
+    {
+        QFile f(m_log);
+        if (f.open(QIODevice::Append)) {
+            f.write(line + '\n');
+        }
+    }
+
+protected:
+    void contextMenuEvent(QContextMenuEvent *event) override
+    {
+        QMenu *menu = createStandardContextMenu();
+        menu->setAttribute(Qt::WA_DeleteOnClose);
+        for (QAction *a : menu->actions()) {
+            if (a->objectName() == QLatin1String("edit-paste")) {
+                connect(a, &QAction::triggered, this, [this] {
+                    log(QGuiApplication::focusWindow() == windowHandle() ? "paste fired active" : "paste fired inactive");
+                });
+            }
+        }
+        menu->popup(event->globalPos());
+    }
+
+private:
     QString m_log;
 };
 
@@ -1184,6 +1270,17 @@ Rectangle {
     if (qstrcmp(argv[2], "newwindow") == 0) {
         NewWindow window(logPath);
         window.show();
+        return app.exec();
+    }
+    if (qstrcmp(argv[2], "clipboard") == 0 && argc > 3) {
+        ClipboardWindow window(logPath, QString::fromLocal8Bit(argv[3]));
+        window.show();
+        return app.exec();
+    }
+    if (qstrcmp(argv[2], "paste") == 0) {
+        PasteField field(logPath);
+        field.show();
+        field.log("ready");
         return app.exec();
     }
     if (qstrcmp(argv[2], "window") == 0) {
