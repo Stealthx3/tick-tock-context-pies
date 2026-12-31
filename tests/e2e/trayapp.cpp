@@ -80,6 +80,15 @@
 // "ready", "paste fired active|inactive" (whether its window had the keyboard
 // as Paste ran) and "text <text>" as the field changes.
 //
+// contextpies-test-trayapp <log file> keyboard: the same text field, titled
+// "TT Keyboard app", and a stand-in for KWin's on-screen keyboard
+// (/VirtualKeyboard, org.kde.kwin.VirtualKeyboard, as KWin 6.6 has it: no
+// `mode`) under the name org.ticktock.test.KWin, at first available, off and
+// hidden. Logs "ready", "enabled true|false", "active false", "available
+// true|false" as they are set, and "forceActivate focused|unfocused" (whether
+// the field's window had the keyboard as it was asked). With "keyboard 6.7"
+// the stand-in has KWin 6.7's `mode` (at first 1) and logs "mode <n>".
+//
 // contextpies-test-trayapp <log file> long: "Harbor Planner", an app whose
 // menus have more than eight entries each (rule 2.21): a right-click menu
 // (LongWindow below), a menu bar of nine menus with a long Edit menu, and a
@@ -593,6 +602,158 @@ protected:
 
 private:
     QString m_log;
+};
+
+// A stand-in for KWin's on-screen keyboard (org.kde.kwin.VirtualKeyboard at
+// /VirtualKeyboard), as KWin 6.6 has it: `enabled` turns it on and off,
+// forceActivate() shows it while it is on, `active` false hides it. The
+// session's KWin owns org.kde.KWin, so it goes by another name.
+class FakeVirtualKeyboard : public QObject
+{
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.kde.kwin.VirtualKeyboard")
+    Q_PROPERTY(bool available READ available WRITE setAvailable)
+    Q_PROPERTY(bool enabled READ enabled WRITE setEnabled)
+    Q_PROPERTY(bool active READ active WRITE setActive)
+    Q_PROPERTY(bool visible READ visible)
+
+public:
+    FakeVirtualKeyboard(QString logPath, QWidget *field)
+        : m_log(std::move(logPath))
+        , m_field(field)
+    {
+    }
+    bool available() const
+    {
+        return m_available;
+    }
+    bool enabled() const
+    {
+        return m_enabled;
+    }
+    bool active() const
+    {
+        return m_active;
+    }
+    bool visible() const
+    {
+        return m_visible;
+    }
+    void setAvailable(bool on)
+    {
+        m_available = on;
+        log(on ? "available true" : "available false");
+        Q_EMIT availableChanged();
+    }
+    void setEnabled(bool on)
+    {
+        m_enabled = on;
+        log(on ? "enabled true" : "enabled false");
+        if (!on) {
+            show(false);
+        }
+        Q_EMIT enabledChanged();
+    }
+    void setActive(bool on)
+    {
+        if (!on) {
+            log("active false");
+            show(false);
+        }
+    }
+
+public Q_SLOTS:
+    void forceActivate()
+    {
+        log(QGuiApplication::focusWindow() == m_field->windowHandle() ? "forceActivate focused" : "forceActivate unfocused");
+        if (shows()) {
+            show(true);
+        }
+    }
+
+Q_SIGNALS:
+    void availableChanged();
+    void enabledChanged();
+    void activeChanged();
+    void visibleChanged();
+
+protected:
+    /// Whether forceActivate() brings it up: KWin 6.6 while it is on (here
+    /// a mouse press is the last input, KWIN_IM_SHOW_ALWAYS as the Tick-Tock
+    /// session sets it).
+    virtual bool shows() const
+    {
+        return m_enabled;
+    }
+    void show(bool on)
+    {
+        if (m_visible != on) {
+            m_active = m_visible = on;
+            Q_EMIT activeChanged();
+            Q_EMIT visibleChanged();
+        }
+    }
+    void log(const QByteArray &line)
+    {
+        QFile f(m_log);
+        if (f.open(QIODevice::Append)) {
+            f.write(line + '\n');
+        }
+    }
+    QString m_log;
+    QWidget *m_field;
+    bool m_available = true;
+
+protected:
+    bool m_enabled = false;
+
+private:
+    bool m_active = false;
+    bool m_visible = false;
+};
+
+// The same as KWin 6.7 has it: `mode` (0 never, 1 touch and pen, 2 any
+// input), at first 1; `enabled` stays on; forceActivate() brings it up only
+// in mode 2, as 6.7's after a mouse press. Logs "mode <n>" as it is set.
+class FakeVirtualKeyboardWithMode : public FakeVirtualKeyboard
+{
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.kde.kwin.VirtualKeyboard")
+    Q_PROPERTY(int mode READ mode WRITE setMode)
+
+public:
+    FakeVirtualKeyboardWithMode(QString logPath, QWidget *field)
+        : FakeVirtualKeyboard(logPath, field)
+        , m_logPath(std::move(logPath))
+    {
+        m_enabled = true;
+    }
+    int mode() const
+    {
+        return m_mode;
+    }
+    void setMode(int mode)
+    {
+        m_mode = mode;
+        QFile f(m_logPath);
+        if (f.open(QIODevice::Append)) {
+            f.write("mode " + QByteArray::number(mode) + '\n');
+        }
+        Q_EMIT modeChanged();
+    }
+
+Q_SIGNALS:
+    void modeChanged();
+
+protected:
+    bool shows() const override
+    {
+        return m_mode == 2;
+    }
+
+private:
+    QString m_logPath;
+    int m_mode = 1;
 };
 
 // A folder view that takes drops anywhere, on its folder or beside it, and
@@ -1279,6 +1440,21 @@ Rectangle {
     }
     if (qstrcmp(argv[2], "paste") == 0) {
         PasteField field(logPath);
+        field.show();
+        field.log("ready");
+        return app.exec();
+    }
+    if (qstrcmp(argv[2], "keyboard") == 0) {
+        PasteField field(logPath);
+        field.setWindowTitle(QStringLiteral("TT Keyboard app"));
+        // "keyboard 6.7": KWin 6.7's shape, with `mode`.
+        const bool withMode = argc > 3 && qstrcmp(argv[3], "6.7") == 0;
+        std::unique_ptr<FakeVirtualKeyboard> keyboard(withMode ? new FakeVirtualKeyboardWithMode(logPath, &field) : new FakeVirtualKeyboard(logPath, &field));
+        QDBusConnection bus = QDBusConnection::sessionBus();
+        if (!bus.registerObject(QStringLiteral("/VirtualKeyboard"), keyboard.get(), QDBusConnection::ExportAllContents)
+            || !bus.registerService(QStringLiteral("org.ticktock.test.KWin"))) {
+            return 1;
+        }
         field.show();
         field.log("ready");
         return app.exec();

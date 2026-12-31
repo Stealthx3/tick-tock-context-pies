@@ -2525,5 +2525,108 @@ paste)
         info "no Konsole here: its terminal is not checked"
     fi
     ;;
+keyboard)
+    # The text pie's Show keyboard (the on-screen keyboard work the maintainer
+    # approved on 2026-12-31): in More where KWin has an on-screen keyboard,
+    # not there without one. KWin shows it for the window that has the
+    # keyboard as it is asked, so the host asks once the pie has given the
+    # keyboard back to the app: the stand-in logs whether the field's window
+    # had it then. Like KWin 6.6 it runs the keyboard only while `enabled`
+    # is on (tick-tock-input's watcher turns it off with a hardware
+    # keyboard): the item turns it on, and off again once it is hidden.
+    export TICKTOCK_TEST_KWIN_SERVICE=org.ticktock.test.KWin
+    : >"$h/kbd.log"
+    QT_QPA_PLATFORMTHEME=ticktock QT_PLUGIN_PATH="$TT_QTPLUGINS" QT_LOGGING_RULES="ticktock.qtbridge.info=true" "$TT_TRAYAPP" "$h/kbd.log" keyboard >>"$h/app.log" 2>&1 &
+    kbd_pid=$!
+    waitfor "$h/kbd.log" ready
+    start_host
+    shot() { ask Snapshot "string:$h/$1.png" >/dev/null; }
+    activate_field() { # the field's window active; sets fx, fy inside it
+        printf 'for (const w of workspace.windowList()) { if (w.caption === "TT Keyboard app") { workspace.activeWindow = w; print("tt-geo " + JSON.stringify(w.clientGeometry)); } }\n' >"$h/act.js"
+        a_id=$(dbus-send --session --print-reply=literal --dest=org.kde.KWin /Scripting org.kde.kwin.Scripting.loadScript "string:$h/act.js" "string:tt-act$1" 2>/dev/null | awk '{print $2}')
+        dbus-send --session --print-reply --dest=org.kde.KWin "/Scripting/Script$a_id" org.kde.kwin.Script.run >/dev/null 2>&1
+        sleep 0.5
+        geo=$(grep -o 'tt-geo .*' "$h/kwin.log" | tail -n 1)
+        fx=$(echo "$geo" | sed 's/.*{"x":\([0-9]*\).*/\1/'); fy=$(echo "$geo" | sed 's/.*,"y":\([0-9]*\).*/\1/')
+        fx=$((fx + 300)); fy=$((fy + 150))
+    }
+    activate_field 1
+    textpie() { # the field's own menu, as the text pie
+        "$TT_FAKE" move "$fx" "$fy" sleep 200 click right
+        waitprop PieOpen "boolean true" 30
+        ready
+    }
+    keyboards() { # how many keyboard items the open pie has
+        prop MenuDocument | grep -o '"id":"keyboard"' | grep -c .
+    }
+    more() { # the entries of the open More: a pie of up to eight, else the A to Z reel
+        if [ "$(prop LevelForm)" = "int32 4" ]; then prop ReelNames; else prop Slices; fi
+    }
+    choose_in_more() { # label check-name
+        if [ "$(prop LevelForm)" = "int32 4" ]; then pick "$1" "$2"; else click "$1"; fi
+    }
+    # Available: Show keyboard, once, in More.
+    textpie
+    check keyboard-text-pie text "$(prop MenuDocument | sed 's/.*"menu":{"id":"\([^"]*\)".*/\1/')"
+    check keyboard-offered-once 1 "$(keyboards)"
+    shot text-pie-keyboard
+    click More
+    checkmatch keyboard-in-more "*Show keyboard*" "$(more)"
+    shot text-pie-keyboard-more
+    choose_in_more "Show keyboard" show-keyboard
+    waitprop PieOpen "boolean false" 30
+    waitfor "$h/kbd.log" "forceActivate focused" 30 || waitfor "$h/kbd.log" "forceActivate unfocused" 5
+    check keyboard-turned-on "enabled true" "$(grep -m 1 '^enabled' "$h/kbd.log")"
+    check keyboard-asked-once 1 "$(grep -c '^forceActivate' "$h/kbd.log")"
+    check keyboard-asked-with-the-app-focused "forceActivate focused" "$(grep '^forceActivate' "$h/kbd.log" | tail -n 1)"
+    check keyboard-on-before-asked "enabled true|forceActivate focused" "$(grep -E '^(enabled|forceActivate)' "$h/kbd.log" | head -n 2 | paste -sd '|')"
+    check keyboard-last-action "text.keyboard" "$(prop LastAction)"
+    # Up: Hide keyboard in its place; hidden, it is turned off again.
+    sleep 0.3
+    textpie
+    check keyboard-hide-offered-once 1 "$(keyboards)"
+    click More
+    checkmatch keyboard-hide-in-more "*Hide keyboard*" "$(more)"
+    choose_in_more "Hide keyboard" hide-keyboard
+    waitprop PieOpen "boolean false" 30
+    waitfor "$h/kbd.log" "active false" 30
+    waitfor "$h/kbd.log" "enabled false" 30
+    check keyboard-hidden "active false" "$(grep '^active' "$h/kbd.log" | tail -n 1)"
+    check keyboard-turned-off-again "enabled false" "$(grep '^enabled' "$h/kbd.log" | tail -n 1)"
+    # Not available: no item at all.
+    dbus-send --session --print-reply --dest=org.ticktock.test.KWin /VirtualKeyboard org.freedesktop.DBus.Properties.Set \
+        string:org.kde.kwin.VirtualKeyboard string:available variant:boolean:false >/dev/null 2>&1
+    waitfor "$h/kbd.log" "available false" 30
+    sleep 0.3
+    textpie
+    check keyboard-not-offered 0 "$(keyboards)"
+    click More
+    check keyboard-not-in-more "" "$(more | grep -o 'keyboard')"
+    "$TT_FAKE" key 1 sleep 300 key 1 sleep 600
+    # KWin 6.7's shape: `mode` instead of a writable `enabled`, and
+    # forceActivate() shows it only in mode 2 (any input) after a mouse
+    # press. The item sets mode 2 first and puts the mode back once hidden.
+    kill "$kbd_pid" 2>/dev/null; sleep 0.5
+    : >"$h/kbd67.log"
+    QT_QPA_PLATFORMTHEME=ticktock QT_PLUGIN_PATH="$TT_QTPLUGINS" "$TT_TRAYAPP" "$h/kbd67.log" keyboard 6.7 >>"$h/app.log" 2>&1 &
+    waitfor "$h/kbd67.log" ready
+    sleep 0.5
+    activate_field 2
+    textpie
+    check keyboard-67-offered-once 1 "$(keyboards)"
+    click More
+    choose_in_more "Show keyboard" show-keyboard-67
+    waitprop PieOpen "boolean false" 30
+    waitfor "$h/kbd67.log" "forceActivate focused" 30
+    check keyboard-67-mode-before-asked "mode 2|forceActivate focused" "$(grep -E '^(mode|forceActivate|enabled)' "$h/kbd67.log" | head -n 2 | paste -sd '|')"
+    sleep 0.3
+    textpie
+    check keyboard-67-up "Hide keyboard" "$(prop MenuDocument | grep -o 'Hide keyboard' | head -n 1)"
+    click More
+    choose_in_more "Hide keyboard" hide-keyboard-67
+    waitprop PieOpen "boolean false" 30
+    waitfor "$h/kbd67.log" "mode 1" 30
+    check keyboard-67-mode-put-back "active false|mode 1" "$(grep -E '^(active|mode)' "$h/kbd67.log" | tail -n 2 | paste -sd '|')"
+    ;;
 esac
 echo done >>"$r"

@@ -148,6 +148,50 @@ int main()
     CHECK(ut.label == "Text");
     CHECK(engineAccepts(textPieDocument(*textItemMenu(untitled))));
 
+    // The on-screen keyboard item: only where KWin has an on-screen keyboard
+    // (`available`), Hide while it is up (`visible`).
+    CHECK(textKeyboardFor(false, false) == TextKeyboard::None);
+    CHECK(textKeyboardFor(false, true) == TextKeyboard::None);
+    CHECK(textKeyboardFor(true, false) == TextKeyboard::Show);
+    CHECK(textKeyboardFor(true, true) == TextKeyboard::Hide);
+    // None: no item anywhere (the pie above has none).
+    for (const auto &c : pie.items) {
+        CHECK(!find(c, "keyboard"));
+    }
+    // Show: in More only, A to Z among every entry; the eight categories and
+    // their contents keep their places.
+    auto withKeyboard = *t;
+    withKeyboard.keyboard = textKeyboardFor(true, false);
+    const Slice kp = textPie(withKeyboard);
+    CHECK(ids(kp) == ids(pie));
+    for (std::size_t c = 0; c + 1 < kp.items.size(); ++c) {
+        CHECK(ids(kp.items[c]) == ids(pie.items[c]));
+        CHECK(!find(kp.items[c], "keyboard"));
+    }
+    const Slice *show = find(kp.items[7], "keyboard");
+    CHECK(show && show->label == "Show keyboard" && show->icon == "tt-virtualkeyboard" && show->enabled);
+    CHECK(show && show->actionType == TextKeyboardAction && show->actionArgs.at("show") == "true");
+    CHECK(show && show->control.empty()); // a click shows it, nothing to pull
+    CHECK(kp.items[7].items.size() == pie.items[7].items.size() + 1);
+    CHECK(moreHoldsEverything(kp, {"action:edit-redo", "action:edit-undo", "keyboard"}));
+    CHECK(engineAccepts(textPieDocument(withKeyboard)));
+    // Hide: the same place, the other label and glyph.
+    withKeyboard.keyboard = textKeyboardFor(true, true);
+    const Slice hp = textPie(withKeyboard);
+    const Slice *hide = find(hp.items[7], "keyboard");
+    CHECK(hide && hide->label == "Hide keyboard" && hide->icon == "tt-virtualkeyboardoff");
+    CHECK(hide && hide->actionArgs.at("show") == "false");
+    CHECK(moreHoldsEverything(hp, {"action:edit-redo", "action:edit-undo", "keyboard"}));
+    // Also in read-only text and with selected text (Look up's Search leads
+    // Look up as before).
+    auto roKeyboard = *textItemMenu(lineEdit(true));
+    roKeyboard.keyboard = TextKeyboard::Show;
+    CHECK(find(textPie(roKeyboard).items[7], "keyboard"));
+    auto selKeyboard = *st;
+    selKeyboard.keyboard = TextKeyboard::Show;
+    const Slice skp = textPie(selKeyboard);
+    CHECK(skp.items[0].items[0].id == "search" && find(skp.items[7], "keyboard"));
+
     // Not a text menu: no Select all (a tray menu), or no Copy.
     SourceMenu tray;
     tray.items = {app("Open"), app("Copy", "edit-copy"), app("Quit")};

@@ -23,6 +23,15 @@
 // now (Paste and Cut in read-only text), stays dimmed in its slot (rules
 // 2.28, 2.30). More holds the app's other actions, A to Z.
 //
+// Where an on-screen keyboard is set up, More also holds the shell's own
+// Show keyboard (Hide keyboard while it is up), the "Keyboard" item of the
+// on-screen keyboard work the maintainer approved on 2026-12-31: it brings
+// up the keyboard for the field, also with a hardware keyboard connected
+// and from a pie opened with the mouse. A shell item that belongs to no
+// category goes to More, as an app action with no category does; More is
+// the A to Z reel of every entry (rule 2.21), so it is found there and by
+// typing into the pie.
+//
 // C++ standard library only.
 
 #pragma once
@@ -49,6 +58,19 @@ enum class TextCategory {
     More,
 };
 
+/// The on-screen keyboard item: none (no on-screen keyboard set up), Show
+/// keyboard, or Hide keyboard while it is up.
+enum class TextKeyboard {
+    None,
+    Show,
+    Hide,
+};
+
+/// The item for KWin's on-screen keyboard (org.kde.kwin.VirtualKeyboard's
+/// `available` and `visible`): none without one, else Hide while it is up,
+/// else Show.
+TextKeyboard textKeyboardFor(bool available, bool visible);
+
 /// What the text-selection pie opens on: a text widget's own menu.
 struct TextTarget {
     std::string title; ///< The hub (the window's title, as the menu says).
@@ -59,11 +81,18 @@ struct TextTarget {
     /// The selected text (the Qt bridge sends it as the selection's name),
     /// or empty: Look up's own Search searches for it.
     std::string selectedText;
+    /// The on-screen keyboard item in More (the host reads KWin's state).
+    TextKeyboard keyboard = TextKeyboard::None;
 };
 
 /// The action type of Look up's own Search (args.text: the selected text):
 /// the host opens tick-tock-home-search's overlay with it.
 inline constexpr const char *TextSearchAction = "text.search";
+
+/// The action type of the on-screen keyboard item (args.show: "true" to show
+/// it, "false" to hide it): the host shows it once the app's window has the
+/// keyboard back from the pie, so it types into the app's field.
+inline constexpr const char *TextKeyboardAction = "text.keyboard";
 
 /// A text widget's context menu, read from an app (the Qt bridge, any
 /// DBusMenu): it has Copy and Select all (Qt's QLineEdit and QTextEdit menus,

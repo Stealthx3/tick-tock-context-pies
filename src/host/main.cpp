@@ -24,6 +24,7 @@
 #include "formlayouts.h"
 #include "latecontent.h"
 #include "menuwatch.h"
+#include "onscreenkeyboard.h"
 
 #include <classiclist.h>
 #include <slotmemory.h>
@@ -317,6 +318,13 @@ public:
         if (m_component.isError()) {
             qWarning().noquote() << m_component.errorString();
         }
+        // KWin's on-screen keyboard, for the text pie's Show keyboard item.
+        // The end-to-end tests stand in for KWin's /VirtualKeyboard under
+        // another name (KWin owns its own in the nested session).
+        const QString kwin = qEnvironmentVariableIsEmpty("TICKTOCK_TEST_HOOKS") || qEnvironmentVariableIsEmpty("TICKTOCK_TEST_KWIN_SERVICE")
+            ? u"org.kde.KWin"_s
+            : qEnvironmentVariable("TICKTOCK_TEST_KWIN_SERVICE");
+        m_keyboard = new OnScreenKeyboard(QDBusConnection::sessionBus(), kwin, this);
 #if TICKTOCK_HAVE_TASKMANAGER
         // The windows and their app menus (the appmenu protocol, as Plasma's
         // global menu reads them), for the menu-bar pie (ShowMenuBar).
@@ -349,6 +357,8 @@ public:
             runAppAction(actionType, args);
         } else if (actionType == QLatin1String(TextSearchAction)) {
             searchFor(args.value(u"text"_s).toString());
+        } else if (actionType == QLatin1String(TextKeyboardAction)) {
+            showKeyboard(args.value(u"show"_s).toString() == u"true"_s);
         } else if (actionType == QLatin1String(windowactions::MenuBar)) {
             setMenuBarShown(args.value(u"window"_s).toString(), flip, checked);
         } else if (actionType.startsWith(u"window."_s)) {
@@ -534,6 +544,22 @@ public:
         QDBusMessage m = QDBusMessage::createMethodCall(service, u"/Home"_s, service, u"Search"_s);
         m << text << (at.size() == 2 ? at[0].toInt() : 0) << (at.size() == 2 ? at[1].toInt() : 0);
         QDBusConnection::sessionBus().asyncCall(m);
+    }
+    /// The text pie's Show keyboard and Hide keyboard (textpie.h). KWin
+    /// shows the keyboard for the window that has the keyboard focus as it
+    /// is asked, and the open pie has it now: so once the pie has given it
+    /// back to the app (pieClosed() lets go of it), the keyboard comes up
+    /// for the app's field (onscreenkeyboard.h).
+    void showKeyboard(bool show)
+    {
+        if (!show) {
+            m_keyboard->hide();
+            return;
+        }
+        afterKeyboardLeft(m_keyboard, [keyboard = m_keyboard] {
+            qInfo("tick-tock-context-pies: the on-screen keyboard, for the app's field");
+            keyboard->show();
+        });
     }
     /// `surface` (a ContextPieSurface) closed its pie: chosen, dismissed, or
     /// dismissed because another pie opened (one pie at a time,
@@ -1825,6 +1851,7 @@ private:
 #if TICKTOCK_HAVE_TASKMANAGER
     std::unique_ptr<TaskManager::WaylandTasksModel> m_tasks;
 #endif
+    OnScreenKeyboard *m_keyboard = nullptr;
     /// ... asked for by a right-press with Shift held, whose release is still to come.
     bool m_listHeld = false;
 
@@ -1953,7 +1980,8 @@ private:
         // A text widget's menu opens as the text-selection pie (atlas p. 67,
         // approved 2026-12-01), filled with the app's own actions; around
         // the selection as a hollow ring when there is one (rule 2.32).
-        if (const auto text = textItemMenu(menu)) {
+        if (auto text = textItemMenu(menu)) {
+            text->keyboard = textKeyboardFor(m_keyboard->available(), m_keyboard->visible());
             return {arrangedDocument(textPie(*text), zoomkeys::Text), QLatin1String(zoomkeys::Text), ring, false, "a text menu: the text-selection pie"};
         }
         // Forgetting slices gone for long, only when the settings ask (audit F-09).

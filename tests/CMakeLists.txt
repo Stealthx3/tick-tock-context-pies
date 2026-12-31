@@ -70,6 +70,12 @@ if(TICKTOCK_BUILD_HOST)
         target_link_libraries(contextpies_keyboardback_test PRIVATE Qt6::Gui Qt6::GuiPrivate)
         add_test(NAME tick-tock-context-pies.host.keyboardback COMMAND contextpies_keyboardback_test)
         set_tests_properties(tick-tock-context-pies.host.keyboardback PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+        # The text pie's Show keyboard waits for the pie to give the keyboard
+        # back (the host's; the same stand-in for the compositor).
+        add_executable(contextpies_keyboardleft_test keyboardleft_test.cpp)
+        target_link_libraries(contextpies_keyboardleft_test PRIVATE TickTock::ContextPiesHost Qt6::Gui Qt6::GuiPrivate)
+        add_test(NAME tick-tock-context-pies.host.keyboardleft COMMAND contextpies_keyboardleft_test)
+        set_tests_properties(tick-tock-context-pies.host.keyboardleft PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     endif()
     if(TARGET TickTock::PieEngineCore)
         add_executable(contextpies_formlayouts_test formlayouts_test.cpp)
@@ -133,7 +139,7 @@ if(TICKTOCK_BUILD_HOST AND KWIN_WAYLAND_EXECUTABLE AND TARGET KF6::StatusNotifie
         set(_kwin_plugins "$<TARGET_FILE_DIR:ticktock-titlebar>/../..")
     endif()
     if(TARGET ticktock-platformtheme)
-        list(APPEND _cases longmenu qtbridge quickbridge bridgesession context dialog drop newwindow paste)
+        list(APPEND _cases longmenu qtbridge quickbridge bridgesession context dialog drop newwindow paste keyboard)
         if(TARGET PW::LibTaskManager)
             list(APPEND _cases menubartoggle) # the window pie's Menu bar item, through the bridge
         endif()

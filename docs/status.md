@@ -2,7 +2,7 @@
 
 Per-PR entries are in docs/status/, newest first by file name.
 
-Newest: `docs/status/2026-12-31-konsole-pie-paste.md` (Paste from a Qt app's pie, Konsole's terminal among them, pasted nothing: the choice ran before the app had the keyboard and the clipboard back), then `docs/status/2026-12-25-files-search-keys.md` (the file pie's search lost a key when the activity manager started under it; a modal dialog of the host blocked every later pie), then `docs/status/2026-12-18-menukey-twice.md` (round 36: the Menu key opened the pie twice in KDE apps), then `docs/status/2026-12-17-menubar-in-window.md` (round 33: the window pie's Menu bar item, through the Qt bridge; what each toolkit allows), then `docs/status/2026-12-17-drop-cancel-close.md`.
+Newest: `docs/status/2026-12-31-text-pie-keyboard.md` (Show keyboard in the text pie's More, where KWin has an on-screen keyboard: asked for once the app has the keyboard back from the pie), then `docs/status/2026-12-31-konsole-pie-paste.md` (Paste from a Qt app's pie, Konsole's terminal among them, pasted nothing: the choice ran before the app had the keyboard and the clipboard back), then `docs/status/2026-12-25-files-search-keys.md` (the file pie's search lost a key when the activity manager started under it; a modal dialog of the host blocked every later pie), then `docs/status/2026-12-18-menukey-twice.md` (round 36: the Menu key opened the pie twice in KDE apps), then `docs/status/2026-12-17-menubar-in-window.md` (round 33: the window pie's Menu bar item, through the Qt bridge; what each toolkit allows), then `docs/status/2026-12-17-drop-cancel-close.md`.
 
 ## e2e qtbridge Menu key: in review (branch `fix-keyboard-race`)
 
@@ -135,6 +135,7 @@ The tests run only when the container has the render node (Lab finding below). P
   - Each is filled from the app's own actions, by role (Copy, Paste, Cut), then name, label and icon (PLACEHOLDER: English words for actions that carry nothing better).
   - Each default is in line with its category: Copy, Paste, Cut, Select all, the first look-up or format action, Share….
   - Delete goes with Cut, not pulled (undo brings text back). More holds the rest, A to Z.
+  - Where KWin has an on-screen keyboard, More also holds the shell's own Show keyboard (Hide keyboard while it is up): `docs/status/2026-12-31-text-pie-keyboard.md`.
   - Share… is one slice opening a child pie of the share targets (decision 33).
 - **What is not offered:** left out. A category with nothing, or nothing it can do now (Paste, Cut and Format in read-only text), stays dimmed in its slot.
 - **Look up's Search:** with selected text, the shell's own Search leads Look up. The Qt bridge sends the text, at most 200 characters, as the selection's name. Search calls tick-tock-home-search's `org.ticktock.Home Search(s text, i x, i y)` at the pie, which opens the home pie there with the search overlay and the text typed (branch `m5-lookup-search`). Without selected text, Look up holds only the app's own look-up actions. Test: e2e `context` (`lookup-*`): the field's selected text reaches the stand-in Home's `Search`.
