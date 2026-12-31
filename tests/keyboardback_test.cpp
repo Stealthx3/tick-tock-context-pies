@@ -12,6 +12,7 @@
 #include <QElapsedTimer>
 #include <QGuiApplication>
 #include <QObject>
+#include <QThread>
 #include <QWindow>
 #include <qpa/qwindowsysteminterface.h>
 
@@ -108,6 +109,32 @@ void runsAfterTheTimeout(QWindow &window)
     CHECK(t.elapsed() >= 140);
 }
 
+/// The app was busy for longer than the timeout, and the keyboard came back
+/// meanwhile: the timeout is due by the clock, but the choice still waits for
+/// the app to read that it has the keyboard, and runs with it.
+void aStalledAppReadsItsKeyboardFirst(QWindow &window)
+{
+    unfocus(window);
+    QObject context;
+    int ran = 0;
+    bool focusedThen = false;
+    afterKeyboardBack(&context, [&] {
+        ++ran;
+        focusedThen = QGuiApplication::focusWindow() != nullptr;
+    }, 500);
+    QThread::msleep(700);
+    for (int i = 0; i < 3; ++i) { // the due timer runs before the news is read
+        QCoreApplication::processEvents();
+    }
+    CHECK(ran == 0);
+    focus(window);
+    spin(1000, [&] {
+        return ran > 0;
+    });
+    CHECK(ran == 1);
+    CHECK(focusedThen);
+}
+
 /// The menu the choice was for is gone meanwhile: nothing runs.
 void neverAfterTheContextIsGone(QWindow &window)
 {
@@ -136,6 +163,7 @@ int main(int argc, char **argv)
     waitsForTheKeyboard(window);
     runsAtOnceWithTheKeyboard(window);
     runsAfterTheTimeout(window);
+    aStalledAppReadsItsKeyboardFirst(window);
     neverAfterTheContextIsGone(window);
     return failures ? 1 : 0;
 }

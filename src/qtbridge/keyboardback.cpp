@@ -13,6 +13,11 @@
 namespace ticktock::qtbridge
 {
 
+namespace
+{
+constexpr int keyboardBackTicks = 10;
+}
+
 void afterKeyboardBack(QObject *context, std::function<void()> run, int timeoutMs)
 {
     if (!context || !run) {
@@ -39,7 +44,17 @@ void afterKeyboardBack(QObject *context, std::function<void()> run, int timeoutM
             fire();
         }
     });
-    QTimer::singleShot(timeoutMs, waiter, fire);
+    // Counted in ticks, not by the clock: an app that was busy (or got no
+    // processor) for longer than the timeout finds the timer due and the
+    // keyboard's return unread at once, and must read that first. A stall of
+    // any length counts as one tick.
+    auto *ticks = new QTimer(waiter);
+    QObject::connect(ticks, &QTimer::timeout, waiter, [fire, left = keyboardBackTicks]() mutable {
+        if (--left <= 0) {
+            fire();
+        }
+    });
+    ticks->start(timeoutMs / keyboardBackTicks);
 }
 
 } // namespace ticktock::qtbridge

@@ -70,12 +70,13 @@ if(TICKTOCK_BUILD_HOST)
         target_link_libraries(contextpies_keyboardback_test PRIVATE Qt6::Gui Qt6::GuiPrivate)
         add_test(NAME tick-tock-context-pies.host.keyboardback COMMAND contextpies_keyboardback_test)
         set_tests_properties(tick-tock-context-pies.host.keyboardback PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
-        # The text pie's Show keyboard waits for the pie to give the keyboard
-        # back (the host's; the same stand-in for the compositor).
-        add_executable(contextpies_keyboardleft_test keyboardleft_test.cpp)
-        target_link_libraries(contextpies_keyboardleft_test PRIVATE TickTock::ContextPiesHost Qt6::Gui Qt6::GuiPrivate)
-        add_test(NAME tick-tock-context-pies.host.keyboardleft COMMAND contextpies_keyboardleft_test)
-        set_tests_properties(tick-tock-context-pies.host.keyboardleft PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+        # What waits in the host for the closing pie to give the keyboard back
+        # (a Qt app's choice, the on-screen keyboard; the same stand-in for the
+        # compositor).
+        add_executable(contextpies_keyboardhandover_test keyboardhandover_test.cpp)
+        target_link_libraries(contextpies_keyboardhandover_test PRIVATE TickTock::ContextPiesHost Qt6::Gui Qt6::GuiPrivate)
+        add_test(NAME tick-tock-context-pies.host.keyboardhandover COMMAND contextpies_keyboardhandover_test)
+        set_tests_properties(tick-tock-context-pies.host.keyboardhandover PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     endif()
     if(TARGET TickTock::PieEngineCore)
         add_executable(contextpies_formlayouts_test formlayouts_test.cpp)
@@ -122,7 +123,7 @@ if(TICKTOCK_BUILD_HOST AND KWIN_WAYLAND_EXECUTABLE AND TARGET KF6::StatusNotifie
     set_target_properties(contextpies-fake-input PROPERTIES AUTOMOC OFF LINKER_LANGUAGE C)
     target_link_libraries(contextpies-fake-input PRIVATE Wayland::Client m)
     add_executable(contextpies-test-trayapp e2e/trayapp.cpp)
-    target_link_libraries(contextpies-test-trayapp PRIVATE Qt6::Widgets Qt6::DBus Qt6::Qml Qt6::Quick KF6::StatusNotifierItem)
+    target_link_libraries(contextpies-test-trayapp PRIVATE Qt6::Widgets Qt6::DBus Qt6::Qml Qt6::Quick KF6::StatusNotifierItem Wayland::Client)
     # A QQuickWidget scene (System Settings' sidebar is one), for the Qt bridge's in-scene menus.
     find_package(Qt6 ${QT_MIN_VERSION} QUIET COMPONENTS QuickWidgets)
     if(TARGET Qt6::QuickWidgets)

@@ -14,9 +14,8 @@
 // hardware keyboard connected. KWin ties a request to show to the window
 // that has the keyboard at that moment and drops it when the keyboard moves
 // on (InputMethod::setTrackedWindow()); while the pie is open its surface
-// has the keyboard. So the item shows it once the pie has given the keyboard
-// back to the app (afterKeyboardLeft()), as the Qt bridge runs Paste only
-// then (src/qtbridge/keyboardback.h).
+// has the keyboard. So the host shows it once the keyboard has left the pie
+// (keyboardhandover.h), as it sends a Qt app's Paste only then.
 //
 // What forceActivate() does differs by KWin version:
 // - 6.6 runs the keyboard only while `enabled` is on, and tick-tock-input's
@@ -41,22 +40,10 @@
 #include <QString>
 #include <QVariant>
 
-#include <functional>
-
 class QTimer;
 
 namespace ticktock::contextpies
 {
-
-/// The longest the item waits for the pie to give the keyboard back: should
-/// it keep it (a surface that never had it), the keyboard still comes up.
-inline constexpr int keyboardLeftTimeoutMs = 500;
-
-/// Runs `run` once no window of this program has the keyboard focus
-/// (QGuiApplication::focusWindow() is none): at once if none has it now,
-/// else when the last one loses it, or after `timeoutMs`. Never runs once
-/// `context` is gone.
-void afterKeyboardLeft(QObject *context, std::function<void()> run, int timeoutMs = keyboardLeftTimeoutMs);
 
 class OnScreenKeyboard : public QObject
 {

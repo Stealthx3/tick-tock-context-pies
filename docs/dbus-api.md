@@ -18,7 +18,7 @@
 
 How the pie behaves:
 
-- **Choosing a slice runs it.** A DBusMenu item gets the `Event` "clicked"; a KFileItemActions entry has its QAction triggered.
+- **Choosing a slice runs it.** A DBusMenu item gets the `Event` "clicked"; for a menu of the Qt bridge (its path starts with `/org/ticktock/qtbridge/`) it is sent once the closed pie's surface is gone and the app has the keyboard back, except for a check item, which flips at once in the open pie; a KFileItemActions entry has its QAction triggered.
 - **Flip slices** (check items) send the same click, and the pie stays open (rule 2.26).
 - **The hub leads home, and back** (rules 1.4, 1.5; plate hub-home): a deliberate click on a context pie's hub calls `org.ticktock.Home /Home SummonFromContext(i x, i y, s target) → b` (tick-tock-home-search), `target` being the hub's label; the home pie shows "← <target>". Without that method, `SummonAt(i x, i y)` is used and there is no way back. With no home on the bus the click does nothing.
 - **`ReopenLast(i x, i y) → b`** on `org.ticktock.ContextPies`: reopens the pie the hub left, at (x, y), at its top level. False when there is none or its target is gone (a deleted local file, an app that quit). An app's own menu is not told "closed" until home is done (`org.ticktock.ActivePie` released) or another pie opens.
