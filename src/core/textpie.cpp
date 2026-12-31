@@ -44,6 +44,14 @@ bool isSelectAll(const SourceItem &item)
 
 } // namespace
 
+TextKeyboard textKeyboardFor(bool available, bool visible)
+{
+    if (!available) {
+        return TextKeyboard::None;
+    }
+    return visible ? TextKeyboard::Hide : TextKeyboard::Show;
+}
+
 TextCategory textCategoryFor(const SourceItem &item)
 {
     switch (guessRole(item)) {
@@ -160,6 +168,18 @@ Slice textPie(const TextTarget &t)
         search.actionArgs = {{"text", t.selectedText}};
         auto &lookUp = items[std::size_t(TextCategory::LookUp)];
         lookUp.insert(lookUp.begin(), std::move(search));
+    }
+    // The on-screen keyboard: the shell's own, in no category, so in More.
+    // PLACEHOLDER labels until the artbook names it.
+    if (t.keyboard != TextKeyboard::None) {
+        const bool show = t.keyboard == TextKeyboard::Show;
+        Slice keyboard;
+        keyboard.id = "keyboard";
+        keyboard.label = show ? "Show keyboard" : "Hide keyboard";
+        keyboard.icon = show ? "tt-virtualkeyboard" : "tt-virtualkeyboardoff";
+        keyboard.actionType = TextKeyboardAction;
+        keyboard.actionArgs = {{"show", show ? "true" : "false"}};
+        items[std::size_t(TextCategory::More)].push_back(std::move(keyboard));
     }
     // More: A to Z, no default of its own.
     std::stable_sort(items[std::size_t(TextCategory::More)].begin(), items[std::size_t(TextCategory::More)].end(), [](const Slice &a, const Slice &b) {
