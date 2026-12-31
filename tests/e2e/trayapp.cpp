@@ -86,7 +86,8 @@
 // `mode`) under the name org.ticktock.test.KWin, at first available, off and
 // hidden. Logs "ready", "enabled true|false", "active false", "available
 // true|false" as they are set, and "forceActivate focused|unfocused" (whether
-// the field's window had the keyboard as it was asked). With "keyboard 6.7"
+// KWin had given the field's window, the app's only one, the keyboard as it was
+// asked). With "keyboard 6.7"
 // the stand-in has KWin 6.7's `mode` (at first 1) and logs "mode <n>".
 //
 // contextpies-test-trayapp <log file> long: "Harbor Planner", an app whose
@@ -118,6 +119,7 @@
 #include <QApplication>
 #include <functional>
 #include <memory>
+#include <utility>
 #include <QContextMenuEvent>
 #include <QClipboard>
 #include <QCursor>
@@ -156,6 +158,7 @@
 
 #include <KStatusNotifierItem>
 
+#include <unistd.h>
 #include <wayland-client.h>
 
 class Watcher : public QObject
@@ -606,20 +609,92 @@ private:
     QString m_log;
 };
 
-// Reads all that KWin has sent this app so far. KWin gives the keyboard to a
-// window over the Wayland socket, and the host's call comes over D-Bus: the
-// call may be read first, although KWin moved the keyboard before it was made.
-// The real KWin has no such gap: it is asked and moves the keyboard itself.
-// The answer to a round trip comes after everything KWin sent before it; while
-// the pie still has the keyboard, there is nothing to read and the window stays
-// without it.
-void catchUpWithKWin()
+// Whether this app has the keyboard, by KWin's word: wl_keyboard's enter and
+// leave, read on a queue of its own. Not QGuiApplication::focusWindow(): on
+// `enter` Qt first asks KWin for another answer (wl_display.sync) and changes
+// the focus window only once that is read, so a call that comes over D-Bus in
+// between would find an app without the keyboard that KWin gave it before.
+class KeyboardByKWin
 {
-    if (auto *wayland = qGuiApp->nativeInterface<QNativeInterface::QWaylandApplication>()) {
-        wl_display_roundtrip(wayland->display());
-        QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents | QEventLoop::ExcludeSocketNotifiers);
+public:
+    KeyboardByKWin()
+    {
+        auto *wayland = qGuiApp->nativeInterface<QNativeInterface::QWaylandApplication>();
+        if (!wayland) {
+            return;
+        }
+        m_display = wayland->display();
+        m_queue = wl_display_create_queue(m_display);
+        auto *display = static_cast<wl_display *>(wl_proxy_create_wrapper(m_display));
+        wl_proxy_set_queue(reinterpret_cast<wl_proxy *>(display), m_queue);
+        wl_registry *registry = wl_display_get_registry(display);
+        wl_proxy_wrapper_destroy(display);
+        static constexpr wl_registry_listener listener = {
+            [](void *self, wl_registry *from, uint32_t name, const char *interface, uint32_t) {
+                if (qstrcmp(interface, wl_seat_interface.name) == 0) {
+                    static_cast<KeyboardByKWin *>(self)->takeSeat(static_cast<wl_seat *>(wl_registry_bind(from, name, &wl_seat_interface, 1)));
+                }
+            },
+            [](void *, wl_registry *, uint32_t) { },
+        };
+        wl_registry_add_listener(registry, &listener, this);
+        wl_display_roundtrip_queue(m_display, m_queue); // the seat
+        here(); // its keyboard
     }
-}
+    Q_DISABLE_COPY_MOVE(KeyboardByKWin)
+
+    /// Whether one of this app's windows has it now. The host's call comes over
+    /// D-Bus and may be read before what KWin sent earlier; the real KWin, asked
+    /// and moving the keyboard itself, has no such gap. The answer to a round
+    /// trip comes after all KWin sent before it.
+    bool here()
+    {
+        if (!m_display) {
+            return false;
+        }
+        const wl_keyboard *had = nullptr;
+        do { // a keyboard only now made gets its enter with the next answer
+            had = m_keyboard;
+            wl_display_roundtrip_queue(m_display, m_queue);
+        } while (m_keyboard != had);
+        return m_here;
+    }
+
+private:
+    void takeSeat(wl_seat *seat)
+    {
+        static constexpr wl_seat_listener listener = {
+            [](void *self, wl_seat *from, uint32_t capabilities) {
+                static_cast<KeyboardByKWin *>(self)->takeKeyboard(from, capabilities & WL_SEAT_CAPABILITY_KEYBOARD);
+            },
+            nullptr, // name: since version 2
+        };
+        wl_seat_add_listener(seat, &listener, this);
+    }
+    void takeKeyboard(wl_seat *seat, bool has)
+    {
+        static constexpr wl_keyboard_listener listener = {
+            [](void *, wl_keyboard *, uint32_t, int32_t keymap, uint32_t) { close(keymap); },
+            [](void *self, wl_keyboard *, uint32_t, wl_surface *, wl_array *) { static_cast<KeyboardByKWin *>(self)->m_here = true; }, // enter
+            [](void *self, wl_keyboard *, uint32_t, wl_surface *) { static_cast<KeyboardByKWin *>(self)->m_here = false; }, // leave
+            [](void *, wl_keyboard *, uint32_t, uint32_t, uint32_t, uint32_t) { }, // key
+            [](void *, wl_keyboard *, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t) { }, // modifiers
+            nullptr, // repeat_info: since version 4
+        };
+        if (has && !m_keyboard) {
+            m_keyboard = wl_seat_get_keyboard(seat);
+            wl_keyboard_add_listener(m_keyboard, &listener, this);
+        } else if (!has && m_keyboard) {
+            wl_keyboard_destroy(std::exchange(m_keyboard, nullptr));
+            m_here = false;
+        }
+    }
+
+    wl_display *m_display = nullptr;
+    wl_event_queue *m_queue = nullptr;
+    wl_keyboard *m_keyboard = nullptr;
+    bool m_here = false;
+};
 
 // A stand-in for KWin's on-screen keyboard (org.kde.kwin.VirtualKeyboard at
 // /VirtualKeyboard), as KWin 6.6 has it: `enabled` turns it on and off,
@@ -635,9 +710,8 @@ class FakeVirtualKeyboard : public QObject
     Q_PROPERTY(bool visible READ visible)
 
 public:
-    FakeVirtualKeyboard(QString logPath, QWidget *field)
+    explicit FakeVirtualKeyboard(QString logPath)
         : m_log(std::move(logPath))
-        , m_field(field)
     {
     }
     bool available() const
@@ -682,8 +756,7 @@ public:
 public Q_SLOTS:
     void forceActivate()
     {
-        catchUpWithKWin();
-        log(QGuiApplication::focusWindow() == m_field->windowHandle() ? "forceActivate focused" : "forceActivate unfocused");
+        log(m_keyboard.here() ? "forceActivate focused" : "forceActivate unfocused");
         if (shows()) {
             show(true);
         }
@@ -719,7 +792,7 @@ protected:
         }
     }
     QString m_log;
-    QWidget *m_field;
+    KeyboardByKWin m_keyboard;
     bool m_available = true;
 
 protected:
@@ -740,8 +813,8 @@ class FakeVirtualKeyboardWithMode : public FakeVirtualKeyboard
     Q_PROPERTY(int mode READ mode WRITE setMode)
 
 public:
-    FakeVirtualKeyboardWithMode(QString logPath, QWidget *field)
-        : FakeVirtualKeyboard(logPath, field)
+    explicit FakeVirtualKeyboardWithMode(QString logPath)
+        : FakeVirtualKeyboard(logPath)
         , m_logPath(std::move(logPath))
     {
         m_enabled = true;
@@ -1467,7 +1540,7 @@ Rectangle {
         field.setWindowTitle(QStringLiteral("TT Keyboard app"));
         // "keyboard 6.7": KWin 6.7's shape, with `mode`.
         const bool withMode = argc > 3 && qstrcmp(argv[3], "6.7") == 0;
-        std::unique_ptr<FakeVirtualKeyboard> keyboard(withMode ? new FakeVirtualKeyboardWithMode(logPath, &field) : new FakeVirtualKeyboard(logPath, &field));
+        std::unique_ptr<FakeVirtualKeyboard> keyboard(withMode ? new FakeVirtualKeyboardWithMode(logPath) : new FakeVirtualKeyboard(logPath));
         QDBusConnection bus = QDBusConnection::sessionBus();
         if (!bus.registerObject(QStringLiteral("/VirtualKeyboard"), keyboard.get(), QDBusConnection::ExportAllContents)
             || !bus.registerService(QStringLiteral("org.ticktock.test.KWin"))) {

@@ -16,7 +16,7 @@ Two end-to-end checks failed once each in tick-tock-shell's CI, in code that had
 - **Measured** (Ubuntu 26.04, KWin 6.6, one processor core shared with three busy loops): the surface was gone 408 to 1003 ms after the choice (median 494). In all 98 choices through the bridge the app had the keyboard when "clicked" came: the 500 ms were never needed.
 - **Tests:**
   - `e2e.paste` and `e2e.keyboard` run a part at half animation speed. That fails on the code before this change with no load at all.
-  - `keyboard`'s stand-in for `/VirtualKeyboard` reads what KWin has sent (a round trip) before it says whether its window has the keyboard. The host's call comes over D-Bus and the keyboard over the Wayland socket, so the stand-in could read the call first, which the real KWin, asked and moving the keyboard itself, cannot. While the pie has the keyboard there is nothing to read, and it still says `unfocused`.
+  - `keyboard`'s stand-in for `/VirtualKeyboard` reads what KWin has sent (a round trip) before it says whether its window has the keyboard. The host's call comes over D-Bus and the keyboard over the Wayland socket, so the stand-in could read the call first, which the real KWin, asked and moving the keyboard itself, cannot. While the pie has the keyboard there is nothing to read, and it still says `unfocused`. (One round trip was not enough for what Qt reports: `docs/status/2026-12-31-keyboard-67-check.md`.)
   - `paste` waits for the field's last text, not for any earlier line with the same text.
   - `host.keyboardhandover` replaces `host.keyboardleft`; `host.keyboardback` has a new case, an app stalled for longer than the timeout.
 - **Runs** (nested KWin in the dev images; the loaded ones on Ubuntu 26.04, KWin 6.6):
