@@ -94,6 +94,41 @@ int main()
         CHECK(s.id != "widget-actions" || (s.actionType == appactions::WidgetActions && s.actionArgs.at("app") == "org.kde.kate.desktop"));
     }
     CHECK(engineAccepts(appIconPieDocument(launcher)));
+    // A Table with no RemoveLauncher: nothing to remove, as before.
+    CHECK(!l.items[3].enabled && l.items[3].items.empty());
+
+    // The Table can take it off, and there is no Discover: Remove holds the
+    // one pull slice, and stays a category (a click opens it, nothing runs).
+    launcher.canRemoveFromTable = true;
+    const Slice one = appIconPie(launcher);
+    CHECK((ids(one.items[3]) == std::vector<std::string>{"remove-from-table"}));
+    CHECK(one.items[3].enabled && one.items[3].actionType.empty() && one.items[3].control.empty());
+    CHECK(one.items[3].items[0].control == "pull" && one.items[3].items[0].icon == "tt-delete");
+    CHECK(one.items[3].items[0].actionType == appactions::RemoveFromTable && one.items[3].items[0].actionArgs.at("app") == "org.kde.kate.desktop");
+    CHECK(moreHoldsEverything(one, {"widget-actions"}));
+    CHECK(engineAccepts(appIconPieDocument(launcher)));
+
+    // With Uninstall… too: Remove from Table in line with Remove (180 of the
+    // two slots 0 and 180), Uninstall… opposite it, both pulled.
+    launcher.canUninstall = true;
+    const Slice both = appIconPie(launcher);
+    CHECK((ids(both.items[3]) == std::vector<std::string>{"uninstall", "remove-from-table"}));
+    CHECK(both.items[3].items[0].control == "pull" && both.items[3].items[1].control == "pull");
+    CHECK(both.items[3].items[0].icon != both.items[3].items[1].icon);
+    CHECK(engineAccepts(appIconPieDocument(launcher)));
+
+    // Widgets locked: dimmed in its slot; Uninstall… is not. Alone, it dims
+    // its category.
+    launcher.removeFromTableNow = false;
+    const Slice locked = appIconPie(launcher);
+    CHECK((ids(locked.items[3]) == std::vector<std::string>{"uninstall", "remove-from-table"}));
+    CHECK(locked.items[3].enabled && locked.items[3].items[0].enabled && !locked.items[3].items[1].enabled);
+    launcher.canUninstall = false;
+    CHECK(!appIconPie(launcher).items[3].enabled);
+
+    // An app that is not on the Table (search, favorites) has no such slice.
+    all.canRemoveFromTable = true;
+    CHECK((ids(appIconPie(all).items[3]) == std::vector<std::string>{"uninstall"}));
 
     // An app with no name still names the hub (the engine wants it).
     AppTarget unnamed;

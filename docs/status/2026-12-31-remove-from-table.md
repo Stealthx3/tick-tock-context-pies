@@ -1,0 +1,13 @@
+# Remove from Table in a launcher's pie (2026-12-31, branch `feat/remove-from-table`)
+
+The maintainer: "There doesn't seem to be a way to remove app icons placed on the table, only a way to uninstall the application itself. Please address this." A Table launcher's right-click opens the app-icon pie, whose Remove held only Uninstall…. Taking the icon off was two levels further in, under More ▸ Widget actions.
+
+- **Where:** Remove's default is now **Remove from Table** (PLACEHOLDER label, `tt-delete`, the glyph of the widget pie's Remove). It takes the icon away and leaves the app installed; Pin ▸ Add to Table puts it back, as does Undo in Plasma's "Widget Removed" notification. More lists it too, as it lists every entry.
+- **A pull** (rules 2.14, 2.29; the maintainer, 2026-12-31: "Remove from table should still be a destruct slice", `docs/decisions.md` 30). Opening Remove, a click on the slice, or a stroke let go on it runs nothing.
+- **Never Uninstall… by accident:** the two slices face each other, half a turn apart (Remove from Table down, in line with Remove; Uninstall… up). Each has half the ring, so a pull has to start more than 90° off the straight line to be Uninstall…'s. e2e `app` pulls at 0, 10, 30, 60 and 80° to either side, and strokes down from the category itself: Uninstall… never ran. Pulled up on purpose, it does.
+- **With no Discover** there is no Uninstall…, and Remove holds the one pull slice. It still opens as a pie of its own (a click opens it and nothing runs), as this pie's other one-entry categories do.
+- **When:** only for a launcher on the Table (`ShowLauncherActions`), and only where the Table has `RemoveLauncher` (tick-tock-table, branch `feat/remove-launcher`), checked by introspection together with `AddLauncher`. With an older Table, and for an app in search or Favorites, nothing changes. The Table's `CanRemoveLauncher` says no with widgets locked, and the slice is then dimmed. If the Table refuses all the same, the icon stays and the host logs it.
+- **In More** the two can be neighbors. More is a pie up to eight entries, which an app with no actions of its own has with Discover and no menu editor: Remove from Table and Uninstall… are then 45° apart, A to Z. Each still has to be pulled, and the one pressed is the one that runs. With more entries More is a reel, where each opens a pie of its own first.
+- **Tests:** `core.appiconpie`; e2e `app` with a stand-in Table (new and old) and a stand-in Discover. The host has a new test property, `LevelCenter`: `PieCenter` is the first level's.
+
+Interface needs: none. Either pull request can merge first.
