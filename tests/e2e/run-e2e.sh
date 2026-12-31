@@ -65,8 +65,9 @@
 #   keyboard  the text pie's Show keyboard: in More where KWin has an
 #          on-screen keyboard (a stand-in for KWin's /VirtualKeyboard), not
 #          without one; it asks for the keyboard once the app's window has the
-#          keyboard back, turns it on first where it was off, and off again
-#          when Hide keyboard hides it.
+#          keyboard back, turns it on first where it was off (KWin 6.6's
+#          shape) or sets mode 2 (6.7's), and puts that back when Hide
+#          keyboard hides it.
 #   titlebar  the title bar's context trigger (KWin plugin ticktock-titlebar):
 #          a right-click on a window's title bar, and Alt+F3, open the window
 #          pie naming the window, in place of KWin's window menu.

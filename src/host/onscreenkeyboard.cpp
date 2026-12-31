@@ -98,6 +98,7 @@ void OnScreenKeyboard::read()
         const bool visible = p.value(u"visible"_s).toBool();
         m_enabled = p.value(u"enabled"_s, true).toBool();
         m_hasMode = p.contains(u"mode"_s);
+        m_mode = p.value(u"mode"_s, 1).toInt();
         if (m_turnedOn) {
             if (visible) {
                 m_shownSinceOn = true;
@@ -114,7 +115,7 @@ void OnScreenKeyboard::read()
     });
 }
 
-void OnScreenKeyboard::set(const QString &name, bool value)
+void OnScreenKeyboard::set(const QString &name, const QVariant &value)
 {
     QDBusMessage call = QDBusMessage::createMethodCall(m_service, keyboardPath, properties, u"Set"_s);
     call << keyboardInterface << name << QVariant::fromValue(QDBusVariant(value));
@@ -126,20 +127,34 @@ void OnScreenKeyboard::turnBackOff()
     m_turnedOn = false;
     m_shownSinceOn = false;
     m_neverShown->stop();
-    set(u"enabled"_s, false);
+    set(m_restoreName, m_restoreValue);
 }
 
 void OnScreenKeyboard::show()
 {
-    // KWin 6.6 runs the keyboard only while it is on; the same connection
-    // keeps the order, so KWin has it on before forceActivate() (and shows
-    // it once its program is up, InputMethod::setPanel()).
-    if (!m_hasMode && !m_enabled) {
-        set(u"enabled"_s, true);
-        m_enabled = true;
+    // The same connection keeps the order: KWin has the change before
+    // forceActivate().
+    const auto turnOn = [this](const QString &name, const QVariant &on, const QVariant &before) {
+        set(name, on);
+        if (!m_turnedOn) { // already turned on by an earlier show: keep what to put back
+            m_restoreName = name;
+            m_restoreValue = before;
+        }
         m_turnedOn = true;
         m_shownSinceOn = false;
         m_neverShown->start();
+    };
+    if (!m_hasMode && !m_enabled) {
+        // KWin 6.6 runs the keyboard only while it is on (and shows it once
+        // its program is up, InputMethod::setPanel()).
+        turnOn(u"enabled"_s, true, false);
+        m_enabled = true;
+    } else if (m_hasMode && m_mode != 2) {
+        // KWin 6.7 lets forceActivate() show it only where it would show by
+        // itself (shouldShowOnActive(): mode 2, any input); 6.8 shows it
+        // anyway, where this changes nothing.
+        turnOn(u"mode"_s, 2, m_mode);
+        m_mode = 2;
     }
     m_bus.asyncCall(QDBusMessage::createMethodCall(m_service, keyboardPath, keyboardInterface, u"forceActivate"_s));
 }

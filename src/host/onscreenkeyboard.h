@@ -18,16 +18,28 @@
 // back to the app (afterKeyboardLeft()), as the Qt bridge runs Paste only
 // then (src/qtbridge/keyboardback.h).
 //
-// KWin 6.6 runs the keyboard only while `enabled` is on, and tick-tock-input's
-// watcher turns it off while a hardware keyboard is connected; there the
-// item turns it on, and off again once the keyboard is hidden. KWin 6.7 and
-// later (with `mode`) always run it: forceActivate() is enough.
+// What forceActivate() does differs by KWin version:
+// - 6.6 runs the keyboard only while `enabled` is on, and tick-tock-input's
+//   watcher turns it off while a hardware keyboard is connected: the item
+//   turns it on first, and off again once the keyboard is hidden. `available`
+//   does not follow `enabled`, so the item stays offered. The panel then
+//   comes up only where KWin would show it by itself (shouldShowOnActive():
+//   the last input was touch or pen, or KWin was started with
+//   KWIN_IM_SHOW_ALWAYS=1, as the Tick-Tock session starts it).
+// - 6.7 has `mode` instead and the same limit (mode 2, any input, passes
+//   it): the item sets mode 2 while the keyboard is up and puts the mode
+//   back once it is hidden.
+// - 6.8 shows the panel on forceActivate() whatever the mode (KWin commit
+//   ebb2ab8d02, for the lock and login screens).
+// A setting the item changed is put back after 10 s if the keyboard never
+// came up.
 
 #pragma once
 
 #include <QDBusConnection>
 #include <QObject>
 #include <QString>
+#include <QVariant>
 
 #include <functional>
 
@@ -66,8 +78,9 @@ public:
         return m_visible;
     }
 
-    /// Shows it for the focused field: turns it on first where KWin runs it
-    /// only while on (6.6), then forceActivate().
+    /// Shows it for the focused field: first turns `enabled` on (6.6) or sets
+    /// `mode` to 2 (6.7 and later) where needed, put back once it is hidden;
+    /// then forceActivate().
     void show();
     /// Hides it (`active` off).
     void hide();
@@ -79,7 +92,7 @@ private Q_SLOTS:
     void read();
 
 private:
-    void set(const QString &name, bool value);
+    void set(const QString &name, const QVariant &value);
     void turnBackOff();
 
     QDBusConnection m_bus;
@@ -88,7 +101,10 @@ private:
     bool m_visible = false;
     bool m_enabled = true;
     bool m_hasMode = false; ///< KWin 6.7 or later: `mode`, and `enabled` only read.
-    bool m_turnedOn = false; ///< show() turned `enabled` on: off again once hidden.
+    int m_mode = 1; ///< KWin 6.7's VirtualKeyboardVisibility: 0 never, 1 touch and pen, 2 any input.
+    bool m_turnedOn = false; ///< show() changed `enabled` or `mode`: put back once hidden.
+    QString m_restoreName;
+    QVariant m_restoreValue;
     bool m_shownSinceOn = false;
     QTimer *m_neverShown = nullptr;
     int m_generation = 0;
