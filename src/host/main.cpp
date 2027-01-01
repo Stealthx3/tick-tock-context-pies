@@ -285,6 +285,7 @@ class ContextPieHost : public QObject, protected QDBusContext
     Q_PROPERTY(QString LastAction READ lastAction)
     Q_PROPERTY(QString MenuDocument READ menuDocument)
     Q_PROPERTY(QString PieCenter READ pieCenter)
+    Q_PROPERTY(QString LevelCenter READ levelCenter) ///< The newest level's center; PieCenter is the first's (tests).
     Q_PROPERTY(bool PieHollow READ pieHollow) ///< The first level is a hollow ring (rule 2.32; tests).
     Q_PROPERTY(QString ZoomKey READ zoomKey) ///< The open pie's remembered-zoom key (tests).
     Q_PROPERTY(bool SearchActive READ searchActive) ///< The search overlay is in the pie's place (rule 2.44; tests).
@@ -1141,7 +1142,8 @@ public Q_SLOTS:
 
     /// The same for a launcher on the Table (agreed with tick-tock-table):
     /// More also holds "Widget actions", which asks the Table for the
-    /// launcher's widget pie with `app` unchanged.
+    /// launcher's widget pie, and Remove leads with "Remove from Table", which
+    /// asks it to take the launcher off; both with `app` unchanged.
     Q_SCRIPTABLE bool ShowLauncherActions(const QString &app, int x, int y)
     {
         return openAppActions(app, x, y, app);
@@ -1174,7 +1176,12 @@ private:
         // Pin: Add to Table while the Table offers it (tick-tock-table's
         // AddLauncher on plasmashell). PLACEHOLDER: Add to Favorites waits
         // on home-search's favorites calls (docs/status.md, Interface needs).
-        t.canAddToTable = tableTakesLaunchers();
+        const QString table = tableInterface();
+        t.canAddToTable = table.contains(u"name=\"AddLauncher\""_s);
+        // Remove: Remove from Table for a Table launcher, while the Table
+        // offers it (RemoveLauncher), dimmed with widgets locked.
+        t.canRemoveFromTable = !launcher.isEmpty() && table.contains(u"name=\"RemoveLauncher\""_s);
+        t.removeFromTableNow = !t.canRemoveFromTable || tableCanRemove(launcher);
         const bool discover = KService::serviceByDesktopName(u"org.kde.discover"_s) != nullptr;
         t.canVersionSource = discover;
         t.canUninstall = discover;
@@ -1416,15 +1423,25 @@ private:
         QDBusConnection::sessionBus().asyncCall(m);
     }
 
-    /// The Table takes launchers: plasmashell's /org/ticktock/Table has
-    /// AddLauncher (tick-tock-table#46).
-    static bool tableTakesLaunchers()
+    /// What the Table offers: the introspection of plasmashell's
+    /// /org/ticktock/Table, for AddLauncher (tick-tock-table#46) and
+    /// RemoveLauncher. Empty without a Table.
+    static QString tableInterface()
     {
         QDBusMessage m = QDBusMessage::createMethodCall(u"org.kde.plasmashell"_s, u"/org/ticktock/Table"_s, u"org.freedesktop.DBus.Introspectable"_s,
                                                         u"Introspect"_s);
         const QDBusMessage reply = QDBusConnection::sessionBus().call(m, QDBus::Block, 300);
-        return reply.type() == QDBusMessage::ReplyMessage && !reply.arguments().isEmpty()
-            && reply.arguments().first().toString().contains(u"name=\"AddLauncher\""_s);
+        return reply.type() == QDBusMessage::ReplyMessage ? reply.arguments().value(0).toString() : QString();
+    }
+    /// The Table would take the right-clicked launcher of `app` off: false
+    /// with widgets locked. No answer counts as yes; RemoveLauncher decides.
+    static bool tableCanRemove(const QString &app)
+    {
+        QDBusMessage m = QDBusMessage::createMethodCall(u"org.kde.plasmashell"_s, u"/org/ticktock/Table"_s, u"org.ticktock.Table"_s,
+                                                        u"CanRemoveLauncher"_s);
+        m << app;
+        const QDBusMessage reply = QDBusConnection::sessionBus().call(m, QDBus::Block, 300);
+        return reply.type() != QDBusMessage::ReplyMessage || reply.arguments().value(0).toBool();
     }
     /// The app-icon pie's actions (appiconpie.h); args.app is the app.
     void runAppAction(const QString &type, const QVariantMap &args)
@@ -1436,6 +1453,23 @@ private:
             m << args.value(u"app"_s).toString();
             // After this pie has closed, so the widget pie is the newest.
             QTimer::singleShot(0, this, [m] { QDBusConnection::sessionBus().asyncCall(m); });
+            return;
+        }
+        // Taking the launcher off is the Table's too. Plasma's notification,
+        // with Undo, says that it went; refused, the icon is still there.
+        if (type == QLatin1String(appactions::RemoveFromTable)) {
+            QDBusMessage m = QDBusMessage::createMethodCall(u"org.kde.plasmashell"_s, u"/org/ticktock/Table"_s, u"org.ticktock.Table"_s,
+                                                            u"RemoveLauncher"_s);
+            const QString app = args.value(u"app"_s).toString();
+            m << app;
+            auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(m), this);
+            connect(watcher, &QDBusPendingCallWatcher::finished, this, [app](QDBusPendingCallWatcher *w) {
+                const QDBusPendingReply<bool> reply = *w;
+                w->deleteLater();
+                if (reply.isError() || !reply.value()) {
+                    qWarning().noquote() << "app pie: the Table did not remove the launcher of" << app << reply.error().message();
+                }
+            });
             return;
         }
         const KService::Ptr service = KService::serviceByDesktopName(args.value(u"app"_s).toString());
@@ -2408,11 +2442,16 @@ private:
     {
         QObject *pie = pieController();
         const QVariantList levels = pie ? pie->property("levels").toList() : QVariantList();
-        if (levels.isEmpty()) {
-            return {};
-        }
-        const QVariantMap l = levels.first().toMap();
-        return u"%1,%2"_s.arg(qRound(l.value(u"x"_s).toDouble()) + m_origin.x()).arg(qRound(l.value(u"y"_s).toDouble()) + m_origin.y());
+        return levels.isEmpty() ? QString() : centerOf(levels.first().toMap());
+    }
+    QString levelCenter() const
+    {
+        const QVariantMap l = newestLevel();
+        return l.isEmpty() ? QString() : centerOf(l);
+    }
+    QString centerOf(const QVariantMap &level) const
+    {
+        return u"%1,%2"_s.arg(qRound(level.value(u"x"_s).toDouble()) + m_origin.x()).arg(qRound(level.value(u"y"_s).toDouble()) + m_origin.y());
     }
     QString lastAction() const
     {

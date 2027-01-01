@@ -9,6 +9,9 @@
 //
 // Each category's default sits in line with it: Open, Add to Favorites (a
 // flip slice), Info, Uninstall… (pulled past the rim), Edit application….
+// For a launcher on the Table, Remove's default is Remove from Table (the
+// maintainer, 2026-12-31), pulled past the rim like Uninstall…, which then
+// sits opposite it.
 // Inside: New window and the app's own actions (its desktop entry's jump
 // list) in Open; Add to Table in Pin; Version and source in Info; Copy
 // launcher in Edit. What the shell cannot do for this app is left out
@@ -40,6 +43,7 @@ inline constexpr const char *Favorite = "app.favorite"; ///< A flip slice.
 inline constexpr const char *AddToTable = "app.add-to-table";
 inline constexpr const char *Info = "app.info";
 inline constexpr const char *VersionSource = "app.version-source";
+inline constexpr const char *RemoveFromTable = "app.remove-from-table"; ///< A Table launcher's icon, not the app; pulled past the rim. args.app as the caller wrote it.
 inline constexpr const char *Uninstall = "app.uninstall"; ///< Pulled past the rim.
 inline constexpr const char *Edit = "app.edit";
 inline constexpr const char *CopyLauncher = "app.copy-launcher";
@@ -72,6 +76,10 @@ struct AppTarget {
     /// For a launcher on the Table: the app string the Table gave, or empty.
     /// More then holds "Widget actions", which opens the launcher's widget pie.
     std::string launcher;
+    /// The Table can take that launcher off (its RemoveLauncher). Remove then
+    /// leads with "Remove from Table". Means nothing without `launcher`.
+    bool canRemoveFromTable = false;
+    bool removeFromTableNow = true; ///< false: dimmed (widgets are locked).
 };
 
 /// The app-icon pie as six categories. The root is the hub.

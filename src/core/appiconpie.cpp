@@ -76,7 +76,17 @@ Slice appIconPie(const AppTarget &t)
     if (t.canVersionSource) {
         items[2].push_back(leaf("version-source", "Version and source", "plasmadiscover", appactions::VersionSource, t));
     }
-    // Remove: Uninstall…, pulled past the rim (rules 2.14, 2.29).
+    // Remove: a Table launcher's Remove from Table, which leaves the app
+    // installed, then Uninstall…. Both are pulled past the rim (rules 2.14,
+    // 2.29; the maintainer, 2026-12-31). Two slices face each other, so a pull
+    // straight on through Remove is Remove from Table's, never Uninstall's.
+    if (!t.launcher.empty() && t.canRemoveFromTable) {
+        Slice r = leaf("remove-from-table", "Remove from Table", "tt-delete", appactions::RemoveFromTable, t); // PLACEHOLDER label
+        r.actionArgs["app"] = t.launcher;
+        r.control = "pull";
+        r.enabled = t.removeFromTableNow;
+        items[3].push_back(std::move(r));
+    }
     if (t.canUninstall) {
         Slice u = leaf("uninstall", "Uninstall\xe2\x80\xa6", "tt-uninstall", appactions::Uninstall, t);
         u.control = "pull";

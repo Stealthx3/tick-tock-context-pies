@@ -259,6 +259,7 @@ The tests run only when the container has the render node (Lab finding below). P
 
 - **The choice** (the maintainer's, relayed by tick-tock-table on 2026-12-03): a launcher's right-click opens the app-icon pie, with its widget pie reachable from More. This settles rule 2.39 against atlas p. 70 for launchers; the artbook should say so (for the integration session).
 - **`ShowLauncherActions(s app, i x, i y)`:** the app-icon pie plus More ▸ Widget actions (PLACEHOLDER label), which calls the Table's `ShowWidgetPie(app)`.
+- **Remove ▸ Remove from Table** (2026-12-31): takes the icon off the Table, pulled past the rim, with Uninstall… opposite it (`docs/status/2026-12-31-remove-from-table.md`).
 - **Tests:** `core.appiconpie`; e2e `app` with a stand-in Table.
 
 ## Editable window pie (maintainer, 2026-12-04): branch `m5-pie-layouts`
@@ -462,7 +463,7 @@ An image on a web page has no Remove: that slot is dimmed, and Organize's defaul
 | 0° | Open | Open | New window, the app's own actions (jump list) |
 | 60° | Pin | Add to Favorites (flip slice) | Add to Table |
 | 120° | Info | Info | Permissions, Version and source |
-| 180° | Remove | Uninstall (pulled past the rim) | Reset settings (pulled) |
+| 180° | Remove | Uninstall (pulled past the rim); on a Table launcher, Remove from Table (pulled) | Reset settings (pulled); on a Table launcher, Uninstall (pulled) |
 | 240° | Edit | Edit application… | Copy launcher |
 | 300° | More | — | — |
 

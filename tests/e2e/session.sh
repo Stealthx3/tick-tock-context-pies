@@ -2221,6 +2221,7 @@ app)
     # AddLauncher; here a stand-in on org.kde.plasmashell).
     : >"$h/table.log"
     "$TT_TRAYAPP" "$h/table.log" table >>"$h/app.log" 2>&1 &
+    tablePid=$!
     waitfor "$h/table.log" ready
     ask ShowAppActions string:tt-app "int32:$X" "int32:$Y" >/dev/null
     click Pin
@@ -2244,6 +2245,120 @@ app)
     fi
     waitfor "$h/table.log" "widgetpie tt-app.desktop"
     check widget-pie-asked "widgetpie tt-app.desktop" "$(grep widgetpie "$h/table.log")"
+    # Remove ▸ Remove from Table, for a launcher on the Table (the maintainer,
+    # 2026-12-31): pulled past the rim, as Uninstall… is. Discover is a
+    # stand-in here, installed or not as each step wants; it logs "uninstall"
+    # when the pie opens an app's page.
+    printf '#!/bin/sh\necho "uninstall $*" >>"%s/uninstall.log"\n' "$h" >"$h/tt-discover.sh"
+    chmod +x "$h/tt-discover.sh"; : >"$h/uninstall.log"
+    printf '[Default Applications]\nx-scheme-handler/appstream=org.kde.discover.desktop\n' >"$XDG_CONFIG_HOME/mimeapps.list"
+    discover() { # yes|no
+        if [ "$1" = yes ]; then
+            printf '[Desktop Entry]\nType=Application\nName=TT Discover\nExec=%s %%u\nMimeType=x-scheme-handler/appstream;\nStartupNotify=false\n' "$h/tt-discover.sh"
+        else
+            printf '[Desktop Entry]\nType=Application\nName=TT Discover\nHidden=true\n'
+        fi >"$XDG_DATA_HOME/applications/org.kde.discover.desktop"
+        kbuildsycoca6 --noincremental >>"$h/app.log" 2>&1
+        sleep 0.5
+    }
+    # The launcher's pie, with Remove opened by a click: at y 200 unless told,
+    # high enough on the screen for a pull straight down from Remove's own pie.
+    remove_pie() {
+        ask Dismiss >/dev/null; sleep 0.5
+        ask ShowLauncherActions string:tt-app.desktop "int32:$X" "int32:${1:-200}" >/dev/null
+        click Remove
+    }
+    # pull_at DEGREES: presses the open pie's ring there (clockwise from 12)
+    # and pulls straight out past the notch.
+    pull_at() {
+        ready
+        c=$(prop LevelCenter); p=$(ask SlicePoint "string:Remove from Table")
+        at=$(awk -v c="$c" -v p="$p" -v a="$1" 'BEGIN { split(c, m, ","); split(p, s, ","); r = sqrt((s[1] - m[1]) ^ 2 + (s[2] - m[2]) ^ 2); a *= atan2(0, -1) / 180
+            printf "%d,%d", m[1] + r * sin(a), m[2] - r * cos(a) }')
+        "$TT_FAKE" move "$(px "$at")" "$(py "$at")" sleep 200 down left sleep 150 $(outward "$(px "$c")" "$(py "$c")" "$(px "$at")" "$(py "$at")") \
+            sleep 400 up left sleep 800
+    }
+    ran() { echo "removed=$(grep -c '^remove ' "$h/table.log") uninstalled=$(grep -c '^uninstall ' "$h/uninstall.log")"; }
+
+    # Without Discover, Remove holds that one pull slice. Opening it runs
+    # nothing, nor does a click on the slice; the pull does.
+    discover no
+    remove_pie
+    check remove-alone "remove-from-table" "$(prop SliceIds)"
+    check remove-opening-runs-nothing "removed=0 uninstalled=0" "$(ran)"
+    ask Snapshot "string:$h/app-remove-alone.png" >/dev/null
+    click "Remove from Table"
+    check remove-click-runs-nothing "removed=0 uninstalled=0" "$(ran)"
+    check remove-click-leaves-the-pie "boolean true" "$(prop PieOpen)"
+    pull_at 180
+    waitfor "$h/table.log" "remove tt-app.desktop"
+    check remove-pulled "remove tt-app.desktop" "$(grep '^remove ' "$h/table.log")"
+    check remove-pulled-pie-closed "boolean false" "$(prop PieOpen)"
+
+    # With Discover, Uninstall… is opposite: half a turn away. Pulled straight
+    # on, and up to 80 degrees off that, it is Remove from Table every time.
+    discover yes
+    : >"$h/table.log"
+    remove_pie
+    check remove-in-line "uninstall@0|remove-from-table@180" "$(prop SliceAngles)"
+    ask Snapshot "string:$h/app-remove.png" >/dev/null
+    click "id:uninstall"
+    check uninstall-click-runs-nothing "removed=0 uninstalled=0" "$(ran)"
+    n=0
+    for deg in 180 170 190 150 210 120 240 100 260; do
+        remove_pie
+        pull_at "$deg"
+        n=$((n + 1))
+        check "remove-pulled-at-$deg" "removed=$n uninstalled=0" "$(ran)"
+    done
+    # One long stroke down through the category itself, pressed on Remove and
+    # let go far past the rim, at three slants: it opens Remove at most.
+    for deg in 180 155 205; do
+        ask Dismiss >/dev/null; sleep 0.5
+        ask ShowLauncherActions string:tt-app.desktop "int32:$X" int32:200 >/dev/null
+        ready
+        "$TT_FAKE" $(awk -v x="$X" -v a="$deg" 'BEGIN { a *= atan2(0, -1) / 180
+            for (d = 0; d <= 400; d += 20) printf "move %d %d sleep 20 %s", x + d * sin(a), 200 - d * cos(a), d == 100 ? "down left sleep 100 " : "" }') sleep 300 up left sleep 800
+        check "remove-stroke-at-$deg" "removed=$n uninstalled=0" "$(ran)"
+        # A second stroke, on from the hub of what opened there.
+        c=$(prop LevelCenter)
+        "$TT_FAKE" move "$(px "$c")" "$(py "$c")" sleep 200 down left sleep 100 $(awk -v c="$c" -v a="$deg" 'BEGIN { split(c, m, ","); a *= atan2(0, -1) / 180
+            for (d = 10; d <= 330; d += 20) printf "move %d %d sleep 20 ", m[1] + d * sin(a), m[2] - d * cos(a) }') sleep 300 up left sleep 800
+        check "uninstall-not-on-the-second-stroke-at-$deg" 0 "$(grep -c '^uninstall ' "$h/uninstall.log")"
+        info "after a second stroke at $deg: $(ran)"
+        n=$(grep -c '^remove ' "$h/table.log")
+    done
+    # Uninstall… itself still runs when it is pulled, the other way: up, so
+    # lower on the screen.
+    remove_pie 500
+    pull_at 0
+    i=0; while [ "$i" -lt 50 ] && ! grep -q '^uninstall ' "$h/uninstall.log"; do sleep 0.1; i=$((i + 1)); done
+    check uninstall-pulled-up "removed=$n uninstalled=1" "$(ran)"
+
+    # Widgets locked: dimmed, and a pull runs nothing.
+    : >"$h/table.log"; : >"$h/uninstall.log"; : >"$h/table.log.locked"
+    remove_pie
+    checkmatch remove-locked-dimmed '*"id":"remove-from-table","label":"Remove from Table","icon":"tt-delete","enabled":false*' "$(prop MenuDocument)"
+    pull_at 180
+    check remove-locked-runs-nothing "removed=0 uninstalled=0" "$(ran)"
+    rm -f "$h/table.log.locked"
+    # Not for an app that is not on the Table (search, favorites) ...
+    ask Dismiss >/dev/null; sleep 0.5
+    ask ShowAppActions string:tt-app "int32:$X" "int32:$Y" >/dev/null
+    click Remove
+    check not-on-the-table "uninstall" "$(prop SliceIds)"
+    # ... nor with a Table from before RemoveLauncher.
+    ask Dismiss >/dev/null; sleep 0.5
+    kill "$tablePid"; wait "$tablePid" 2>/dev/null
+    : >"$h/table.log"
+    "$TT_TRAYAPP" "$h/table.log" table-old >>"$h/app.log" 2>&1 &
+    waitfor "$h/table.log" ready
+    remove_pie
+    check older-table "uninstall" "$(prop SliceIds)"
+    discover no
+    ask Dismiss >/dev/null; sleep 0.5
+    ask ShowLauncherActions string:tt-app.desktop "int32:$X" "int32:$Y" >/dev/null
+    checkmatch older-table-no-discover '*"id":"remove","label":"Remove","icon":"tt-delete","enabled":false*' "$(prop MenuDocument)"
     # Esc at the top of an app pie: back to the home pie's search it may have
     # come from (org.ticktock.Home ReturnToSearch, home-search#80; live walk
     # LW-56). Not for another kind of pie, nor for a choice.

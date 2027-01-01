@@ -46,7 +46,10 @@
 //
 // contextpies-test-trayapp <log file> table: a stand-in for tick-tock-table's
 // org.ticktock.Table on org.kde.plasmashell (/org/ticktock/Table):
-// AddLauncher(s app) logs "launcher <app>". Logs "ready".
+// AddLauncher(s app) logs "launcher <app>", RemoveLauncher(s app) "remove
+// <app>". Widgets are locked (CanRemoveLauncher false, RemoveLauncher refused)
+// while the file <log file>.locked is there. "table-old": without these two,
+// as before 2026-12-31. Logs "ready".
 //
 // contextpies-test-trayapp <log file> dialog <folder>: a file dialog on the
 // folder (QFileDialog; under Plasma's theme KDE's KFileWidget), whose first
@@ -988,7 +991,7 @@ private:
 };
 
 // A stand-in for tick-tock-table's org.ticktock.Table on plasmashell:
-// AddLauncher(s app) logs "launcher <app>".
+// AddLauncher(s app) logs "launcher <app>". As before 2026-12-31.
 class FakeTable : public QObject
 {
     Q_OBJECT
@@ -1018,8 +1021,32 @@ public Q_SLOTS:
         return true;
     }
 
-private:
+protected:
     QString m_log;
+};
+
+// The Table since 2026-12-31, which can take a launcher off again.
+class FakeRemovingTable : public FakeTable
+{
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.ticktock.Table")
+
+public:
+    using FakeTable::FakeTable;
+
+public Q_SLOTS:
+    bool CanRemoveLauncher(const QString &)
+    {
+        return !QFile::exists(m_log + QStringLiteral(".locked"));
+    }
+    bool RemoveLauncher(const QString &app)
+    {
+        QFile f(m_log);
+        if (f.open(QIODevice::Append)) {
+            f.write("remove " + app.toUtf8() + '\n');
+        }
+        return CanRemoveLauncher(app);
+    }
 };
 
 // A stand-in for tick-tock-home's org.ticktock.Home: the home pie's SummonAt.
@@ -1341,10 +1368,12 @@ Rectangle {
         return app.exec();
     }
 #endif
-    if (qstrcmp(argv[2], "table") == 0) {
-        FakeTable table(logPath);
+    if (qstrcmp(argv[2], "table") == 0 || qstrcmp(argv[2], "table-old") == 0) {
+        FakeRemovingTable now(logPath);
+        FakeTable old(logPath);
+        FakeTable *table = qstrcmp(argv[2], "table") == 0 ? &now : &old;
         QDBusConnection bus = QDBusConnection::sessionBus();
-        if (!bus.registerObject(QStringLiteral("/org/ticktock/Table"), &table, QDBusConnection::ExportAllSlots)
+        if (!bus.registerObject(QStringLiteral("/org/ticktock/Table"), table, QDBusConnection::ExportAllSlots)
             || !bus.registerService(QStringLiteral("org.kde.plasmashell"))) {
             return 1;
         }
