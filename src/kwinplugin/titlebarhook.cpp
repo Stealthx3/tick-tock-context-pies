@@ -17,12 +17,20 @@
 //       touchpad, pen, touch or keyboard; `state` is what the window pie
 //       model needs (WindowState), plus "form": "list" when Shift was held
 //       on a mouse's right-click (rule 2.41, the themed classic list).
-//   TitleBarPress(window, input, x, y, id, state), TitleBarMove(id, x, y),
-//       TitleBarRelease(id)
+//   TitleBarPress(window, input, x, y, id, state) -> (ms, tolerance)
 //       A touch pressed on a server-side title bar. KWin opens no menu for
-//       it; the host applies the input matrix's press and hold (rule 2.18),
-//       so the matrix decides, not this plugin. The pen's context trigger is
-//       its barrel button, which reaches KWin's window menu as a right button.
+//       it; the host answers with the input matrix's press and hold (rule
+//       2.18), so the matrix decides, not this plugin. The pen's context
+//       trigger is its barrel button, which reaches KWin's window menu as a
+//       right button.
+//   TitleBarHold(window, input, x, y, id, state), then TitleBarMove(id, x, y)
+//       and TitleBarRelease(id, x, y) or TitleBarCancel(id, undo)
+//       The touch was held: the pie opens, and the finger, still down, goes
+//       on through it in one stroke (rule 2.17). The pie's surface cannot see
+//       that finger, since a touch belongs to where it went down, and after
+//       the same time KWin would move the window with it: so the plugin takes
+//       the touch from KWin and passes it on. Whether it is a hold is judged
+//       here, by the events' own times, which the bus does not carry.
 //
 // With nobody on org.ticktock.WindowPie, KWin's own menu opens as always, so
 // a stopped shell never leaves a window without one.
@@ -30,29 +38,38 @@
 
 #include <core/inputdevice.h>
 #include <core/output.h>
+#include <effect/effecthandler.h>
 #include <input.h>
 #include <input_event.h>
 #include <input_event_spy.h>
 #include <plugin.h>
+#include <touch_input.h>
 #include <virtualdesktops.h>
 #include <window.h>
 #include <workspace.h>
 
+#include "touchhold.h"
 #include "useractionsmenu.h"
 
-#include <QCoreApplication>
+#include <QApplication>
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
 #include <QDBusMessage>
+#include <QDBusPendingCallWatcher>
+#include <QDBusPendingReply>
+#include <QElapsedTimer>
 #include <QEvent>
 #include <QMenu>
 #include <QPointer>
+#include <QStyleHints>
 #include <QTimer>
 
-#include <map>
+#include <algorithm>
+#include <memory>
 
 using namespace KWin;
 using namespace Qt::StringLiterals;
+using ticktock::titlebar::TouchHold;
 
 namespace
 {
@@ -143,6 +160,172 @@ QVariantMap stateOf(Window *w)
     return s;
 }
 
+/// A finger on a server-side title bar (TouchHold): a hold opens the window
+/// pie, and the finger goes on through it. It stands just before KWin's own
+/// move and resize, so the lock screen, KWin's effects (the overview) and its
+/// three-finger gestures keep the touches they take.
+class TitleBarTouch : public QObject, public InputEventFilter
+{
+public:
+    TitleBarTouch()
+        : InputEventFilter(InputFilterOrder::InteractiveMoveResize)
+    {
+        m_timer.setSingleShot(true);
+        m_timer.setTimerType(Qt::PreciseTimer);
+        QObject::connect(&m_timer, &QTimer::timeout, this, [this] {
+            // Once more round the event loop: when KWin was busy, a lift or a
+            // move from before the time was up may still be waiting to be read.
+            QTimer::singleShot(0, this, [this, press = m_press] {
+                if (press == m_press && settled() && m_touch.expired()) {
+                    hold();
+                }
+            });
+        });
+        input()->installInputEventFilter(this);
+    }
+
+    bool touchDown(TouchDownEvent *event) override
+    {
+        if (input()->touch()->touchPointCount() > 1) {
+            return follow(m_touch.another(), {});
+        }
+        follow(m_touch.cancel(), {}); // an earlier one's end went elsewhere
+        m_timer.stop();
+        ++m_press;
+        Window *window = titleBarAt(event->pos);
+        if (!window || !hostPresent()) {
+            return false;
+        }
+        // A second press in the very same place, soon enough to be the second
+        // of a double click: the one case settled() could not tell.
+        m_second = window == m_window && window->interactiveMoveResizeAnchor() == event->pos && m_sincePress.isValid()
+            && m_sincePress.elapsed() <= QGuiApplication::styleHints()->mouseDoubleClickInterval();
+        m_window = window;
+        m_settled = false;
+        m_sincePress.start();
+        m_touch.press(event->id, {event->pos.x(), event->pos.y()}, event->time, QApplication::startDragDistance());
+        ask();
+        return false; // KWin raises the window and may drag it, as always
+    }
+    bool touchMotion(TouchMotionEvent *event) override
+    {
+        settled();
+        return follow(m_touch.motion(event->id, {event->pos.x(), event->pos.y()}, event->time), event->pos);
+    }
+    bool touchUp(TouchUpEvent *event) override
+    {
+        settled();
+        const bool take = follow(m_touch.release(event->id, event->time), m_last);
+        if (input()->touch()->touchPointCount() == 0) {
+            m_touch.drop();
+        }
+        return take;
+    }
+    bool touchCancel() override
+    {
+        const bool taken = m_touch.taken();
+        follow(m_touch.cancel(), {});
+        if (taken) {
+            // KWin's title bar waits for this finger's lift, which never
+            // comes, and would ignore every touch until then.
+            input()->touch()->setDecorationPressId(-1);
+        }
+        return false;
+    }
+
+private:
+    /// Asks the host how long this input's hold is (the input matrix).
+    void ask()
+    {
+        const TouchHold::Point at = m_touch.pressedAt();
+        QDBusMessage m = QDBusMessage::createMethodCall(service, objectPath, interface, u"TitleBarPress"_s);
+        m << m_window->internalId().toString() << u"touch"_s << at.x << at.y << uint(m_touch.id()) << stateOf(m_window);
+        auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(m), this);
+        QObject::connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, press = m_press](QDBusPendingCallWatcher *call) {
+            const QDBusPendingReply<int, double> reply = *call;
+            call->deleteLater();
+            if (press != m_press || !settled()) {
+                return;
+            }
+            const int ms = reply.isValid() ? reply.argumentAt<0>() : -1;
+            m_touch.answer(ms, reply.isValid() ? reply.argumentAt<1>() : 0);
+            if (ms >= 0) {
+                m_timer.start(std::max<qint64>(0, ms - m_sincePress.elapsed()));
+            }
+        });
+    }
+    /// Once KWin has handled the press: whether it is one that can hold. A
+    /// press that KWin does not take as the start of a drag is something else
+    /// already: a title bar button's, the second of a double click, or a
+    /// command set for the title bar. It stays that.
+    bool settled()
+    {
+        if (!m_settled && !m_touch.taken()) {
+            m_settled = true;
+            const TouchHold::Point at = m_touch.pressedAt();
+            if (!m_window || m_second || m_window->interactiveMoveResizeAnchor() != QPointF(at.x, at.y)) {
+                m_touch.drop();
+            }
+        }
+        return !m_window.isNull();
+    }
+    /// Does what TouchHold says; whether KWin must not see the event.
+    bool follow(const TouchHold::Result &result, const QPointF &pos)
+    {
+        if (result.hold && !hold()) {
+            return false;
+        }
+        const uint id = uint(m_touch.id());
+        switch (result.step) {
+        case TouchHold::Step::None:
+            break;
+        case TouchHold::Step::Move:
+            m_last = pos;
+            call(u"TitleBarMove"_s, {id, pos.x(), pos.y()});
+            break;
+        case TouchHold::Step::Release:
+            call(u"TitleBarRelease"_s, {id, m_last.x(), m_last.y()});
+            break;
+        case TouchHold::Step::Cancel:
+        case TouchHold::Step::Undo:
+            call(u"TitleBarCancel"_s, {id, result.step == TouchHold::Step::Undo});
+            break;
+        }
+        return result.take;
+    }
+    /// The press is a hold: the touch is the pie's from here on.
+    bool hold()
+    {
+        m_timer.stop();
+        // The window closed meanwhile, or an effect over the whole screen
+        // (the overview) opened and has the touches.
+        if (!m_window || (effects && effects->activeFullScreenEffect())) {
+            m_touch.drop();
+            return false;
+        }
+        // KWin begins to move a window whose title bar is held, after about
+        // the same time: back to where it was, and no more of it.
+        if (m_window->isInteractiveMove() || m_window->isInteractiveResize()) {
+            m_window->cancelInteractiveMoveResize();
+        }
+        m_window->processDecorationButtonRelease(Qt::LeftButton);
+        const TouchHold::Point at = m_touch.pressedAt();
+        m_last = QPointF(at.x, at.y);
+        qInfo("ticktock-titlebar: title bar held (touch), handed to the window pie");
+        call(u"TitleBarHold"_s, {m_window->internalId().toString(), u"touch"_s, at.x, at.y, uint(m_touch.id()), stateOf(m_window)});
+        return true;
+    }
+
+    TouchHold m_touch;
+    QPointer<Window> m_window;
+    QTimer m_timer; ///< The hold time.
+    QElapsedTimer m_sincePress;
+    QPointF m_last; ///< Where the held finger is.
+    quint64 m_press = 0; ///< Which press it is, for answers that come late.
+    bool m_settled = true;
+    bool m_second = false; ///< It may be the second of a double click.
+};
+
 class TitleBarHook : public Plugin, public InputEventSpy
 {
 public:
@@ -157,6 +340,7 @@ public:
             return;
         }
         input()->installInputEventSpy(this);
+        m_touch = std::make_unique<TitleBarTouch>();
         qApp->installEventFilter(this);
     }
     ~TitleBarHook() override
@@ -183,18 +367,9 @@ public:
     {
         m_lastInput = u"pen"_s;
     }
-    void touchDown(TouchDownEvent *event) override
+    void touchDown(TouchDownEvent *) override
     {
         m_lastInput = u"touch"_s;
-        press(quint32(event->id), u"touch"_s, event->pos);
-    }
-    void touchMotion(TouchMotionEvent *event) override
-    {
-        move(quint32(event->id), event->pos);
-    }
-    void touchUp(TouchUpEvent *event) override
-    {
-        release(quint32(event->id));
     }
 
 protected:
@@ -257,32 +432,9 @@ private:
         });
     }
 
-    // ---- Touch on a title bar: raw presses for press and hold --------------
-    void press(quint32 id, const QString &kind, const QPointF &pos)
-    {
-        Window *w = titleBarAt(pos);
-        if (!w || !hostPresent()) {
-            return;
-        }
-        m_pressed[id] = true;
-        call(u"TitleBarPress"_s, {w->internalId().toString(), kind, pos.x(), pos.y(), id, stateOf(w)});
-    }
-    void move(quint32 id, const QPointF &pos)
-    {
-        if (m_pressed.count(id)) {
-            call(u"TitleBarMove"_s, {id, pos.x(), pos.y()});
-        }
-    }
-    void release(quint32 id)
-    {
-        if (m_pressed.erase(id)) {
-            call(u"TitleBarRelease"_s, {id});
-        }
-    }
-
     QString m_lastInput = u"mouse"_s;
     bool m_standDown = false;
-    std::map<quint32, bool> m_pressed;
+    std::unique_ptr<TitleBarTouch> m_touch;
 };
 
 } // namespace

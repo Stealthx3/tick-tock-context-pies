@@ -108,7 +108,6 @@
 #include <QSet>
 
 #include <functional>
-#include <map>
 #include <optional>
 #include <utility>
 #include <memory>
@@ -828,7 +827,7 @@ public Q_SLOTS:
             m_stroke.reset();
             const QStringList held = node->properties.value(u"x-ticktock-held"_s).toString().split(u',');
             if (held.size() == 2) {
-                m_stroke = HeldStroke{service, path, QPoint(held.at(0).toInt(), held.at(1).toInt()), {}, {}, false, false, false};
+                m_stroke = HeldStroke{service, path, QPoint(held.at(0).toInt(), held.at(1).toInt()), {}, {}, {}, false, false, false, false};
             }
             if (QDBusConnectionInterface *bus = QDBusConnection::sessionBus().interface()) {
                 pending.pid = bus->servicePid(service).value();
@@ -982,6 +981,71 @@ public Q_SLOTS:
         if (m_stroke->window) {
             passStroke();
         }
+    }
+    /// The pie about to open is summoned by a finger still on a title bar
+    /// (WindowPieService): `path` names the stroke, `at` is where it pressed.
+    void expectStroke(const QString &path, QPoint at)
+    {
+        m_stroke = HeldStroke{QString(), path, at, {}, {}, {}, false, false, false, false};
+    }
+    /// The finger of expectStroke() is at `at`, a point on the whole desktop,
+    /// as Stroke(). Also before the pie is open: it gets it once it is.
+    void touchStroke(const QString &path, QPoint at, bool moved, bool released)
+    {
+        if (!m_stroke || !m_stroke->service.isEmpty() || m_stroke->path != path) {
+            return;
+        }
+        m_stroke->at = at;
+        m_stroke->moved = m_stroke->moved || moved;
+        m_stroke->released = released;
+        if (m_stroke->window) {
+            passStroke();
+        }
+    }
+    /// It ends and chooses nothing (a second finger, a lost touch): the pie
+    /// stays open, or goes with `close`.
+    void cancelStroke(const QString &path, bool close)
+    {
+        if (!m_stroke || !m_stroke->service.isEmpty() || m_stroke->path != path) {
+            return;
+        }
+        if (!m_stroke->window && close) {
+            m_stroke->undone = true; // the pie is not open yet, and stays away
+            return;
+        }
+        QObject *pie = m_stroke->window && m_stroke->pie == m_window ? contextPie() : nullptr;
+        m_stroke.reset();
+        if (pie) {
+            QMetaObject::invokeMethod(pie, close ? "dismiss" : "strokeEnds");
+        }
+    }
+    /// openDocument() for the pie the stroke `path` summons. The stroke may
+    /// have gone on, ended or been cancelled since it was expected.
+    bool openForStroke(const QString &path, const QString &document, QPoint at, const QString &zoomKey)
+    {
+        const bool mine = m_stroke && m_stroke->service.isEmpty() && m_stroke->path == path;
+        if (mine && m_stroke->undone) {
+            m_stroke.reset();
+            return false;
+        }
+        const bool stroke = mine && !(m_stroke->released && !m_stroke->moved);
+        m_summonHeld = stroke;
+        const bool ok = openDocument(document, at.x(), at.y(), zoomKey, std::nullopt, false, stroke);
+        m_summonHeld = false;
+        if (ok) {
+            // As from a key: the mouse, left alone somewhere, aims nothing.
+            QMetaObject::invokeMethod(contextPie(), "openedByKey");
+        }
+        if (stroke && ok) {
+            m_stroke->window = QPoint(0, 0); // its points are the desktop's
+            m_stroke->pie = m_window;
+            if (m_stroke->at) {
+                passStroke();
+            }
+        } else if (mine) {
+            m_stroke.reset();
+        }
+        return ok;
     }
     Q_SCRIPTABLE void PointerIs(const QString &x, const QString &y)
     {
@@ -1584,6 +1648,7 @@ private:
         m_summonHeld = false;
         if (stroke && ok) {
             m_stroke->window = *window;
+            m_stroke->pie = m_window;
             if (m_stroke->at) {
                 passStroke(); // it went on, or was let go, while the pie opened
             }
@@ -1693,21 +1758,28 @@ private:
     bool m_list = false;
     QStringList m_targetUrls; ///< The open pie's files (ShowFileActions), for the search.
     QStringList m_nextTargetUrls; ///< ... for the pie about to open.
-    /// The right-press that opened the menu and may go on as a stroke.
+    /// The right-press that opened the menu and may go on as a stroke, or the
+    /// finger that held a title bar (no service; its points are the desktop's).
     struct HeldStroke {
         QString service, path; ///< The menu it opened.
         QPoint press; ///< Where it was made, in its window.
         std::optional<QPoint> window; ///< Its window's place, once the pie is open.
+        QPointer<QQuickWindow> pie; ///< The pie it opened: no other one gets it.
         std::optional<QPoint> at; ///< Where it is now, in that window.
         bool moved = false, released = false;
         bool passed = false; ///< The pie has had a move of it.
+        bool undone = false; ///< It was no hold: no pie (cancelStroke).
     };
     std::optional<HeldStroke> m_stroke;
     bool m_summonHeld = false; ///< For openDocument(): the pie is summoned by a press still down.
+    QObject *contextPie() const
+    {
+        return m_window ? m_window->property("contextPie").value<QObject *>() : nullptr;
+    }
     /// Gives the pie what the held press did since the last time.
     void passStroke()
     {
-        QObject *pie = m_window ? m_window->property("contextPie").value<QObject *>() : nullptr;
+        QObject *pie = m_stroke->pie == m_window ? contextPie() : nullptr;
         if (pie && m_stroke->moved) {
             const QPointF p = *m_stroke->window + *m_stroke->at - m_origin;
             // Let go at once: the pie first learns where, as from any pointer.
@@ -2443,39 +2515,51 @@ public Q_SLOTS:
         ContextTrigger(window, input, double(x), double(y), state);
     }
 
-    /// A touch pressed on a title bar: opens the pie after a press and hold
-    /// where the input's matrix row says so (rule 2.18), timed by the row.
-    Q_SCRIPTABLE void TitleBarPress(const QString &window, const QString &input, double x, double y, uint id, const QVariantMap &state)
+    /// A touch pressed on a title bar: how long a press and hold is there, in
+    /// ms, and how far it may move meanwhile (`tolerance`, px), where the
+    /// input's matrix row says so (rule 2.18); -1 where it has no hold.
+    Q_SCRIPTABLE int TitleBarPress(const QString &window, const QString &input, double x, double y, uint id, const QVariantMap &state, double &tolerance)
+    {
+        Q_UNUSED(window)
+        Q_UNUSED(x)
+        Q_UNUSED(y)
+        Q_UNUSED(id)
+        Q_UNUSED(state)
+        const Hold hold = holdTiming(input);
+        tolerance = hold.tolerance;
+        return rowHolds(input) ? hold.ms : -1;
+    }
+    /// It was held that long (the KWin plugin judges it, by the events' own
+    /// times): the pie opens where it was pressed. The finger is still down,
+    /// and what it does comes with the calls below: hold, slide and lift
+    /// choose in one stroke (rule 2.17).
+    Q_SCRIPTABLE void TitleBarHold(const QString &window, const QString &input, double x, double y, uint id, const QVariantMap &state)
     {
         if (!rowHolds(input)) {
             return;
         }
-        const Hold hold = holdTiming(input);
-        Press &p = m_presses[id];
-        p = Press{window, state, QPointF(x, y), nullptr, hold.tolerance};
-        p.timer = std::make_shared<QTimer>();
-        p.timer->setSingleShot(true);
-        p.timer->setInterval(hold.ms);
-        QObject::connect(p.timer.get(), &QTimer::timeout, this, [this, id] {
-            const auto it = m_presses.find(id);
-            if (it != m_presses.end()) {
-                const Press press = it->second;
-                m_presses.erase(it);
-                open(press.window, press.state, press.at.x(), press.at.y());
-            }
-        });
-        p.timer->start();
+        m_held = Held{id, QPointF(x, y), holdTiming(input).tolerance, u"titlebar/%1"_s.arg(++m_holds)};
+        m_host->expectStroke(m_held->stroke, QPoint(qRound(x), qRound(y)));
+        open(window, state, x, y, {}, m_held->stroke);
     }
     Q_SCRIPTABLE void TitleBarMove(uint id, double x, double y)
     {
-        const auto it = m_presses.find(id);
-        if (it != m_presses.end() && QLineF(it->second.at, QPointF(x, y)).length() > it->second.tolerance) {
-            m_presses.erase(it); // a drag moves the window instead
-        }
+        stroke(id, x, y, false);
     }
-    Q_SCRIPTABLE void TitleBarRelease(uint id)
+    /// Let go at (x, y): over a slice that chooses it; where it was pressed,
+    /// the pie stays open for taps.
+    Q_SCRIPTABLE void TitleBarRelease(uint id, double x, double y)
     {
-        m_presses.erase(id);
+        stroke(id, x, y, true);
+    }
+    /// A second finger, or a lost touch: nothing is chosen and the pie stays
+    /// open. `undo`: it was no hold after all, so the pie goes.
+    Q_SCRIPTABLE void TitleBarCancel(uint id, bool undo)
+    {
+        if (m_held && m_held->id == id) {
+            m_host->cancelStroke(m_held->stroke, undo);
+            m_held.reset();
+        }
     }
 
 private:
@@ -2498,13 +2582,26 @@ private:
         return h;
     }
 
-    struct Press {
-        QString window;
-        QVariantMap state;
-        QPointF at;
-        std::shared_ptr<QTimer> timer;
+    /// A finger that held a title bar and is still down.
+    struct Held {
+        uint id = 0;
+        QPointF at; ///< Where it was pressed.
         double tolerance = 12;
+        QString stroke; ///< Its name in the host (expectStroke).
     };
+    void stroke(uint id, double x, double y, bool released)
+    {
+        if (!m_held || m_held->id != id) {
+            return;
+        }
+        // Within the hold distance it still rests: a pie moved off a screen's
+        // edge can have a slice right under it.
+        const bool moved = QLineF(m_held->at, QPointF(x, y)).length() > m_held->tolerance;
+        m_host->touchStroke(m_held->stroke, QPoint(qRound(x), qRound(y)), moved, released);
+        if (released) {
+            m_held.reset();
+        }
+    }
 
     static QString rowName(const QString &input)
     {
@@ -2526,26 +2623,42 @@ private:
     }
     bool rowSummonsContext(const QString &input) const
     {
-        // No matrix: every input. "unknown": KWin's scripting signal does not
-        // say which input asked (src/kwinscript), so the pie opens.
-        return m_rows.isEmpty() || input == u"unknown"_s || rowHas(input, QString());
+        // Only a row that says so keeps the pie away: KWin's own menu stays
+        // closed either way, so an input the matrix has no row for (a
+        // controller today; "unknown", when KWin's scripting signal does not
+        // say which input asked, src/kwinscript; no matrix at all) opens it.
+        const bool known = std::any_of(m_rows.begin(), m_rows.end(), [name = rowName(input)](const QJsonValue &row) {
+            return row[u"input"_s].toString() == name;
+        });
+        return !known || rowHas(input, QString());
     }
     bool rowHolds(const QString &input) const
     {
         return rowHas(input, u"hold"_s);
     }
+    /// TICKTOCK_INPUT_MATRIX, else the one tick-tock-input installs, as its
+    /// own PieInputArea finds it (defaultMatrixPath() in its
+    /// src/renderer/matrixfile.cpp, which is private to its QML module).
     void loadMatrix()
     {
-        QFile f(qEnvironmentVariable("TICKTOCK_INPUT_MATRIX"));
+        QString path = qEnvironmentVariable("TICKTOCK_INPUT_MATRIX");
+        if (path.isEmpty()) {
+            path = QStandardPaths::locate(QStandardPaths::GenericDataLocation, u"tick-tock/input/desktop-release1.json"_s);
+        }
+        QFile f(path);
         if (f.open(QIODevice::ReadOnly)) {
             m_rows = QJsonDocument::fromJson(f.readAll()).object().value(u"rows"_s).toArray();
+        }
+        if (m_rows.isEmpty()) {
+            qWarning().noquote() << "tick-tock-context-pies: no input matrix" << path << "- a press and hold on a title bar opens nothing";
         }
     }
 
 public:
     /// Opens the pie for `window` at (x, y) whatever the input's matrix row
     /// (the Context slice's fallback), then calls `done` with whether it did.
-    void open(const QString &window, const QVariantMap &state, double x, double y, std::function<void(bool)> done = {})
+    /// `stroke`: the held touch that summons it (ContextPieHost::expectStroke).
+    void open(const QString &window, const QVariantMap &state, double x, double y, std::function<void(bool)> done = {}, const QString &stroke = {})
     {
         WindowState w;
         w.window = window.toStdString();
@@ -2595,12 +2708,14 @@ public:
         };
         auto asking = std::make_shared<Asking>();
         asking->w = w;
-        const auto answered = [this, asking, x, y, list, done] {
+        const auto answered = [this, asking, x, y, list, done, stroke] {
             if (--asking->waiting > 0) {
                 return;
             }
-            const bool ok = m_host->openDocument(QString::fromStdString(windowPieDocument(asking->w, windowLayout())), qRound(x), qRound(y),
-                                                 QLatin1String(zoomkeys::Window), std::nullopt, list, list);
+            const QString document = QString::fromStdString(windowPieDocument(asking->w, windowLayout()));
+            const bool ok = stroke.isEmpty()
+                ? m_host->openDocument(document, qRound(x), qRound(y), QLatin1String(zoomkeys::Window), std::nullopt, list, list)
+                : m_host->openForStroke(stroke, document, QPoint(qRound(x), qRound(y)), QLatin1String(zoomkeys::Window));
             if (done) {
                 done(ok);
             }
@@ -2660,7 +2775,8 @@ private:
 
     ContextPieHost *m_host;
     QJsonArray m_rows;
-    std::map<uint, Press> m_presses;
+    std::optional<Held> m_held;
+    quint64 m_holds = 0;
 };
 
 

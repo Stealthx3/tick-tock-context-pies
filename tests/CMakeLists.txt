@@ -40,6 +40,11 @@ if(TARGET TickTock::PieEngineCore)
     message(STATUS "tick-tock-context-pies: the core tests validate with the pie engine")
 endif()
 
+# A finger on a title bar: the KWin plugin's own logic, without KWin.
+add_executable(contextpies_touchhold_test touchhold_test.cpp)
+target_include_directories(contextpies_touchhold_test PRIVATE "${PROJECT_SOURCE_DIR}/src/kwinplugin")
+add_test(NAME tick-tock-context-pies.kwinplugin.touchhold COMMAND contextpies_touchhold_test)
+
 # The host layer's readers, without D-Bus or a compositor.
 if(TICKTOCK_BUILD_HOST)
     add_executable(contextpies_readers_test readers_test.cpp)
@@ -136,7 +141,7 @@ if(TICKTOCK_BUILD_HOST AND KWIN_WAYLAND_EXECUTABLE AND TARGET KF6::StatusNotifie
     endif()
     set(_kwin_plugins "")
     if(TARGET ticktock-titlebar)
-        list(APPEND _cases titlebar)
+        list(APPEND _cases titlebar titlebartouch)
         set(_kwin_plugins "$<TARGET_FILE_DIR:ticktock-titlebar>/../..")
     endif()
     if(TARGET ticktock-platformtheme)

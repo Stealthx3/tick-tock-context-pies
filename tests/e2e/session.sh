@@ -1334,6 +1334,237 @@ titlebar)
     "$TT_FAKE" move "$tx" "$ty" sleep 200 click right sleep 600 key 1 sleep 300
     checkmatch falls-back-to-kwin "*window menu asked for (mouse), KWin's own menu*" "$(grep ticktock-titlebar: "$h/kwin.log" | tr '\n' ' ')"
     ;;
+titlebartouch)
+    check no-matrix-in-the-environment "" "${TICKTOCK_INPUT_MATRIX:-}"
+    start_host
+    "$TT_TRAYAPP" "$h/window.log" window >>"$h/app.log" 2>&1 &
+    sleep 1.5
+    # Where the window is, into wx wy ww wh and the client's top cy. With
+    # "place", it first goes back to where it was at the start.
+    places=0
+    window_is() { # [place]
+        places=$((places + 1))
+        {
+            echo 'for (const w of workspace.windowList()) { if (w.caption === "TT Window") {'
+            [ -z "${1:-}" ] || echo 'w.setMaximize(false, false); w.tile = null; w.frameGeometry = {x: 380, y: 200, width: 600, height: 400};'
+            echo "workspace.activeWindow = w; const f = w.frameGeometry, c = w.clientGeometry;"
+            echo "print(\"tt-place $places \" + [f.x, f.y, f.width, f.height, c.y].map(Math.round).join(\" \")); } }"
+        } >"$h/place$places.js"
+        id=$(dbus-send --session --print-reply=literal --dest=org.kde.KWin /Scripting org.kde.kwin.Scripting.loadScript "string:$h/place$places.js" "string:tt-place$places" 2>/dev/null | awk '{print $2}')
+        dbus-send --session --print-reply --dest=org.kde.KWin "/Scripting/Script$id" org.kde.kwin.Script.run >/dev/null 2>&1
+        i=0
+        while [ "$i" -lt 30 ] && ! grep -q "tt-place $places " "$h/kwin.log"; do sleep 0.1; i=$((i + 1)); done
+        set -- $(grep -o "tt-place $places .*" "$h/kwin.log" | tail -n 1)
+        wx=${3:-0}; wy=${4:-0}; ww=${5:-0}; wh=${6:-0}; cy=${7:-0}
+    }
+    put_back() { window_is place; sleep 0.5; window_is; }
+    ran() { grep -c "window pie: window.$1 not run" "$h/app.log"; } # how often a choice ran (nobody runs it here)
+    allran() { grep -c "window pie: window\..* not run" "$h/app.log"; }
+    gone() { ask Dismiss >/dev/null; waitprop PieOpen "boolean false" 30; waitprop SurfaceClosing "boolean false" 30; sleep 0.3; }
+    put_back
+    tx=$((wx + ww / 2)); ty=$(((wy + cy) / 2)); home="$wx,$wy ${ww}x$wh"
+    info "window $home, title bar at $tx,$ty"
+
+    # A tap is a tap, and a press let go before the hold time too.
+    "$TT_FAKE" touch-down 0 "$tx" "$ty" touch-frame sleep 60 touch-up 0 touch-frame sleep 900
+    check tap-opens-nothing "boolean false" "$(prop PieOpen)"
+    "$TT_FAKE" touch-down 0 "$tx" "$ty" touch-frame sleep 250 touch-up 0 touch-frame sleep 800
+    check short-press-opens-nothing "boolean false" "$(prop PieOpen)"
+
+    # Held, with a resting finger's shake: the pie opens under the finger.
+    "$TT_FAKE" touch-down 0 "$tx" "$ty" touch-frame sleep 200 touch-move 0 $((tx + 7)) $((ty + 6)) touch-frame sleep 100 \
+        touch-move 0 $((tx + 2)) $((ty + 1)) touch-frame sleep 2200 touch-up 0 touch-frame sleep 600 &
+    finger=$!
+    waitprop PieOpen "boolean true" 20
+    check hold-opens-the-window-pie "boolean true" "$(prop PieOpen)"
+    check hold-pie-is-the-window-pie "maximize|keep-on-top|tile-right|move-to|close|minimize|tile-left|new-window" "$(prop SliceIds)"
+    wait "$finger"
+    check lifted-in-place-stays-open "boolean true" "$(prop PieOpen)"
+    checkmatch lifted-in-place-aims-nothing "TT Window*" "$(prop Hub)"
+    check lifted-in-place-chooses-nothing 0 "$(allran)"
+    ready
+    check pie-has-the-keyboard "boolean true" "$(prop KeyboardReady)"
+    # Where its slices are: the later holds open the same pie.
+    minimize=$(ask SlicePoint string:id:minimize); close=$(ask SlicePoint string:id:close)
+    mx=$(px "$minimize"); my=$(py "$minimize"); clx=$(px "$close"); cly=$(py "$close")
+    info "Minimize at $minimize, Close at $close"
+    # It is there for taps.
+    "$TT_FAKE" touch-down 0 "$mx" "$my" touch-frame sleep 60 touch-up 0 touch-frame sleep 300
+    waitprop PieOpen "boolean false" 30
+    check a-tap-then-chooses 1 "$(ran minimize)"
+    gone; window_is
+    check holding-moves-no-window "$home" "$wx,$wy ${ww}x$wh"
+
+    # Esc closes a pie a finger opened, lifted or still down.
+    "$TT_FAKE" touch-down 0 "$tx" "$ty" touch-frame sleep 900 touch-up 0 touch-frame sleep 300
+    check esc-pie-open "boolean true" "$(prop PieOpen)"
+    ready; "$TT_FAKE" key 1 sleep 200; waitprop PieOpen "boolean false" 20
+    check esc-closes-it "boolean false" "$(prop PieOpen)"
+    gone
+    "$TT_FAKE" touch-down 0 "$tx" "$ty" touch-frame sleep 3500 touch-up 0 touch-frame sleep 300 &
+    finger=$!
+    waitprop PieOpen "boolean true" 20; ready
+    "$TT_FAKE" key 1 sleep 200; waitprop PieOpen "boolean false" 15
+    check esc-closes-it-with-the-finger-down "boolean false" "$(prop PieOpen)"
+    wait "$finger"; sleep 0.3
+    check the-lift-opens-nothing "boolean false" "$(prop PieOpen)"
+    check esc-chose-nothing 1 "$(allran)"
+    gone; put_back
+
+    # One stroke (rule 2.17): hold, slide, lift on a slice chooses it, and
+    # moving alone does not.
+    "$TT_FAKE" touch-down 0 "$tx" "$ty" touch-frame sleep 1500 touch-move 0 $(((tx + mx) / 2)) $(((ty + my) / 2)) touch-frame sleep 60 \
+        touch-move 0 "$mx" "$my" touch-frame sleep 2000 touch-up 0 touch-frame sleep 300 &
+    finger=$!
+    sleep 2.4
+    check sliding-alone-keeps-the-pie "boolean true" "$(prop PieOpen)"
+    checkmatch sliding-aims-the-slice "Minimize*" "$(prop Hub)"
+    check sliding-alone-chooses-nothing 1 "$(ran minimize)"
+    wait "$finger"; waitprop PieOpen "boolean false" 20
+    check lifting-on-a-slice-chooses-it 2 "$(ran minimize)"
+    check lifting-on-a-slice-closes-the-pie "boolean false" "$(prop PieOpen)"
+    gone; window_is
+    check the-stroke-moves-no-window "$home" "$wx,$wy ${ww}x$wh"
+    # Out and back to the middle: nothing is chosen (rule 1.4).
+    "$TT_FAKE" touch-down 0 "$tx" "$ty" touch-frame sleep 1200 touch-move 0 "$mx" "$my" touch-frame sleep 200 \
+        touch-move 0 "$tx" "$ty" touch-frame sleep 200 touch-up 0 touch-frame sleep 400
+    check back-to-the-middle-chooses-nothing 2 "$(allran)"
+    gone
+
+    # Close still needs its pull: the stroke opens its ring, a tap there does
+    # nothing, the pull past the rim closes.
+    "$TT_FAKE" touch-down 0 "$tx" "$ty" touch-frame sleep 1200 touch-move 0 "$clx" "$cly" touch-frame sleep 200 \
+        touch-up 0 touch-frame sleep 700
+    check the-stroke-opens-close "force-close|close" "$(prop SliceIds)"
+    check the-stroke-closes-nothing 2 "$(allran)"
+    p=$(ask SlicePoint string:id:close)
+    "$TT_FAKE" touch-down 0 "$(px "$p")" "$(py "$p")" touch-frame sleep 60 touch-up 0 touch-frame sleep 500
+    check a-tap-on-close-closes-nothing 2 "$(allran)"
+    check a-tap-on-close-keeps-the-pie "boolean true" "$(prop PieOpen)"
+    c=$(prop PieCenter); p=$(ask SlicePoint string:id:close)
+    # shellcheck disable=SC2046 # several arguments
+    "$TT_FAKE" touch-down 0 "$(px "$p")" "$(py "$p")" touch-frame sleep 100 \
+        $(outward "$(px "$c")" "$(py "$c")" "$(px "$p")" "$(py "$p")" | sed 's/move \([-0-9]* [-0-9]*\)/touch-move 0 \1 touch-frame/g') \
+        sleep 300 touch-up 0 touch-frame sleep 500
+    check the-pull-closes 1 "$(ran close)"
+    gone
+
+    # A second finger ends it, and nothing is chosen: during the hold no pie
+    # comes, during the stroke the pie stays.
+    "$TT_FAKE" touch-down 0 "$tx" "$ty" touch-frame sleep 200 touch-down 1 $((tx + 60)) $((cy + 150)) touch-frame sleep 900 \
+        touch-up 1 touch-frame sleep 50 touch-up 0 touch-frame sleep 400
+    check second-finger-stops-the-hold "boolean false" "$(prop PieOpen)"
+    gone
+    "$TT_FAKE" touch-down 0 "$tx" "$ty" touch-frame sleep 1200 touch-move 0 "$mx" "$my" touch-frame sleep 200 \
+        touch-down 1 "$clx" "$cly" touch-frame sleep 200 touch-up 0 touch-frame sleep 100 touch-up 1 touch-frame sleep 500
+    check second-finger-chooses-nothing 3 "$(allran)"
+    check second-finger-leaves-the-pie "boolean true" "$(prop PieOpen)"
+    "$TT_FAKE" touch-down 0 "$mx" "$my" touch-frame sleep 60 touch-up 0 touch-frame sleep 300
+    waitprop PieOpen "boolean false" 20
+    check after-a-second-finger-taps-work 3 "$(ran minimize)"
+    gone
+    # So does a lost touch.
+    "$TT_FAKE" touch-down 0 "$tx" "$ty" touch-frame sleep 200 touch-cancel sleep 900
+    check lost-touch-stops-the-hold "boolean false" "$(prop PieOpen)"
+    # KWin itself still waits for that finger: a tap ends its press.
+    "$TT_FAKE" touch-down 0 "$tx" "$ty" touch-frame sleep 60 touch-up 0 touch-frame sleep 800
+    "$TT_FAKE" touch-down 0 "$tx" "$ty" touch-frame sleep 1200 touch-move 0 "$mx" "$my" touch-frame sleep 200 touch-cancel sleep 500
+    check lost-touch-chooses-nothing 4 "$(allran)"
+    check lost-touch-leaves-the-pie "boolean true" "$(prop PieOpen)"
+    "$TT_FAKE" touch-down 0 "$mx" "$my" touch-frame sleep 60 touch-up 0 touch-frame sleep 300
+    waitprop PieOpen "boolean false" 20
+    check after-a-lost-touch-taps-work 4 "$(ran minimize)"
+    gone; window_is
+    check still-no-window-moved "$home" "$wx,$wy ${ww}x$wh"
+
+    # Moved before the hold time, the finger is KWin's to the end: it drags
+    # the window, however long it then rests, and tiles it at an edge.
+    "$TT_FAKE" touch-down 0 "$tx" "$ty" touch-frame sleep 100 touch-move 0 $((tx + 30)) $((ty + 20)) touch-frame sleep 50 \
+        touch-move 0 $((tx + 90)) $((ty + 60)) touch-frame sleep 900 touch-up 0 touch-frame sleep 500
+    check a-drag-opens-nothing "boolean false" "$(prop PieOpen)"
+    window_is
+    check a-drag-moves-the-window "470,260 600x400" "$wx,$wy ${ww}x$wh"
+    put_back
+    "$TT_FAKE" touch-down 0 "$tx" "$ty" touch-frame sleep 100 touch-move 0 $((tx - 100)) $((ty + 50)) touch-frame sleep 50 \
+        touch-move 0 200 300 touch-frame sleep 50 touch-move 0 1 300 touch-frame sleep 400 touch-up 0 touch-frame sleep 800
+    window_is
+    check a-drag-to-the-edge-tiles "0,0 $((${TICKTOCK_TEST_WIDTH:-1366} / 2))x${TICKTOCK_TEST_HEIGHT:-768}" "$wx,$wy ${ww}x$wh"
+    check tiling-opens-nothing "boolean false" "$(prop PieOpen)"
+    put_back
+
+    # A title bar button stays one: held and let go on Maximize, the window
+    # is maximized, and no pie opens.
+    "$TT_FAKE" touch-down 0 $((wx + ww - 45)) "$ty" touch-frame sleep 1100 touch-up 0 touch-frame sleep 800
+    check a-held-button-opens-nothing "boolean false" "$(prop PieOpen)"
+    window_is
+    check a-held-button-is-a-button "${TICKTOCK_TEST_WIDTH:-1366}" "$ww"
+    put_back
+    # So does a double tap, held or not: KWin maximizes the window.
+    "$TT_FAKE" touch-down 0 "$tx" "$ty" touch-frame sleep 60 touch-up 0 touch-frame sleep 80 \
+        touch-down 0 "$tx" "$ty" touch-frame sleep 1100 touch-up 0 touch-frame sleep 800
+    check a-held-double-tap-opens-nothing "boolean false" "$(prop PieOpen)"
+    window_is
+    check a-double-tap-maximizes "${TICKTOCK_TEST_WIDTH:-1366}" "$ww"
+    # Maximized, its title bar at the screen's top edge: the pie opens there
+    # as a fan, and lifting in place still chooses nothing.
+    "$TT_FAKE" touch-down 0 400 $(((wy + cy) / 2)) touch-frame sleep 1100 touch-up 0 touch-frame sleep 500
+    check at-the-edge-opens "boolean true" "$(prop PieOpen)"
+    check at-the-edge-chooses-nothing 5 "$(allran)"
+    gone; window_is
+    check at-the-edge-stays-maximized "${TICKTOCK_TEST_WIDTH:-1366}" "$ww"
+    put_back
+
+    # With every menu as the classic list (rule 2.41), the same hold.
+    kwriteconfig6 --file ticktockrc --group ContextMenus --key Style list
+    "$TT_FAKE" touch-down 0 "$tx" "$ty" touch-frame sleep 1100 touch-up 0 touch-frame sleep 500
+    check as-a-list-opens "boolean true" "$(prop PieOpen)"
+    check as-a-list-is-the-list "boolean true" "$(prop ListForm)"
+    check as-a-list-chooses-nothing 5 "$(allran)"
+    gone
+    kwriteconfig6 --file ticktockrc --group ContextMenus --key Style --delete
+
+    # A hold that proves to be none (the plugin saw an older lift only after
+    # its timer): the pie goes again.
+    windowpie() { # method args...
+        m="$1"; shift
+        gdbus call --session --dest org.ticktock.WindowPie --object-path /WindowPie --method "org.ticktock.WindowPie.$m" "$@" 2>>"$h/app.log"
+    }
+    windowpie TitleBarHold tt touch 640.0 400.0 9 "{'title': <'TT Window'>}" >/dev/null
+    waitprop PieOpen "boolean true" 20
+    check a-hold-opens "boolean true" "$(prop PieOpen)"
+    windowpie TitleBarCancel 9 true >/dev/null
+    waitprop PieOpen "boolean false" 20
+    check a-hold-undone-closes "boolean false" "$(prop PieOpen)"
+    gone
+    windowpie TitleBarHold tt mouse 640.0 400.0 9 "{'title': <'TT Window'>}" >/dev/null; sleep 0.8
+    check a-row-without-a-hold-opens-nothing "boolean false" "$(prop PieOpen)"
+
+    # Every other way in, with the installed matrix in force: one pie each.
+    opened() { grep -c 'the pie is on' "$h/app.log"; }
+    n=$(opened); "$TT_FAKE" move "$tx" "$ty" sleep 200 click right sleep 900
+    check right-click-opens "boolean true" "$(prop PieOpen)"
+    check right-click-opens-once $((n + 1)) "$(opened)"
+    gone
+    n=$(opened); "$TT_FAKE" move "$tx" $((cy + 100)) sleep 100 click left sleep 300 keydown 56 key 61 keyup 56 sleep 900
+    check alt-f3-opens "boolean true" "$(prop PieOpen)"
+    check alt-f3-opens-once $((n + 1)) "$(opened)"
+    gone
+    for input in mouse touchpad pen touch keyboard controller unknown; do
+        n=$(opened)
+        windowpie ContextTrigger tt "$input" 640.0 400.0 "{'title': <'TT Window'>}" >/dev/null
+        waitprop PieOpen "boolean true" 20; ready
+        check "trigger-$input-opens" "boolean true" "$(prop PieOpen)"
+        sleep 0.3
+        check "trigger-$input-opens-once" $((n + 1)) "$(opened)"
+        gone
+    done
+    # Which of them hold: only the touch screen's row does.
+    for input in mouse touchpad pen touch keyboard controller; do
+        held=$(windowpie TitleBarPress tt "$input" 640.0 400.0 7 "{}")
+        [ "$input" = touch ] && want="(500, 12.0)" || want="(-1, 12.0)"
+        check "hold-of-$input" "$want" "$held"
+    done
+    ;;
 files)
     # A test app for text files and two service menus, all writing to a log.
     mkdir -p "$h/files" "$XDG_DATA_HOME/applications" "$XDG_DATA_HOME/kio/servicemenus"

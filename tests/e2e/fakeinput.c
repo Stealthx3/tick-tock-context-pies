@@ -17,6 +17,7 @@
 //   scroll V        vertical scroll by V (negative scrolls up, as Wayland's axis)
 //   touch-down ID X Y | touch-move ID X Y | touch-up ID | touch-frame
 //                   touch points on the touch screen; end each change with touch-frame
+//   touch-cancel    every touch is lost, as when the screen's driver drops it
 //   sleep MS
 
 #include "wayland-fake-input-client-protocol.h"
@@ -140,6 +141,8 @@ int main(int argc, char **argv)
             i += 1;
         } else if (strcmp(cmd, "touch-frame") == 0) {
             org_kde_kwin_fake_input_touch_frame(fake);
+        } else if (strcmp(cmd, "touch-cancel") == 0) {
+            org_kde_kwin_fake_input_touch_cancel(fake);
         } else if (strcmp(cmd, "sleep") == 0 && i + 1 < argc) {
             wl_display_roundtrip(display);
             pause_ms(atol(argv[i + 1]));

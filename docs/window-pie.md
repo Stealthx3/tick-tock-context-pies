@@ -88,14 +88,26 @@ The window pie is the title bar's context pie (maintainer decision, 2026-11-30):
 | Call (plugin → host) | When | Arguments |
 |---|---|---|
 | `ContextTrigger(s window, s input, d x, d y, a{sv} state)` | KWin's window menu was asked for: a title bar's right button, the pen's barrel button, the window operations shortcut (Alt+F3), or a client-side title bar (`xdg_toplevel.show_window_menu`). KWin's own menu is kept off screen and closed. | `window`: KWin's internal id. `input`: `mouse`, `touchpad`, `pen`, `touch` or `keyboard` (the last input event's device). `x`, `y`: the pointer, or for the keyboard the middle of the window's top edge (PLACEHOLDER). `state`: as below.  With Shift held on a mouse's right-click, `state` also carries `form` = `"list"`: the window pie opens as the themed classic list (rule 2.41). |
-| `TitleBarPress(s window, s input, d x, d y, u id, a{sv} state)`, `TitleBarMove(u id, d x, d y)`, `TitleBarRelease(u id)` | A touch pressed on a server-side title bar. KWin opens no menu for it, so the host applies the input matrix's press and hold (rule 2.18). The pen's context trigger is its barrel button, which arrives as `ContextTrigger`. | `id`: the touch point. |
+| `TitleBarPress(s window, s input, d x, d y, u id, a{sv} state) → (i ms, d tolerance)` | A touch pressed on a server-side title bar. KWin opens no menu for it, so the host answers with the input matrix's press and hold (rule 2.18): its time in ms and how far it may move, in px; `ms` is -1 for an input whose row has no hold. The pen's context trigger is its barrel button, which arrives as `ContextTrigger`. | `id`: the touch point. |
+| `TitleBarHold(s window, s input, d x, d y, u id, a{sv} state)` | It was held: the pie opens at (x, y), where it was pressed, with the finger still down. | As above. |
+| `TitleBarMove(u id, d x, d y)`, `TitleBarRelease(u id, d x, d y)` | What the finger does after the hold: one stroke through the pie (below). | |
+| `TitleBarCancel(u id, b undo)` | A second finger went down or the touch was lost: nothing is chosen and the pie stays open. `undo`: it was no hold after all, and the pie closes. | |
 
 `state` has the keys `title`, `app`, `appId`, `maximized`, `canMaximize`, `keepOnTop`, `canTile`, `canClose`, `canMinimize`, `onAllDesktops`, `fullscreen`, `canFullscreen`, `noBorder`, `canNoBorder`, `keepBelow`, `desktops` (strings `"<id>\t<name>"`, in order), `currentDesktop` and `otherScreens`. These are the `WindowState` fields.
 
 The matrix decides:
-- The host opens the pie on `ContextTrigger` only when the input's row in tick-tock-input's matrix has a `summon-context` binding.
-- After a press, it opens the pie only when the row binds `hold` to `summon-context`. Today that is the touch screen.
+- It is the file `TICKTOCK_INPUT_MATRIX` names, or else the one tick-tock-input installs, `tick-tock/input/desktop-release1.json` in the data folders, as tick-tock-input's own `PieInputArea` finds it. Without one, every `ContextTrigger` opens the pie and nothing holds.
+- The host opens the pie on `ContextTrigger` unless the input has a row with no `summon-context` binding. An input without a row (a controller, `unknown`) opens it.
+- A press holds only where the row binds `hold` to `summon-context`. Today that is the touch screen.
 - The time and movement come from the row's `hold` (matrix format 4): 500 ms and 12 px for the touch screen, marked there as a guess.
+
+**A finger on a title bar** (`src/kwinplugin/touchhold.h`; rule 2.17 and the gesture vocabulary in tick-tock-shell):
+- **Moved past the hold distance before the hold time:** the touch is KWin's to its end, and drags or tiles the window. Until then the plugin keeps the finger's shake from KWin, which would drag from 10 px.
+- **Held:** the pie opens, and the touch is the pie's to its end. KWin starts to move a held window after about the same time; the plugin ends that move, where the window was. This also lets KWin give the pie the keyboard, which it gives to nobody while it moves a window.
+- **Lifted in place** (within the hold distance): the pie stays open for taps. **Slid and lifted on a slice:** that chooses it, as a right-press's stroke does in an app's window. Close opens its ring, where it still needs its pull.
+- **A second finger or a lost touch** chooses nothing. During the hold no pie opens; after it the pie stays open, as an open pie's own touches do.
+- **A hold is judged by the events' own times,** so a busy computer turns no tap into a hold.
+- **A title bar button stays one,** however long it is held: only a press that KWin takes as the start of a drag can hold. The second press of a double tap cannot either.
 
 With no owner of `org.ticktock.WindowPie`, KWin's own window menu opens as always.
 
@@ -120,6 +132,7 @@ With no owner of `org.ticktock.WindowPie`, KWin's own window menu opens as alway
 | 2026-11-30 | First version (milestone M5). |
 | 2026-11-30 | Each slice is a category (maintainer decision): new state `fullscreen`, `canFullscreen`, `noBorder`, `canNoBorder`, `keepBelow`, `shaded`, `canShade`; new actions `window.fullscreen`, `window.no-border`, `window.keep-below`, `window.force-close`, `window.shortcut`, `window.rules` (and `window.shade`, unused); `window.tile` gains `top-right`, `bottom-right`, `top-left`, `bottom-left`. Paths of chosen items gain the category: `["close", "close"]`. |
 | 2026-12-17 | The Menu bar item in Maximize (`window.menu-bar`, `WindowState::hasMenuBar` and `menuBarShown`), only where the app can show and hide its bar. |
+| 2026-12-31 | A finger's hold on a title bar: `TitleBarPress` answers with the hold's time and distance, new calls `TitleBarHold` and `TitleBarCancel`, `TitleBarRelease` gains the point; one stroke; the installed matrix. |
 
 ## Arranging it in System Settings
 
