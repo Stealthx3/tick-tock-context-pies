@@ -80,6 +80,29 @@ Item {
     /// let go yet): set it before openMenu() or openRing(). Its moves and its
     /// release come through stroke(), since the app it went to gets them.
     property bool summonHeld: false
+    /// The input that asks for the next pie, by the input matrix's name or the
+    /// engine's ("touch"), where the host knows it; "" where it does not. Set
+    /// it before openMenu(), openRing() or openList().
+    property string summonInput: ""
+    /// The mode of that input's row in the matrix: on a PC handheld child rings
+    /// for a finger, a node chain elsewhere. Not known, from the keyboard (its
+    /// keys change the mode once they are used), or with an input module that
+    /// does not say: the node chain, as if clicked (rule 2.17).
+    function summonMode(): int {
+        const row = summonInput === "touch" ? "touch-screen" : summonInput
+        const mode = row !== "" && row !== "keyboard" && typeof input.modeFor === "function" ? input.modeFor(row) : -1
+        if (mode !== PieController.ChildRing) {
+            return PieController.NodeChain
+        }
+        // A press that began elsewhere goes on through stroke(), past the input
+        // layer: the pie is told here which input it is. And a mouse left alone
+        // under the new surface says nothing until it moves.
+        pie.input = row === "touch-screen" ? "touch" : row
+        if (row === "touch-screen") {
+            openedByKey()
+        }
+        return mode
+    }
     /// What the held press does (rule 2.17, one stroke): the pointer at (x, y),
     /// and let go there when `released`: over a slice that chooses it, pulls
     /// included; in the middle, without having left it, the pie stays open.
@@ -118,9 +141,7 @@ Item {
     /// (rules 1.4 and 1.5; the pie engine's homeRequested).
     signal homeRequested(real x, real y)
 
-    /// Opens the menu document at (x, y). PLACEHOLDER: the mouse row's node
-    /// chain, as if clicked (rule 2.17), until the input layer reports how the
-    /// pie was summoned on this path (tick-tock-table's open point 1).
+    /// Opens the menu document at (x, y), in the mode of `summonInput`.
     /// `zoomKey` names the pie whose remembered zoom it opens at and keeps
     /// (tick-tock-pie-engine docs/zoom.md): "file", "folder", "image",
     /// "context" or "window" (zoomkeys in filepie.h). Root ids are not stable
@@ -131,7 +152,7 @@ Item {
     function openMenu(json: string, x: real, y: real, zoomKey): bool {
         input.forceActiveFocus()
         const key = zoomKey === undefined || zoomKey === null ? "" : String(zoomKey)
-        return pie.summonJson(json, x, y, PieController.NodeChain, false, root.summonHeld, key)
+        return pie.summonJson(json, x, y, root.summonMode(), false, root.summonHeld, key)
     }
     /// Opens the menu document as a hollow ring (rule 2.32) around content
     /// that stays in view, the rectangle (x, y, width, height): a file's
@@ -141,7 +162,7 @@ Item {
     function openRing(json: string, x, y, width, height, zoomKey): bool {
         input.forceActiveFocus()
         const key = zoomKey === undefined || zoomKey === null ? "" : String(zoomKey)
-        return pie.summonRingJson(json, Number(x), Number(y), Number(width), Number(height), true, PieController.NodeChain, false, root.summonHeld, key)
+        return pie.summonRingJson(json, Number(x), Number(y), Number(width), Number(height), true, root.summonMode(), false, root.summonHeld, key)
     }
     /// Opens the menu document as the themed classic list (rule 2.41,
     /// tick-tock-pie-engine's List form): just right of and below (x, y),
@@ -157,7 +178,7 @@ Item {
         }
         input.forceActiveFocus()
         const key = zoomKey === undefined || zoomKey === null ? "" : String(zoomKey)
-        return pie.summonJson(json, x, y, PieController.NodeChain, false, buttonHeld, key, "list")
+        return pie.summonJson(json, x, y, root.summonMode(), false, buttonHeld, key, "list")
     }
     function dismiss() {
         pie.dismiss()

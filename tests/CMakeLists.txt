@@ -141,13 +141,13 @@ if(TICKTOCK_BUILD_HOST AND KWIN_WAYLAND_EXECUTABLE AND TARGET KF6::StatusNotifie
         target_link_libraries(contextpies-test-trayapp PRIVATE Qt6::QuickWidgets)
         target_compile_definitions(contextpies-test-trayapp PRIVATE TICKTOCK_TEST_HAVE_QUICKWIDGETS=1)
     endif()
-    set(_cases tray traylive menu files ungroup app tablestroke screens realapps)
+    set(_cases tray traylive menu files ungroup app tablestroke tablerings screens realapps)
     if(TARGET PW::LibTaskManager)
         list(APPEND _cases menubar) # the host reads app menus through LibTaskManager
     endif()
     set(_kwin_plugins "")
     if(TARGET ticktock-titlebar)
-        list(APPEND _cases titlebar titlebartouch)
+        list(APPEND _cases titlebar titlebartouch titlebarrings)
         set(_kwin_plugins "$<TARGET_FILE_DIR:ticktock-titlebar>/../..")
     endif()
     if(TARGET ticktock-platformtheme)
@@ -195,7 +195,13 @@ if(TARGET Qt6::QuickTest AND TARGET TickTockContextPiesQml
     # Offscreen, with its own config folder: the remembered zoom never
     # touches a real ticktockrc.
     set_tests_properties(tick-tock-context-pies.renderer.contextpie PROPERTIES
-        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;XDG_CONFIG_HOME=${CMAKE_CURRENT_BINARY_DIR}/qmltest-config")
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;TICKTOCK_INPUT_MATRIX=${TICKTOCK_INPUT_MATRIX};TICKTOCK_HANDHELD=0;XDG_CONFIG_HOME=${CMAKE_CURRENT_BINARY_DIR}/qmltest-config")
+    set_target_properties(contextpies_qml_test PROPERTIES AUTOMOC ON)
+    # The same pie with a PC handheld's rows of the input matrix.
+    add_test(NAME tick-tock-context-pies.renderer.contextpie-handheld
+        COMMAND contextpies_qml_test -input "${CMAKE_CURRENT_SOURCE_DIR}/qml/tst_handheld.qml" ${_imports})
+    set_tests_properties(tick-tock-context-pies.renderer.contextpie-handheld PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;TICKTOCK_INPUT_MATRIX=${TICKTOCK_INPUT_MATRIX};TICKTOCK_HANDHELD=1;TICKTOCK_INPUT_DEVICE=auto;XDG_CONFIG_HOME=${CMAKE_CURRENT_BINARY_DIR}/qmltest-config-handheld")
 
     # The host's QMetaObject calls into ContextPie (src/host/pieinvoke.h, Qt
     # Core only, so it runs in the Plasma-free build too): openMenu and

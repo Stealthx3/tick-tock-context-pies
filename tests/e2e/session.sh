@@ -1334,6 +1334,87 @@ titlebar)
     "$TT_FAKE" move "$tx" "$ty" sleep 200 click right sleep 600 key 1 sleep 300
     checkmatch falls-back-to-kwin "*window menu asked for (mouse), KWin's own menu*" "$(grep ticktock-titlebar: "$h/kwin.log" | tr '\n' ' ')"
     ;;
+tablerings)
+    # `tablestroke` with a PC handheld's rows of the input matrix (run-e2e.sh):
+    # a finger held on an app icon or a file on the Table opens a pie whose
+    # submenus are child rings (LevelForm 6, an arc), in one stroke and by taps.
+    mkdir -p "$h/files" "$XDG_DATA_HOME/applications"
+    echo hello >"$h/files/note.txt"
+    printf '[Desktop Entry]\nType=Application\nName=TT App\nIcon=applications-other\nExec=true\nActions=new-window;\nStartupNotify=false\n\n[Desktop Action new-window]\nName=New Window\nExec=true\n' \
+        >"$XDG_DATA_HOME/applications/tt-app.desktop"
+    kbuildsycoca6 --noincremental >>"$h/app.log" 2>&1
+    : >"$h/strokes.log"
+    start_host
+    "$TT_TRAYAPP" "$h/strokes.log" strokes tt-app "$h/files/note.txt" >>"$h/app.log" 2>&1 &
+    waitfor "$h/strokes.log" ready 100; sleep 0.5
+    gone() { ask Dismiss >/dev/null; waitprop PieOpen "boolean false" 50; waitprop SurfaceClosing "boolean false" 50; sleep 0.3; }
+    for what in app file; do
+        [ "$what" = app ] && ax=300 || ax=900
+        ay=400
+        # Held and lifted in place, then a tap on Open.
+        "$TT_FAKE" touch-down 0 "$ax" "$ay" touch-frame sleep 1500 touch-up 0 touch-frame sleep 400
+        waitprop PieOpen "boolean true" 50; ready
+        root=$(prop SliceIds); p=$(ask SlicePoint string:id:open); ox=$(px "$p"); oy=$(py "$p")
+        "$TT_FAKE" touch-down 0 "$ox" "$oy" touch-frame sleep 60 touch-up 0 touch-frame sleep 500
+        inside=$(prop SliceIds)
+        [ "$inside" != "$root" ] && same=no || same=yes
+        check "$what-tapped-submenu-is-a-ring" "no int32 6" "$same $(prop LevelForm)"
+        gone
+        # Hold, slide, lift: the finger never comes to the pie's own input layer.
+        "$TT_FAKE" touch-down 0 "$ax" "$ay" touch-frame sleep 1500 touch-move 0 $(((ax + ox) / 2)) $(((ay + oy) / 2)) touch-frame sleep 60 \
+            touch-move 0 "$ox" "$oy" touch-frame sleep 200 touch-up 0 touch-frame sleep 700
+        check "$what-strokes-submenu-is-a-ring" "$inside int32 6" "$(prop SliceIds) $(prop LevelForm)"
+        gone
+    done
+    ;;
+titlebarrings)
+    # The title bar's pie with a PC handheld's rows of the input matrix
+    # (run-e2e.sh sets them): a finger's submenu is a child ring (LevelForm 6,
+    # an arc), in one stroke and by taps.
+    start_host
+    "$TT_TRAYAPP" "$h/window.log" window >>"$h/app.log" 2>&1 &
+    sleep 1.5
+    echo 'for (const w of workspace.windowList()) { if (w.caption === "TT Window") { const bar = (w.clientGeometry.y - w.frameGeometry.y) / 2; w.frameGeometry = {x: 380, y: 200, width: 600, height: 400}; workspace.activeWindow = w; print("tt-bar " + Math.round(200 + bar)); } }' >"$h/place.js"
+    id=$(dbus-send --session --print-reply=literal --dest=org.kde.KWin /Scripting org.kde.kwin.Scripting.loadScript "string:$h/place.js" string:tt-place 2>/dev/null | awk '{print $2}')
+    dbus-send --session --print-reply --dest=org.kde.KWin "/Scripting/Script$id" org.kde.kwin.Script.run >/dev/null 2>&1
+    i=0
+    while [ "$i" -lt 30 ] && ! grep -q "tt-bar " "$h/kwin.log"; do sleep 0.1; i=$((i + 1)); done
+    sleep 0.5
+    tx=680; ty=$(grep -o "tt-bar [0-9]*" "$h/kwin.log" | tail -n 1 | awk '{print $2}'); ty=${ty:-214}
+    gone() { ask Dismiss >/dev/null; waitprop PieOpen "boolean false" 30; waitprop SurfaceClosing "boolean false" 30; sleep 0.3; }
+    ran() { grep -c "window pie: window.$1 not run" "$h/app.log"; }
+    for n in 1 2; do # the second time the finger has been used in a pie already
+        "$TT_FAKE" touch-down 0 "$tx" "$ty" touch-frame sleep 1200 touch-up 0 touch-frame sleep 400
+        waitprop PieOpen "boolean true" 20
+        check "hold-opens-the-pie-$n" "boolean true" "$(prop PieOpen)"
+        p=$(ask SlicePoint string:id:close); clx=$(px "$p"); cly=$(py "$p")
+        "$TT_FAKE" touch-down 0 "$clx" "$cly" touch-frame sleep 60 touch-up 0 touch-frame sleep 500
+        check "tapped-submenu-is-a-ring-$n" "force-close|close int32 6" "$(prop SliceIds) $(prop LevelForm)"
+        gone
+    done
+    # Hold, slide, lift: the finger never comes to the pie's own input layer.
+    "$TT_FAKE" touch-down 0 "$tx" "$ty" touch-frame sleep 1200 touch-move 0 "$clx" "$cly" touch-frame sleep 200 \
+        touch-up 0 touch-frame sleep 700
+    check the-strokes-submenu-is-a-ring "force-close|close int32 6" "$(prop SliceIds) $(prop LevelForm)"
+    p=$(ask SlicePoint string:id:close); c=$(prop PieCenter)
+    "$TT_FAKE" touch-down 0 "$(px "$p")" "$(py "$p")" touch-frame sleep 60 touch-up 0 touch-frame sleep 500
+    check a-tap-on-close-closes-nothing "0 boolean true" "$(ran close) $(prop PieOpen)"
+    # shellcheck disable=SC2046 # several arguments
+    "$TT_FAKE" touch-down 0 "$(px "$p")" "$(py "$p")" touch-frame sleep 100 \
+        $(outward "$tx" "$ty" "$(px "$p")" "$(py "$p")" | sed 's/move \([-0-9]* [-0-9]*\)/touch-move 0 \1 touch-frame/g') \
+        sleep 300 touch-up 0 touch-frame sleep 500
+    check the-pull-out-of-the-ring-closes 1 "$(ran close)"
+    info "the ring's middle was $c"
+    gone
+    # KWin's fake pointer reaches Qt as a touchpad, which has rings there too;
+    # a mouse's node chain is tst_handheld.qml's. Right after the finger:
+    "$TT_FAKE" move $((tx + 40)) "$ty" sleep 100 move "$tx" "$ty" sleep 200 click right sleep 500
+    waitprop PieOpen "boolean true" 20
+    p=$(ask SlicePoint string:id:close)
+    "$TT_FAKE" move $(($(px "$p") + 4)) "$(py "$p")" sleep 100 move "$(px "$p")" "$(py "$p")" sleep 200 click left sleep 500
+    check the-touchpads-submenu-is-a-ring "force-close|close int32 6" "$(prop SliceIds) $(prop LevelForm)"
+    gone
+    ;;
 titlebartouch)
     check no-matrix-in-the-environment "" "${TICKTOCK_INPUT_MATRIX:-}"
     start_host

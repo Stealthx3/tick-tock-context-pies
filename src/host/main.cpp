@@ -1081,6 +1081,12 @@ public Q_SLOTS:
             QMetaObject::invokeMethod(pie, close ? "dismiss" : "strokeEnds");
         }
     }
+    /// The input that asks for the next pie, by the matrix's name or
+    /// "touch": it opens in that row's mode.
+    void setSummonInput(const QString &input)
+    {
+        m_summonInput = input;
+    }
     /// openDocument() for the pie the stroke `path` summons. The stroke may
     /// have gone on, ended or been cancelled since it was expected.
     bool openForStroke(const QString &path, const QString &document, QPoint at, const QString &zoomKey)
@@ -1092,6 +1098,7 @@ public Q_SLOTS:
         }
         const bool stroke = mine && !(m_stroke->released && !m_stroke->moved);
         m_summonHeld = stroke;
+        m_summonInput = u"touch-screen"_s; // only a finger holds a title bar
         const bool ok = openDocument(document, at.x(), at.y(), zoomKey, std::nullopt, false, stroke);
         m_summonHeld = false;
         if (ok) {
@@ -1240,7 +1247,11 @@ private:
         const bool held = !(m_expected->released && !m_expected->moved);
         m_expectedOpens = true;
         m_summonHeld = held;
+        // Only a finger's press is still down when the pie is asked for: the
+        // mouse's pie opens as it is let go (docs/dbus-api.md).
+        m_summonInput = u"touch-screen"_s;
         const bool ok = open();
+        m_summonInput.clear(); // open() may have opened nothing
         m_summonHeld = false;
         m_expectedOpens = false;
         // A file's pie may run events as it is built (KIO's plugins): the
@@ -1914,6 +1925,7 @@ private:
         bool undone = false; ///< It was no hold: no pie (cancelStroke).
     };
     std::optional<HeldStroke> m_stroke;
+    QString m_summonInput; ///< For the next openDocument(): the input that asked for it, where known.
     /// ExpectStroke()'s, until its pie is open: apart from m_stroke, so that
     /// it takes nothing from a stroke that is going on.
     std::optional<HeldStroke> m_expected;
@@ -2299,6 +2311,8 @@ public:
             closeSurface();
         }
         releaseHeld(); // a new pie: no way back to the one before
+        // The Context slice says which input chose it (ShowContextAt).
+        const QString summonInput = m_swapInNext && m_context ? m_context->input : std::exchange(m_summonInput, QString());
         m_last.reset();
         m_document = document;
         m_zoomKey = zoomKey;
@@ -2395,6 +2409,7 @@ public:
             controller->setProperty("swapIn", true);
         }
         pie->setProperty("summonHeld", m_summonHeld);
+        pie->setProperty("summonInput", summonInput);
         const ticktock::contextpies::PieOpenResult opened = list ? ticktock::contextpies::openContextList(pie, m_document, x, y, zoomKey, held)
                                                                  : ticktock::contextpies::openContextPie(pie, m_document, x, y, zoomKey, ring);
         bool ok = opened.opened;
@@ -2659,7 +2674,7 @@ public Q_SLOTS:
         if (!rowSummonsContext(input)) {
             return;
         }
-        open(window, state, x, y);
+        open(window, state, x, y, {}, {}, input);
     }
 
     /// The same from a KWin script (src/kwinscript): callDBus sends whole
@@ -2812,7 +2827,9 @@ public:
     /// Opens the pie for `window` at (x, y) whatever the input's matrix row
     /// (the Context slice's fallback), then calls `done` with whether it did.
     /// `stroke`: the held touch that summons it (ContextPieHost::expectStroke).
-    void open(const QString &window, const QVariantMap &state, double x, double y, std::function<void(bool)> done = {}, const QString &stroke = {})
+    /// `input`: what asked for it, where known.
+    void open(const QString &window, const QVariantMap &state, double x, double y, std::function<void(bool)> done = {}, const QString &stroke = {},
+              const QString &input = {})
     {
         WindowState w;
         w.window = window.toStdString();
@@ -2862,11 +2879,12 @@ public:
         };
         auto asking = std::make_shared<Asking>();
         asking->w = w;
-        const auto answered = [this, asking, x, y, list, done, stroke] {
+        const auto answered = [this, asking, x, y, list, done, stroke, input] {
             if (--asking->waiting > 0) {
                 return;
             }
             const QString document = QString::fromStdString(windowPieDocument(asking->w, windowLayout()));
+            m_host->setSummonInput(input);
             const bool ok = stroke.isEmpty()
                 ? m_host->openDocument(document, qRound(x), qRound(y), QLatin1String(zoomkeys::Window), std::nullopt, list, list)
                 : m_host->openForStroke(stroke, document, QPoint(qRound(x), qRound(y)), QLatin1String(zoomkeys::Window));

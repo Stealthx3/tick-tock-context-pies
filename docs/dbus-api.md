@@ -20,6 +20,7 @@
 
 **A stroke from another program** (rule 2.17: hold, slide and lift choose). The program whose window has the finger sends, in this order and without waiting for answers: `ExpectStroke`, the `Show…` call, `Stroke` as the finger moves and lifts, or `CancelStroke`.
 
+- Such a press is a finger's: the pie opens in the touch screen's mode in the input matrix, so on a PC handheld its submenus are child rings.
 - All points are the whole desktop's logical coordinates, on any screen and at any scale. (From the Qt bridge, `Stroke` has its window's.)
 - Lifted with `moved`, the slice under the finger is chosen; lifted without, the pie stays open for taps. A pie that opens only after the lift still counts the stroke.
 - A second finger that lands on the pie ends the stroke here. Neither finger chooses, and the pie stays open.
@@ -34,7 +35,7 @@ How the pie behaves:
 - **`ReopenLast(i x, i y) → b`** on `org.ticktock.ContextPies`: reopens the pie the hub left, at (x, y), at its top level. False when there is none or its target is gone (a deleted local file, an app that quit). An app's own menu is not told "closed" until home is done (`org.ticktock.ActivePie` released) or another pie opens.
 - **Closing without a choice:** a pie from a DBusMenu that closes with nothing chosen sends `Event(0, "closed")`. An app waiting in `QMenu::exec()` then returns.
 - **Destructive items** (Quit, Delete, Move to Trash) run only when pulled past the rim (rule 2.14).
-- **The pie** is the renderer's `ContextPie` (`org.ticktock.contextpies`): the pie engine's pie behind tick-tock-controls' `ControlHost` and tick-tock-input's `PieInputArea`. It opens in the mouse row's node chain, as if clicked (PLACEHOLDER).
+- **The pie** is the renderer's `ContextPie` (`org.ticktock.contextpies`): the pie engine's pie behind tick-tock-controls' `ControlHost` and tick-tock-input's `PieInputArea`. It opens in the mode that the input matrix gives the input that asked, where the host knows it: a finger on a title bar, the Context slice and `ContextTrigger`. Otherwise it opens as a node chain, as if clicked, and the first input on the pie decides its submenus.
 
 **The Qt bridge's own service** (`org.ticktock.QtBridge.pid<pid>`, object `/QtBridge`, interface `org.ticktock.QtBridge`, in every Qt app with the ticktock platform theme; `src/qtbridge/contextservice.h`). The host calls it; nothing else should:
 - `ShowContextMenu(s caption, i x, i y, s input) → b`: the Context slice (`ShowContextAt`).
