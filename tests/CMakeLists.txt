@@ -66,6 +66,12 @@ if(TICKTOCK_BUILD_HOST)
     target_link_libraries(contextpies_viewselection_test PRIVATE Qt6::Gui)
     add_test(NAME tick-tock-context-pies.host.viewselection COMMAND contextpies_viewselection_test)
     set_tests_properties(tick-tock-context-pies.host.viewselection PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    # A second finger on the pie ends the stroke of the one that opened it.
+    add_executable(contextpies_secondfinger_test secondfinger_test.cpp)
+    target_include_directories(contextpies_secondfinger_test PRIVATE "${PROJECT_SOURCE_DIR}/src/host")
+    target_link_libraries(contextpies_secondfinger_test PRIVATE Qt6::Gui Qt6::Test)
+    add_test(NAME tick-tock-context-pies.host.secondfinger COMMAND contextpies_secondfinger_test)
+    set_tests_properties(tick-tock-context-pies.host.secondfinger PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     # A choice from a pie runs in the app once it has the keyboard back (the
     # Qt bridge's; Qt's private Gui API stands in for the compositor).
     if(TARGET Qt6::GuiPrivate)
@@ -135,7 +141,7 @@ if(TICKTOCK_BUILD_HOST AND KWIN_WAYLAND_EXECUTABLE AND TARGET KF6::StatusNotifie
         target_link_libraries(contextpies-test-trayapp PRIVATE Qt6::QuickWidgets)
         target_compile_definitions(contextpies-test-trayapp PRIVATE TICKTOCK_TEST_HAVE_QUICKWIDGETS=1)
     endif()
-    set(_cases tray traylive menu files ungroup app screens realapps)
+    set(_cases tray traylive menu files ungroup app tablestroke tablerings screens realapps)
     if(TARGET PW::LibTaskManager)
         list(APPEND _cases menubar) # the host reads app menus through LibTaskManager
     endif()

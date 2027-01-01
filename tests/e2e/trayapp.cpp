@@ -48,6 +48,14 @@
 // org.ticktock.Table on org.kde.plasmashell (/org/ticktock/Table):
 // AddLauncher(s app) logs "launcher <app>". Logs "ready".
 //
+// contextpies-test-trayapp <log file> strokes <app> <file>: a full-screen
+// window titled "TT Strokes", a stand-in for what tick-tock-table does with a
+// finger (its contextstroke.cpp): held for 500 ms within 12 px on the left
+// half it asks for <app>'s pie, on the right half for <file>'s, and passes the
+// finger on (ExpectStroke, Stroke, CancelStroke; docs/dbus-api.md). It says any
+// of these on its own D-Bus connection when asked: see StrokeWindow::Say.
+// Logs "ready", and "touch began", "touch ended" and "touch lost".
+//
 // contextpies-test-trayapp <log file> dialog <folder>: a file dialog on the
 // folder (QFileDialog; under Plasma's theme KDE's KFileWidget), whose first
 // file gets a right-click in-process once it shows. Logs "ready", the view
@@ -141,6 +149,7 @@
 #include <QLabel>
 #include <QTimer>
 #include <QLineEdit>
+#include <QLineF>
 #include <QListWidget>
 #include <QDropEvent>
 #include <QDragMoveEvent>
@@ -151,6 +160,7 @@
 #include <QWidget>
 #include <QDir>
 #include <QTemporaryFile>
+#include <QTouchEvent>
 #include <QUrl>
 #if TICKTOCK_TEST_HAVE_QUICKWIDGETS
 #include <QQuickWidget>
@@ -987,6 +997,133 @@ private:
     QString m_log;
 };
 
+// The Table's side of a finger's stroke through a context pie (mode strokes).
+class StrokeWindow : public QWidget
+{
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.ticktock.TestStrokes")
+
+public:
+    StrokeWindow(QString logPath, QString app, QString file)
+        : m_log(std::move(logPath))
+        , m_app(std::move(app))
+        , m_file(std::move(file))
+    {
+        setWindowTitle(QStringLiteral("TT Strokes"));
+        setAttribute(Qt::WA_AcceptTouchEvents);
+        m_hold.setSingleShot(true);
+        m_hold.setInterval(500);
+        connect(&m_hold, &QTimer::timeout, this, &StrokeWindow::held);
+    }
+    void log(const QByteArray &line) const
+    {
+        QFile f(m_log);
+        if (f.open(QIODevice::Append)) {
+            f.write(line + '\n');
+        }
+    }
+
+public Q_SLOTS:
+    /// Calls to context pies, separated by ";", sent at once and in order:
+    /// "expect NAME X Y", "launcher APP X Y", "file PATH X Y W H" (the
+    /// icon; PATH "-" for no file), "stroke NAME X Y MOVED RELEASED" and
+    /// "cancel NAME CLOSE" (0 or 1).
+    Q_SCRIPTABLE void Say(const QString &calls)
+    {
+        for (const QString &call : calls.split(QLatin1Char(';'), Qt::SkipEmptyParts)) {
+            const QStringList w = call.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+            const auto n = [&w](int i) {
+                return w.value(i).toInt();
+            };
+            const QString what = w.value(0);
+            if (what == QLatin1String("expect")) {
+                send("ExpectStroke", {w.value(1), n(2), n(3)});
+            } else if (what == QLatin1String("launcher")) {
+                send("ShowLauncherActions", {w.value(1), n(2), n(3)});
+            } else if (what == QLatin1String("file")) {
+                send("ShowFileActionsAround", {w.value(1) == QLatin1String("-") ? QStringList() : QStringList{QUrl::fromLocalFile(w.value(1)).toString()}, n(2), n(3), n(4), n(5)});
+            } else if (what == QLatin1String("stroke")) {
+                send("Stroke", {w.value(1), n(2), n(3), n(4) != 0, n(5) != 0});
+            } else if (what == QLatin1String("cancel")) {
+                send("CancelStroke", {w.value(1), n(2) != 0});
+            }
+        }
+    }
+
+protected:
+    bool event(QEvent *event) override
+    {
+        switch (event->type()) {
+        case QEvent::TouchBegin:
+        case QEvent::TouchUpdate:
+        case QEvent::TouchEnd: {
+            const auto *touch = static_cast<QTouchEvent *>(event);
+            const QPoint at = touch->points().first().position().toPoint();
+            if (event->type() == QEvent::TouchBegin) {
+                log("touch began");
+                m_press = at;
+                m_moved = false;
+                m_hold.start();
+            }
+            m_moved = m_moved || QLineF(at, m_press).length() > 12;
+            if (touch->pointCount() > 1) {
+                end(); // a second finger on this window
+            } else if (m_hold.isActive()) {
+                if (m_moved || event->type() == QEvent::TouchEnd) {
+                    m_hold.stop();
+                }
+            } else if (!m_stroke.isEmpty() && (m_moved || event->type() == QEvent::TouchEnd)) {
+                send("Stroke", {m_stroke, at.x(), at.y(), m_moved, event->type() == QEvent::TouchEnd});
+            }
+            if (event->type() == QEvent::TouchEnd) {
+                log("touch ended");
+                m_stroke.clear();
+            }
+            event->accept();
+            return true;
+        }
+        case QEvent::TouchCancel:
+            log("touch lost");
+            end();
+            return true;
+        default:
+            return QWidget::event(event);
+        }
+    }
+
+private:
+    void held()
+    {
+        m_stroke = QStringLiteral("table/%1").arg(++m_strokes);
+        send("ExpectStroke", {m_stroke, m_press.x(), m_press.y()});
+        if (m_press.x() < width() / 2) {
+            send("ShowLauncherActions", {m_app, m_press.x(), m_press.y()});
+        } else {
+            send("ShowFileActionsAround", {QStringList{QUrl::fromLocalFile(m_file).toString()}, m_press.x() - 32, m_press.y() - 32, 64, 64});
+        }
+    }
+    void end()
+    {
+        m_hold.stop();
+        if (!m_stroke.isEmpty()) {
+            send("CancelStroke", {m_stroke, false});
+            m_stroke.clear();
+        }
+    }
+    static void send(const char *method, const QVariantList &arguments)
+    {
+        QDBusMessage call = QDBusMessage::createMethodCall(QStringLiteral("org.ticktock.ContextPies"), QStringLiteral("/ContextPies"),
+                                                           QStringLiteral("org.ticktock.ContextPies"), QString::fromLatin1(method));
+        call.setArguments(arguments);
+        QDBusConnection::sessionBus().send(call);
+    }
+    QString m_log, m_app, m_file, m_stroke;
+    QTimer m_hold;
+    QPoint m_press;
+    bool m_moved = false;
+    int m_strokes = 0;
+};
+
 // A stand-in for tick-tock-table's org.ticktock.Table on plasmashell:
 // AddLauncher(s app) logs "launcher <app>".
 class FakeTable : public QObject
@@ -1352,6 +1489,19 @@ Rectangle {
         if (f.open(QIODevice::Append)) {
             f.write("ready\n");
         }
+        return app.exec();
+    }
+    if (qstrcmp(argv[2], "strokes") == 0 && argc > 4) {
+        StrokeWindow window(logPath, QString::fromLocal8Bit(argv[3]), QString::fromLocal8Bit(argv[4]));
+        QDBusConnection bus = QDBusConnection::sessionBus();
+        if (!bus.registerObject(QStringLiteral("/Strokes"), &window, QDBusConnection::ExportScriptableSlots)
+            || !bus.registerService(QStringLiteral("org.ticktock.TestStrokes"))) {
+            return 1;
+        }
+        window.showFullScreen();
+        QTimer::singleShot(800, &window, [&window] {
+            window.log("ready");
+        });
         return app.exec();
     }
     if (qstrcmp(argv[2], "dialog") == 0 && argc > 3) {
