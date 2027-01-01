@@ -80,6 +80,9 @@
 #          does; a second finger or a lost touch chooses nothing; a title bar
 #          button stays one; and every other input's trigger still opens one
 #          pie, once.
+#   titlebarrings  the same pie with a PC handheld's rows of the input matrix:
+#          a finger's submenu is a child ring, by taps and in one stroke.
+#          Skips (exit 77) with an input module without those rows.
 # The pointer is driven through KWin's fake-input protocol; the host's state
 # is read from its D-Bus object (org.ticktock.ContextPies).
 #
@@ -116,6 +119,13 @@ if [ -n "${TICKTOCK_KWIN_PLUGINS:-}" ]; then
     export QT_PLUGIN_PATH="$TICKTOCK_KWIN_PLUGINS${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}"
 fi
 
+if [ "$CASE" = titlebarrings ]; then
+    if ! grep -q '"pc-handheld"' "$TICKTOCK_INPUT_MATRIX"; then
+        echo "skip: this tick-tock-input has no rows for a handheld"
+        exit 77
+    fi
+    export TICKTOCK_HANDHELD=1 TICKTOCK_INPUT_DEVICE=auto
+fi
 # The matrix only in an installed data folder, as a real session has it.
 if [ "$CASE" = titlebartouch ]; then
     mkdir -p "$home/share/tick-tock/input"

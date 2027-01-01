@@ -24,7 +24,7 @@ How the pie behaves:
 - **`ReopenLast(i x, i y) → b`** on `org.ticktock.ContextPies`: reopens the pie the hub left, at (x, y), at its top level. False when there is none or its target is gone (a deleted local file, an app that quit). An app's own menu is not told "closed" until home is done (`org.ticktock.ActivePie` released) or another pie opens.
 - **Closing without a choice:** a pie from a DBusMenu that closes with nothing chosen sends `Event(0, "closed")`. An app waiting in `QMenu::exec()` then returns.
 - **Destructive items** (Quit, Delete, Move to Trash) run only when pulled past the rim (rule 2.14).
-- **The pie** is the renderer's `ContextPie` (`org.ticktock.contextpies`): the pie engine's pie behind tick-tock-controls' `ControlHost` and tick-tock-input's `PieInputArea`. It opens in the mouse row's node chain, as if clicked (PLACEHOLDER).
+- **The pie** is the renderer's `ContextPie` (`org.ticktock.contextpies`): the pie engine's pie behind tick-tock-controls' `ControlHost` and tick-tock-input's `PieInputArea`. It opens in the mode that the input matrix gives the input that asked, where the host knows it: a finger on a title bar, the Context slice and `ContextTrigger`. Otherwise it opens as a node chain, as if clicked, and the first input on the pie decides its submenus.
 
 **The Qt bridge's own service** (`org.ticktock.QtBridge.pid<pid>`, object `/QtBridge`, interface `org.ticktock.QtBridge`, in every Qt app with the ticktock platform theme; `src/qtbridge/contextservice.h`). The host calls it; nothing else should:
 - `ShowContextMenu(s caption, i x, i y, s input) → b`: the Context slice (`ShowContextAt`).
