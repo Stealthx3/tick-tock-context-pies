@@ -211,7 +211,7 @@ tray)
     # opening a pie logs no "Skipped method" (live walk LW-31, audit F-10).
     methods=$(gdbus introspect --session --dest org.ticktock.ContextPies --object-path /ContextPies 2>/dev/null \
         | awk '/interface org.ticktock.ContextPies /{f=1} f && /methods:/{m=1; next} m && /(signals|properties):/{exit} m && /\(/ && !/^ *@/{sub(/^ */, ""); sub(/\(.*/, ""); print}' | sort | tr '\n' ' ')
-    check only-the-interface "ContextWindowIs ContextWindowIs CrashForTest Dismiss PlaceIs PointerIs ReopenLast ShowAppActions ShowContextAt ShowFileActions ShowFileActionsAround ShowLauncherActions ShowMenu ShowMenuBar ShowTrayMenu SlicePoint Snapshot Stroke " "$methods"
+    check only-the-interface "CancelStroke ContextWindowIs ContextWindowIs CrashForTest Dismiss ExpectStroke PlaceIs PointerIs ReopenLast ShowAppActions ShowContextAt ShowFileActions ShowFileActionsAround ShowLauncherActions ShowMenu ShowMenuBar ShowTrayMenu SlicePoint Snapshot Stroke " "$methods"
     check no-skipped-methods 0 "$(grep -c 'Skipped method' "$h/app.log")"
     first=$(prop SliceAngles)
     info "first run: $first"
@@ -1565,6 +1565,229 @@ titlebartouch)
         check "hold-of-$input" "$want" "$held"
     done
     ;;
+tablestroke)
+    # A finger held on an app icon or a file on the Table (rules 2.17, 2.18).
+    # The stand-in's window covers the screen, keeps the touch and passes it
+    # on, as the Table does (trayapp's "strokes"): an app icon on its left half,
+    # a file on its right.
+    mkdir -p "$h/files" "$XDG_DATA_HOME/applications"
+    echo hello >"$h/files/note.txt"
+    printf '#!/bin/sh\necho "app $*" >>"%s/app-runs.log"\n' "$h" >"$h/tt-app.sh"; chmod +x "$h/tt-app.sh"
+    printf '[Desktop Entry]\nType=Application\nName=TT App\nIcon=applications-other\nExec=%s open\nActions=new-window;\nStartupNotify=false\n\n[Desktop Action new-window]\nName=New Window\nExec=%s new-window\n' \
+        "$h/tt-app.sh" "$h/tt-app.sh" >"$XDG_DATA_HOME/applications/tt-app.desktop"
+    kbuildsycoca6 --noincremental >>"$h/app.log" 2>&1
+    : >"$h/app-runs.log"; : >"$h/strokes.log"
+    start_host
+    start_table() {
+        : >"$h/strokes.log"
+        "$TT_TRAYAPP" "$h/strokes.log" strokes tt-app "$h/files/note.txt" >>"$h/app.log" 2>&1 &
+        tablePid=$!
+        waitfor "$h/strokes.log" ready 100; sleep 0.5
+    }
+    start_table
+    say() { # calls: the stand-in makes them, on its own connection
+        gdbus call --session --dest org.ticktock.TestStrokes --object-path /Strokes --method org.ticktock.TestStrokes.Say "$1" >/dev/null 2>>"$h/app.log"
+    }
+    gone() { ask Dismiss >/dev/null; waitprop PieOpen "boolean false" 50; waitprop SurfaceClosing "boolean false" 50; sleep 0.3; }
+    isopen() { waitprop PieOpen "boolean true" 50; ready; }
+    # The open pie is still at its first level: nothing was chosen in it.
+    untouched() { # name ids
+        check "$1-stays-open" "boolean true" "$(prop PieOpen)"
+        check "$1-chooses-nothing" "$2" "$(prop SliceIds)"
+    }
+    tap() { "$TT_FAKE" touch-down 0 "$1" "$2" touch-frame sleep 60 touch-up 0 touch-frame sleep 400; }
+    # The first pie of a new host is the slow one; it also says where the
+    # slices are. The mouse then rests on Open, and must aim nothing.
+    ax=300; ay=400
+    ask ShowLauncherActions string:tt-app "int32:$ax" "int32:$ay" >/dev/null; isopen
+    root=$(prop SliceIds); open=$(ask SlicePoint string:id:open); info=$(ask SlicePoint string:id:info)
+    ox=$(px "$open"); oy=$(py "$open"); ix=$(px "$info"); iy=$(py "$info")
+    info "app pie $root, Open at $open, Info at $info"
+    gone
+    "$TT_FAKE" move "$ox" "$oy" sleep 200
+
+    # The app icon: held and lifted in place.
+    "$TT_FAKE" touch-down 0 "$ax" "$ay" touch-frame sleep 1500 touch-move 0 $((ax + 5)) $((ay + 4)) touch-frame sleep 100 touch-up 0 touch-frame sleep 500
+    isopen
+    untouched lifted-in-place "$root"
+    checkmatch lifted-in-place-aims-nothing "TT App*" "$(prop Hub)"
+    tap "$ox" "$oy"
+    inside=$(prop SliceIds)
+    check a-tap-then-chooses "Open|New Window" "$(prop Slices)"
+    gone
+    # Held, slid, lifted: one stroke.
+    "$TT_FAKE" touch-down 0 "$ax" "$ay" touch-frame sleep 1500 touch-move 0 $(((ax + ox) / 2)) $(((ay + oy) / 2)) touch-frame sleep 60 \
+        touch-move 0 "$ox" "$oy" touch-frame sleep 2500 touch-up 0 touch-frame sleep 400 &
+    finger=$!
+    sleep 3
+    untouched sliding-alone "$root"
+    checkmatch sliding-aims-the-slice "Open*" "$(prop Hub)"
+    wait "$finger"
+    check lifting-on-a-slice-chooses-it "$inside" "$(prop SliceIds)"
+    # Now it is a pie like any other: a tap runs Open's own Open.
+    p=$(ask SlicePoint string:Open); tap "$(px "$p")" "$(py "$p")"
+    waitfor "$h/app-runs.log" "app open"
+    check the-next-tap-runs-it "app open" "$(cat "$h/app-runs.log")"
+    gone
+
+    # A second finger on the pie: neither chooses, and it stays for taps.
+    "$TT_FAKE" touch-down 0 "$ax" "$ay" touch-frame sleep 1500 touch-move 0 "$ox" "$oy" touch-frame sleep 200 \
+        touch-down 1 "$ix" "$iy" touch-frame sleep 200 touch-up 0 touch-frame sleep 200 touch-up 1 touch-frame sleep 500
+    untouched second-finger "$root"
+    tap "$ox" "$oy"
+    check after-a-second-finger-taps-work "$inside" "$(prop SliceIds)"
+    gone
+    # The second finger lifts first.
+    "$TT_FAKE" touch-down 0 "$ax" "$ay" touch-frame sleep 1500 touch-move 0 "$ox" "$oy" touch-frame sleep 200 \
+        touch-down 1 "$ix" "$iy" touch-frame sleep 200 touch-up 1 touch-frame sleep 200 touch-move 0 "$ix" "$iy" touch-frame sleep 100 touch-up 0 touch-frame sleep 500
+    untouched second-finger-first "$root"
+    gone
+    # The pie goes with the second finger still down: the next pie's first tap
+    # is that pie's own.
+    "$TT_FAKE" touch-down 0 "$ax" "$ay" touch-frame sleep 1500 touch-down 1 "$ix" "$iy" touch-frame sleep 1500 \
+        touch-up 1 touch-frame sleep 100 touch-up 0 touch-frame sleep 200 &
+    finger=$!
+    sleep 2.2; ask Dismiss >/dev/null; wait "$finger"; gone
+    "$TT_FAKE" touch-down 0 "$ax" "$ay" touch-frame sleep 1200 touch-up 0 touch-frame sleep 300; isopen
+    tap "$ox" "$oy"
+    check the-next-pie-takes-its-first-tap "$inside" "$(prop SliceIds)"
+    gone
+
+    # A lost touch.
+    "$TT_FAKE" touch-down 0 "$ax" "$ay" touch-frame sleep 1500 touch-move 0 "$ox" "$oy" touch-frame sleep 200 touch-cancel sleep 500
+    check the-touch-was-lost "touch lost" "$(tail -n 1 "$h/strokes.log")"
+    untouched lost-touch "$root"
+    tap "$ox" "$oy"
+    check after-a-lost-touch-taps-work "$inside" "$(prop SliceIds)"
+    gone
+
+    # A file: a hollow ring around its icon.
+    fx=1000; fy=400
+    ask ShowFileActionsAround "array:string:file://$h/files/note.txt" int32:$((fx - 32)) int32:$((fy - 32)) int32:64 int32:64 >/dev/null; isopen
+    froot=$(prop SliceIds); p=$(ask SlicePoint string:id:open); fox=$(px "$p"); foy=$(py "$p")
+    gone
+    "$TT_FAKE" touch-down 0 $fx $fy touch-frame sleep 1500 touch-up 0 touch-frame sleep 500; isopen
+    untouched file-lifted-in-place "$froot"
+    check file-opens-as-a-ring "boolean true" "$(prop PieHollow)"
+    tap "$fox" "$foy"
+    finside=$(prop SliceIds)
+    check file-a-tap-then-chooses different "$([ "$finside" != "$froot" ] && echo different)"
+    gone
+    "$TT_FAKE" touch-down 0 $fx $fy touch-frame sleep 1500 touch-move 0 "$fox" "$foy" touch-frame sleep 300 touch-up 0 touch-frame sleep 500
+    check file-one-stroke-chooses "$finside" "$(prop SliceIds)"
+    gone
+    "$TT_FAKE" touch-down 0 $fx $fy touch-frame sleep 1500 touch-move 0 "$fox" "$foy" touch-frame sleep 200 touch-cancel sleep 500
+    untouched file-lost-touch "$froot"
+    gone
+
+    # The host is busy, and the pie opens only after the finger has lifted: the
+    # stroke still counts, as from the title bar; lifted in place it stays open.
+    hostPid=$(dbus-send --session --print-reply=literal --dest=org.freedesktop.DBus / org.freedesktop.DBus.GetConnectionUnixProcessID \
+        string:org.ticktock.ContextPies 2>/dev/null | awk '{print $2}')
+    kill -STOP "$hostPid"
+    "$TT_FAKE" touch-down 0 "$ax" "$ay" touch-frame sleep 900 touch-move 0 "$ox" "$oy" touch-frame sleep 60 touch-up 0 touch-frame sleep 300
+    waitlast "$h/strokes.log" touch "touch ended"; kill -CONT "$hostPid"; isopen
+    waitprop SliceIds "$inside" 20
+    check late-pie-a-stroke-chooses "$inside" "$(prop SliceIds)"
+    gone
+    kill -STOP "$hostPid"
+    "$TT_FAKE" touch-down 0 "$ax" "$ay" touch-frame sleep 900 touch-up 0 touch-frame sleep 300
+    waitlast "$h/strokes.log" touch "touch ended"; kill -CONT "$hostPid"; isopen; sleep 0.5
+    untouched late-pie-lifted-in-place "$root"
+    gone
+
+    # The calls alone, as the stand-in makes them when told to. "slide" is a
+    # whole stroke onto Open.
+    slide() { echo "stroke $1 $ox $oy 1 0;stroke $1 $ox $oy 1 1"; }
+    show="launcher tt-app $ax $ay"
+    say "expect a $ax $ay;$show;$(slide a)"; isopen; waitprop SliceIds "$inside" 20
+    check said-at-once-chooses "$inside" "$(prop SliceIds)"
+    gone
+    # Nobody else's: another caller with the stroke's name moves nothing.
+    say "expect a $ax $ay;$show"; isopen
+    ask Stroke string:a "int32:$ox" "int32:$oy" boolean:true boolean:false >/dev/null
+    ask Stroke string:a "int32:$ox" "int32:$oy" boolean:true boolean:true >/dev/null
+    ask CancelStroke string:a boolean:true >/dev/null; sleep 0.3
+    untouched another-callers-stroke "$root"
+    say "$(slide a)"; waitprop SliceIds "$inside" 20
+    check its-own-stroke-goes-on "$inside" "$(prop SliceIds)"
+    gone
+    # Another caller's pie is not the expected one, and the one after it is not
+    # either.
+    say "expect a $ax $ay"; ask ShowLauncherActions string:tt-app "int32:$ax" "int32:$ay" >/dev/null; isopen
+    say "$(slide a)"; sleep 0.5
+    untouched another-callers-pie "$root"
+    gone
+    say "expect a $ax $ay"; ask ShowLauncherActions string:tt-app "int32:$ax" "int32:$ay" >/dev/null; isopen
+    say "$show;$(slide a)"; sleep 1; isopen
+    untouched the-pie-after-another "$root"
+    gone
+    # No pie asked for in time: a later one is an ordinary one.
+    say "expect a $ax $ay"; sleep 2.6; say "$show"; isopen; say "$(slide a)"; sleep 0.5
+    untouched a-stale-stroke "$root"
+    gone
+    # Cancelled before its pie was asked for, the same.
+    say "expect a $ax $ay;cancel a 0;$show;$(slide a)"; isopen; sleep 0.5
+    untouched cancelled-before "$root"
+    gone
+    say "expect a $ax $ay;cancel a 1;$show"; isopen
+    untouched undone-before "$root"
+    gone
+    # The pie does not open (no such app, no such file): nor does the next one
+    # get the stroke.
+    say "expect a $ax $ay;launcher tt-no-such-app $ax $ay;$show;$(slide a)"; isopen; sleep 0.5
+    untouched after-no-app "$root"
+    gone
+    say "expect a $ax $ay;file - $ax $ay 64 64;$show;$(slide a)"; isopen; sleep 0.5
+    untouched after-no-file "$root"
+    gone
+    # No hold after all: the pie goes.
+    say "expect a $ax $ay;$show"; isopen
+    say "cancel a 1"; waitprop PieOpen "boolean false" 30
+    check undone-closes-the-pie "boolean false" "$(prop PieOpen)"
+    gone
+    # Another pie takes this one's place: the stroke does not go over to it.
+    say "expect a $ax $ay;$show;stroke a $ox $oy 1 0"; isopen
+    ask ShowLauncherActions string:tt-app "int32:$ax" "int32:$ay" >/dev/null; isopen
+    say "$(slide a)"; sleep 0.5
+    untouched a-newer-pie "$root"
+    gone
+    # A finger on a title bar goes on, whatever the Table expects meanwhile.
+    windowpie() { # method args...
+        m="$1"; shift
+        gdbus call --session --dest org.ticktock.WindowPie --object-path /WindowPie --method "org.ticktock.WindowPie.$m" "$@" >/dev/null 2>>"$h/app.log"
+    }
+    windowpie TitleBarHold tt touch 640.0 400.0 9 "{'title': <'TT Window'>}"; isopen
+    p=$(ask SlicePoint string:id:minimize)
+    say "expect a $ax $ay"
+    windowpie TitleBarMove 9 "$(px "$p").0" "$(py "$p").0"
+    windowpie TitleBarRelease 9 "$(px "$p").0" "$(py "$p").0"
+    waitprop PieOpen "boolean false" 30
+    check the-title-bars-stroke-goes-on 1 "$(grep -c "window pie: window.minimize not run" "$h/app.log")"
+    gone; sleep 2
+
+    # Every menu as the classic list (rule 2.41): the same finger.
+    kwriteconfig6 --file ticktockrc --group ContextMenus --key Style list
+    "$TT_FAKE" touch-down 0 "$ax" "$ay" touch-frame sleep 1500 touch-up 0 touch-frame sleep 500; isopen
+    check as-a-list "boolean true" "$(prop ListForm)"
+    untouched as-a-list-lifted-in-place "$root"
+    p=$(ask SlicePoint string:id:open)
+    gone
+    "$TT_FAKE" touch-down 0 "$ax" "$ay" touch-frame sleep 1500 touch-move 0 "$(px "$p")" "$(py "$p")" touch-frame sleep 300 touch-up 0 touch-frame sleep 500
+    check as-a-list-one-stroke-chooses "$inside" "$(prop SliceIds)"
+    gone
+    kwriteconfig6 --file ticktockrc --group ContextMenus --key Style --delete
+
+    # The Table goes with the finger over a slice (plasmashell restarts): the
+    # pie stays, nothing is chosen, and its first tap is no second finger.
+    say "expect a $ax $ay;$show;stroke a $ox $oy 1 0"; isopen
+    kill "$tablePid"; wait "$tablePid" 2>/dev/null; sleep 0.5
+    untouched the-table-gone "$root"
+    tap "$ox" "$oy"
+    check the-table-gone-taps-work "$inside" "$(prop SliceIds)"
+    gone
+    check nothing-else-ran "app open" "$(cat "$h/app-runs.log")"
+    ;;
 files)
     # A test app for text files and two service menus, all writing to a log.
     mkdir -p "$h/files" "$XDG_DATA_HOME/applications" "$XDG_DATA_HOME/kio/servicemenus"
@@ -1958,6 +2181,26 @@ screens)
     check nowhere-opens true "$(ask ShowFileActions "array:string:$url" int32:640 int32:5000)"
     checkmatch nowhere-on-the-primary "640,*" "$(prop PieCenter)"
     ask Dismiss >/dev/null
+    # A finger's stroke from another program (ExpectStroke): its points are
+    # the whole desktop's, also on the scaled screen.
+    "$TT_TRAYAPP" "$h/strokes.log" strokes tt-app "$h/files/note.txt" >>"$h/app.log" 2>&1 &
+    strokesPid=$!
+    waitfor "$h/strokes.log" ready 100
+    say() { gdbus call --session --dest org.ticktock.TestStrokes --object-path /Strokes --method org.ticktock.TestStrokes.Say "$1" >/dev/null 2>>"$h/app.log"; }
+    for at in "2300 400 $second" "640 500 $first"; do
+        # shellcheck disable=SC2086 # three words
+        set -- $at
+        ask Dismiss >/dev/null; sleep 0.5
+        say "expect a $1 $2;file $h/files/note.txt $(($1 - 32)) $(($2 - 32)) 64 64"
+        waitprop PieOpen "boolean true"; ready
+        check "stroke-on-$3-bound" "$3" "$(prop SurfaceScreen)"
+        root=$(prop SliceIds); p=$(ask SlicePoint string:id:open)
+        say "stroke a $(px "$p") $(py "$p") 1 0"; sleep 0.3
+        checkmatch "stroke-on-$3-aims" "Open*" "$(prop Hub)"
+        say "stroke a $(px "$p") $(py "$p") 1 1"; sleep 0.5
+        check "stroke-on-$3-chooses" different "$([ "$(prop PieOpen)" = "boolean true" ] && [ "$(prop SliceIds)" != "$root" ] && echo different)"
+    done
+    ask Dismiss >/dev/null; kill "$strokesPid"; sleep 0.8
     # The Context slice on the second, scaled screen (RC check, 2026-12-13):
     # a window there, and ShowContextAt at a global point inside it (home
     # sends global logical points, as KWin gives window positions), opens

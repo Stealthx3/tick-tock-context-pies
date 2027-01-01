@@ -13,8 +13,18 @@
 | `ShowFileActions(as urls, i x, i y) → b` | The file pie, or the folder pie for one folder: eight categories (Open, Share, Organize, Mark, Remove, Info, Edit, More; PLACEHOLDER layout, `docs/status.md`, "Categories"). KFileItemActions' own actions are sorted into them: Open with… in Open, and each service menu in the category it fits, or More (A to Z). On images, Set as Wallpaper is Organize's default. Empty and invalid URLs are skipped; with none left it returns false and opens nothing. |
 | `ShowFileActionsAround(as urls, i x, i y, i w, i h) → b` | The same file or folder pie, for files whose icon is at (x, y, w, h) on screen (agreed with tick-tock-table for its folder card). It opens as a hollow ring around the icon when the icon is at most 200 px each way (rule 2.32; decision 35), else as the full pie at the icon's middle. |
 | `Stroke(s path, i x, i y, b moved, b released)` | The right-press that asked for the menu exported at `path`, whose root carries `x-ticktock-held` (`"x,y"`: where it was pressed, in the caller's window), goes on as one stroke (rule 2.17): it is at (x, y) in that window; `moved` once it went further than a click shakes; `released` when it is let go. The app gets the press's events until then, so the Qt bridge passes them on. Only the menu's own caller is heard. With `x-ticktock-held` the pie opens at that point, not where the pointer is by then. |
+| `ExpectStroke(s path, i x, i y)` | The pie this caller asks for next (`ShowLauncherActions`, `ShowFileActionsAround`, `ShowAppActions` or `ShowFileActions`) is summoned by a press at (x, y) that is still down: a finger held on an app icon or a file on the Table, whose window keeps the touch (rules 2.17, 2.18; agreed with tick-tock-table). `path` is the caller's name for the stroke. See "A stroke from another program" below. |
+| `CancelStroke(s path, b close)` | That stroke ends and chooses nothing (a second finger, a lost touch). The pie stays open for taps, or goes with `close` (it was no hold after all). |
 | `Dismiss()` | Closes the open pie. |
 | `CrashForTest()` | Tests only: does nothing unless `TICKTOCK_TEST_CRASH` is set in the host's environment, then a real fault (null write) 50 ms later. |
+
+**A stroke from another program** (rule 2.17: hold, slide and lift choose). The program whose window has the finger sends, in this order and without waiting for answers: `ExpectStroke`, the `Show…` call, `Stroke` as the finger moves and lifts, or `CancelStroke`.
+
+- All points are the whole desktop's logical coordinates, on any screen and at any scale. (From the Qt bridge, `Stroke` has its window's.)
+- Lifted with `moved`, the slice under the finger is chosen; lifted without, the pie stays open for taps. A pie that opens only after the lift still counts the stroke.
+- A second finger that lands on the pie ends the stroke here. Neither finger chooses, and the pie stays open.
+- An expected stroke is forgotten after 2 s without its `Show…` call, when that call opens nothing, when another pie opens first, when it is cancelled, and when its caller leaves the bus. The next pie is then an ordinary one. If the caller leaves during the stroke, the pie stays open and nothing is chosen.
+- Only the caller of `ExpectStroke` is heard. A stroke of the Qt bridge or of a title bar goes on beside an expected one.
 
 How the pie behaves:
 
