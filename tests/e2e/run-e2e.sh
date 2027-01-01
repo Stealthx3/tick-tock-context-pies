@@ -80,6 +80,13 @@
 #          does; a second finger or a lost touch chooses nothing; a title bar
 #          button stays one; and every other input's trigger still opens one
 #          pie, once.
+#   tablestroke  a finger held on an app icon or a file on the Table (a
+#          stand-in that keeps the touch and passes it on: ExpectStroke, Stroke,
+#          CancelStroke): hold, slide and lift choose in one stroke; lifted in
+#          place the pie stays for taps; a second finger or a lost touch chooses
+#          nothing; an expected stroke that is late, or whose caller is gone,
+#          reaches no later pie; a pie that opens after the lift, the classic
+#          list, and the title bar's stroke beside it.
 # The pointer is driven through KWin's fake-input protocol; the host's state
 # is read from its D-Bus object (org.ticktock.ContextPies).
 #
@@ -135,6 +142,7 @@ limit=150
 [ "$CASE" = realapps ] && limit=360
 # Most of a minute of holds: room for a busy machine.
 [ "$CASE" = titlebartouch ] && limit=300
+[ "$CASE" = tablestroke ] && limit=300
 
 TICKTOCK_TEST_HOOKS=1 TT_NOCORE="$NOCORE" TT_KWINSCRIPT="${TICKTOCK_KWIN_SCRIPT:-}" TT_QTPLUGINS="${TICKTOCK_QT_PLUGINS:-}" TT_GDB="${TICKTOCK_TEST_GDB:-0}" TT_HOME="$home" TT_KWINLOG="$home/kwin.log" TT_CASE="$CASE" TT_APP="$APP" TT_QMLPATH="$QMLPATH" TT_FAKE="$FAKE" TT_TRAYAPP="$TRAYAPP" \
 XDG_CONFIG_HOME="$home/config" XDG_DATA_HOME="$home/data" XDG_STATE_HOME="$home/state" XDG_RUNTIME_DIR="$runtime" \

@@ -26,6 +26,7 @@
 #include "menuwatch.h"
 #include "keyboardhandover.h"
 #include "onscreenkeyboard.h"
+#include "secondfinger.h"
 
 #include <classiclist.h>
 #include <slotmemory.h>
@@ -317,6 +318,23 @@ public:
             if (!m_awaitsHome && (!m_window || m_folding)) {
                 releaseHeld();
             }
+        });
+        // A caller of ExpectStroke that goes ends its stroke: nobody else will.
+        m_strokeCaller = new QDBusServiceWatcher(this);
+        m_strokeCaller->setConnection(QDBusConnection::sessionBus());
+        m_strokeCaller->setWatchMode(QDBusServiceWatcher::WatchForUnregistration);
+        connect(m_strokeCaller, &QDBusServiceWatcher::serviceUnregistered, this, [this](const QString &service) {
+            if (m_expected && m_expected->service == service) {
+                cancelExpected(false);
+            }
+            if (m_stroke && m_stroke->service == service) {
+                endStroke(false);
+            }
+        });
+        m_expectedLimit.setSingleShot(true);
+        m_expectedLimit.setInterval(expectedStrokeMs);
+        connect(&m_expectedLimit, &QTimer::timeout, this, [this] {
+            m_expected.reset();
         });
         if (m_component.isError()) {
             qWarning().noquote() << m_component.errorString();
@@ -970,8 +988,16 @@ public Q_SLOTS:
     /// x-ticktock-held) is at (x, y) in its window; `moved` once it has gone
     /// further than a click shakes; `released`: let go there. From the Qt
     /// bridge, since the app gets the press's events (rule 2.17, one stroke).
+    /// From the caller of ExpectStroke() the same, in the whole desktop's
+    /// coordinates.
     Q_SCRIPTABLE void Stroke(const QString &path, int x, int y, bool moved, bool released)
     {
+        if (m_expected && m_expected->path == path && calledFromDBus() && message().service() == m_expected->service) {
+            m_expected->at = QPoint(x, y); // the pie gets it once it is open
+            m_expected->moved = moved;
+            m_expected->released = released;
+            return;
+        }
         if (!m_stroke || m_stroke->path != path || (calledFromDBus() && message().service() != m_stroke->service)) {
             return;
         }
@@ -980,6 +1006,37 @@ public Q_SLOTS:
         m_stroke->released = released;
         if (m_stroke->window) {
             passStroke();
+        }
+    }
+    /// The pie this caller asks for next (ShowLauncherActions,
+    /// ShowFileActionsAround, ShowAppActions or ShowFileActions) is summoned by
+    /// a press at (x, y), on the whole desktop, that is still down: a finger
+    /// held on an app icon or a file on the Table, whose window keeps the touch
+    /// (rules 2.17 and 2.18). `path` names the stroke. Forgotten when that pie
+    /// does not come within expectedStrokeMs, when another one opens first, or
+    /// when the caller goes.
+    Q_SCRIPTABLE void ExpectStroke(const QString &path, int x, int y)
+    {
+        if (!calledFromDBus()) {
+            return;
+        }
+        const QString service = message().service();
+        m_strokeCaller->setWatchedServices({service});
+        m_expected = HeldStroke{service, path, QPoint(x, y), {}, {}, {}, false, false, false, false};
+        m_expectedLimit.start();
+    }
+    /// That stroke ends and chooses nothing (a second finger, a lost touch):
+    /// the pie stays open, or goes with `close` (it was no hold after all).
+    Q_SCRIPTABLE void CancelStroke(const QString &path, bool close)
+    {
+        if (!calledFromDBus()) {
+            return;
+        }
+        const QString service = message().service();
+        if (m_expected && m_expected->path == path && m_expected->service == service) {
+            cancelExpected(close);
+        } else if (m_stroke && m_stroke->window && m_stroke->path == path && m_stroke->service == service) {
+            endStroke(close);
         }
     }
     /// The pie about to open is summoned by a finger still on a title bar
@@ -1013,6 +1070,11 @@ public Q_SLOTS:
             m_stroke->undone = true; // the pie is not open yet, and stays away
             return;
         }
+        endStroke(close);
+    }
+    /// The stroke going on ends, whoever's it is, and chooses nothing.
+    void endStroke(bool close)
+    {
         QObject *pie = m_stroke->window && m_stroke->pie == m_window ? contextPie() : nullptr;
         m_stroke.reset();
         if (pie) {
@@ -1136,7 +1198,9 @@ public Q_SLOTS:
     /// application…). False when no such app is installed.
     Q_SCRIPTABLE bool ShowAppActions(const QString &app, int x, int y)
     {
-        return openAppActions(app, x, y, {});
+        return openExpected([&] {
+            return openAppActions(app, x, y, {});
+        });
     }
 
     /// The same for a launcher on the Table (agreed with tick-tock-table):
@@ -1144,10 +1208,84 @@ public Q_SLOTS:
     /// launcher's widget pie with `app` unchanged.
     Q_SCRIPTABLE bool ShowLauncherActions(const QString &app, int x, int y)
     {
-        return openAppActions(app, x, y, app);
+        return openExpected([&] {
+            return openAppActions(app, x, y, app);
+        });
     }
 
 private:
+    /// The expected stroke is over before its pie is open. While that pie is
+    /// opening, it opens as for a press let go in place, or not at all with
+    /// `close`.
+    void cancelExpected(bool close)
+    {
+        if (!m_expectedOpens) {
+            m_expected.reset();
+            return;
+        }
+        m_expected->undone = close;
+        m_expected->moved = false;
+        m_expected->released = true;
+    }
+    /// Opens the pie a D-Bus caller asks for with `open`: held when that
+    /// caller said that a press still down summons it (ExpectStroke).
+    template<typename Open>
+    bool openExpected(Open open)
+    {
+        if (!m_expected || m_expectedOpens || !calledFromDBus() || m_expected->service != message().service()) {
+            return open();
+        }
+        m_expectedLimit.stop();
+        const QString service = m_expected->service, path = m_expected->path;
+        const bool held = !(m_expected->released && !m_expected->moved);
+        m_expectedOpens = true;
+        m_summonHeld = held;
+        const bool ok = open();
+        m_summonHeld = false;
+        m_expectedOpens = false;
+        // A file's pie may run events as it is built (KIO's plugins): the
+        // stroke may have gone on, ended or given way to a newer one meanwhile.
+        if (!m_expected || m_expected->service != service || m_expected->path != path) {
+            if (ok && held) {
+                QMetaObject::invokeMethod(contextPie(), "strokeEnds");
+            }
+            return ok;
+        }
+        HeldStroke stroke = *std::exchange(m_expected, std::nullopt);
+        if (!ok) {
+            return false;
+        }
+        QObject *pie = contextPie();
+        if (stroke.undone) {
+            QMetaObject::invokeMethod(pie, "dismiss");
+            return true;
+        }
+        // As from a key: the mouse, left alone somewhere, aims nothing.
+        QMetaObject::invokeMethod(pie, "openedByKey");
+        if (!held) {
+            return true;
+        }
+        stroke.window = QPoint(0, 0); // its points are the desktop's
+        stroke.pie = m_window;
+        m_stroke = stroke;
+        new SecondFinger(m_window, [this, window = m_window] {
+            if (!m_stroke || m_stroke->pie != window) {
+                return false;
+            }
+            endStroke(false);
+            return true;
+        });
+        if (m_stroke->at || m_stroke->released) {
+            passStroke(); // it went on, or was let go, while the pie opened
+        }
+        // Gone before it was watched: no word of it comes any more.
+        QDBusConnectionInterface *bus = QDBusConnection::sessionBus().interface();
+        if (m_stroke && bus && !bus->isServiceRegistered(service)) {
+            endStroke(false);
+        }
+        return true;
+    }
+
     bool openAppActions(const QString &app, int x, int y, const QString &launcher)
     {
         QString id = app;
@@ -1179,7 +1317,7 @@ private:
         t.canVersionSource = discover;
         t.canUninstall = discover;
         t.canEdit = KService::serviceByDesktopName(u"org.kde.kmenuedit"_s) != nullptr;
-        const bool ok = openDocument(arrangedDocument(appIconPie(t), zoomkeys::App), x, y, QLatin1String(zoomkeys::App));
+        const bool ok = openDocument(arrangedDocument(appIconPie(t), zoomkeys::App), x, y, QLatin1String(zoomkeys::App), std::nullopt, false, m_summonHeld);
         m_appPie = ok;
         return ok;
     }
@@ -1188,7 +1326,9 @@ public Q_SLOTS:
 
     Q_SCRIPTABLE bool ShowFileActions(const QStringList &urls, int x, int y)
     {
-        return openFileActions(urls, x, y, std::nullopt);
+        return openExpected([&] {
+            return openFileActions(urls, x, y, std::nullopt);
+        });
     }
     /// The same, for files whose icon is at (x, y, w, h) on screen (the
     /// Table's folder card, agreed with tick-tock-table): a hollow ring
@@ -1197,7 +1337,9 @@ public Q_SLOTS:
     Q_SCRIPTABLE bool ShowFileActionsAround(const QStringList &urls, int x, int y, int w, int h)
     {
         const QRect icon(x, y, w, h);
-        return openFileActions(urls, x + w / 2, y + h / 2, icon);
+        return openExpected([&] {
+            return openFileActions(urls, x + w / 2, y + h / 2, icon);
+        });
     }
 
 private:
@@ -1244,7 +1386,7 @@ private:
         if (icon && icon->width() > 0 && icon->height() > 0 && icon->width() <= maxRingContent && icon->height() <= maxRingContent) {
             ring = icon;
         }
-        return openDocument(arrangedDocument(filePie(t), zoomKeyFor(t)), x, y, QLatin1String(zoomKeyFor(t)), ring);
+        return openDocument(arrangedDocument(filePie(t), zoomKeyFor(t)), x, y, QLatin1String(zoomKeyFor(t)), ring, false, m_summonHeld);
     }
 
 public Q_SLOTS:
@@ -1272,7 +1414,8 @@ public Q_SLOTS:
             }
             const double x = l.value(u"x"_s).toDouble(), y = l.value(u"y"_s).toDouble();
             if (l.value(u"form"_s).toInt() == 3) { // a list
-                return u"%1,%2"_s.arg(qRound(x + 20) + m_origin.x()).arg(qRound(y + l.value(u"rowHeight"_s).toDouble() * (i + 0.5)) + m_origin.y());
+                return u"%1,%2"_s.arg(qRound(x + 20) + m_origin.x()).arg(
+                    qRound(y + l.value(u"headerHeight"_s).toDouble() + l.value(u"rowHeight"_s).toDouble() * (i + 0.5)) + m_origin.y());
             }
             // In a node chain a point of the sector can sit over a parent's
             // node, which a click would go back to: take a point of the band
@@ -1771,6 +1914,14 @@ private:
         bool undone = false; ///< It was no hold: no pie (cancelStroke).
     };
     std::optional<HeldStroke> m_stroke;
+    /// ExpectStroke()'s, until its pie is open: apart from m_stroke, so that
+    /// it takes nothing from a stroke that is going on.
+    std::optional<HeldStroke> m_expected;
+    bool m_expectedOpens = false; ///< Its pie is opening (openExpected).
+    QTimer m_expectedLimit;
+    QDBusServiceWatcher *m_strokeCaller = nullptr;
+    /// Its caller asks for the pie right after: longer only on a busy computer.
+    static constexpr int expectedStrokeMs = 2000;
     bool m_summonHeld = false; ///< For openDocument(): the pie is summoned by a press still down.
     QObject *contextPie() const
     {
@@ -2136,6 +2287,9 @@ public:
     {
         if (!list && classicListSettings().systemWide) {
             list = true;
+        }
+        if (m_expected && !m_expectedOpens) {
+            m_expected.reset(); // another pie came first: the stroke is not for a later one
         }
         // A pie still open gives way to this one: its app hears "closed" as
         // for any dismissal, so a QMenu::exec() waiting on it returns. It
