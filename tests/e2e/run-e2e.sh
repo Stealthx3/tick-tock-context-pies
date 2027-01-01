@@ -72,6 +72,14 @@
 #   titlebar  the title bar's context trigger (KWin plugin ticktock-titlebar):
 #          a right-click on a window's title bar, and Alt+F3, open the window
 #          pie naming the window, in place of KWin's window menu.
+#   titlebartouch  a finger on a title bar, with the input matrix only where
+#          tick-tock-input installs it (no TICKTOCK_INPUT_MATRIX, as in a real
+#          session): a hold opens the window pie; lifted in place the pie stays
+#          for taps; hold, slide and lift choose in one stroke, and Close still
+#          needs its pull; moved sooner, the window moves or tiles as KWin
+#          does; a second finger or a lost touch chooses nothing; a title bar
+#          button stays one; and every other input's trigger still opens one
+#          pie, once.
 # The pointer is driven through KWin's fake-input protocol; the host's state
 # is read from its D-Bus object (org.ticktock.ContextPies).
 #
@@ -108,6 +116,13 @@ if [ -n "${TICKTOCK_KWIN_PLUGINS:-}" ]; then
     export QT_PLUGIN_PATH="$TICKTOCK_KWIN_PLUGINS${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}"
 fi
 
+# The matrix only in an installed data folder, as a real session has it.
+if [ "$CASE" = titlebartouch ]; then
+    mkdir -p "$home/share/tick-tock/input"
+    cp "$TICKTOCK_INPUT_MATRIX" "$home/share/tick-tock/input/desktop-release1.json"
+    unset TICKTOCK_INPUT_MATRIX
+    export XDG_DATA_DIRS="$home/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+fi
 # Two virtual desktops for the menu case: one changes under an open pie.
 [ "$CASE" = menu ] && printf '\n[Desktops]\nNumber=2\nRows=1\n' >>"$home/config/kwinrc"
 # Two screens for the screens case, 1920x1080 each, which session.sh lays
@@ -118,6 +133,8 @@ width=${TICKTOCK_TEST_WIDTH:-1366}; height=${TICKTOCK_TEST_HEIGHT:-768}
 # Real apps start slowly: more time for that case.
 limit=150
 [ "$CASE" = realapps ] && limit=360
+# Most of a minute of holds: room for a busy machine.
+[ "$CASE" = titlebartouch ] && limit=300
 
 TICKTOCK_TEST_HOOKS=1 TT_NOCORE="$NOCORE" TT_KWINSCRIPT="${TICKTOCK_KWIN_SCRIPT:-}" TT_QTPLUGINS="${TICKTOCK_QT_PLUGINS:-}" TT_GDB="${TICKTOCK_TEST_GDB:-0}" TT_HOME="$home" TT_KWINLOG="$home/kwin.log" TT_CASE="$CASE" TT_APP="$APP" TT_QMLPATH="$QMLPATH" TT_FAKE="$FAKE" TT_TRAYAPP="$TRAYAPP" \
 XDG_CONFIG_HOME="$home/config" XDG_DATA_HOME="$home/data" XDG_STATE_HOME="$home/state" XDG_RUNTIME_DIR="$runtime" \
